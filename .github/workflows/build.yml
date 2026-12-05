@@ -1,4 +1,4 @@
-name: build
+﻿name: build
 
 on:
   push:
@@ -85,12 +85,10 @@ jobs:
             - 本构建未签名；签名接入后由 SignPath Foundation 签发
 
   # ---- macOS：必须在 macOS runner 上构建（PyInstaller 不能交叉编译）----
+  # 实测：macos-latest / macos-15 可用；macos-14 会被秒取消，macos-13（Intel）已退役排队不派机
+  # 因此只出 Apple Silicon 版；Intel Mac 无法运行 arm64 构建
   macos:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-14, macos-13]   # macos-14 = Apple Silicon, macos-13 = Intel
+    runs-on: macos-latest
 
     steps:
       - uses: actions/checkout@v4
@@ -113,16 +111,16 @@ jobs:
       - name: Package zip (keep .app structure)
         run: |
           ditto -c -k --sequesterRsrc --keepParent \
-            dist/DaFeiYuWorkbench.app "DaFeiYuWorkbench-${{ matrix.os }}.zip"
+            dist/DaFeiYuWorkbench.app "DaFeiYuWorkbench-mac-arm64.zip"
           ls -lh *.zip
 
       - uses: actions/upload-artifact@v4
         with:
-          name: mac-${{ matrix.os }}
-          path: DaFeiYuWorkbench-${{ matrix.os }}.zip
+          name: mac-arm64
+          path: DaFeiYuWorkbench-mac-arm64.zip
 
       - name: Attach to release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: DaFeiYuWorkbench-${{ matrix.os }}.zip
+          files: DaFeiYuWorkbench-mac-arm64.zip
