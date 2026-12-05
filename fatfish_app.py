@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import math
+import random
 import sys
 import time
 from pathlib import Path
@@ -204,7 +205,7 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------ 情绪 / 闲置
     # 只留三态：算完 happy、算着 thinking、出错 worried
-    MOOD_WORD = {"ok": "happy", "busy": "thinking", "fail": "worried"}
+    MOOD_WORD = {"ok": "happy", "busy": "think", "fail": "worried"}
 
     def _mood(self, kind: str) -> None:
         word = self.MOOD_WORD.get(kind)
@@ -229,7 +230,10 @@ class MainWindow(QMainWindow):
         self._touch()
         line = LINES[self._line_index % len(LINES)]
         self._line_index += 1
-        self._say(line, "happy")
+        # 偶尔换点花样：眨眼 / 害羞 / 微笑
+        roll = random.random()
+        word = "wink" if roll < 0.22 else ("shy" if roll < 0.38 else "happy")
+        self._say(line, word)
 
     def _touch(self) -> None:
         """记一次互动；睡着的话叫醒。"""
@@ -237,7 +241,7 @@ class MainWindow(QMainWindow):
         if self._asleep:
             self._asleep = False
             if self.whale is not None and getattr(self.whale, "ok", False):
-                self.whale.do("stand")
+                self.whale.do("yawn")   # 醒来先打个哈欠，再回待机
             self.status.showMessage("她醒了")
 
     def _check_idle(self) -> None:

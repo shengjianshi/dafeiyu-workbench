@@ -21,7 +21,9 @@ import time
 from pathlib import Path
 
 from PyQt6.QtCore import QPointF, QRect, QRectF, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QPixmap
+from PyQt6.QtGui import (
+    QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient,
+)
 from PyQt6.QtWidgets import QWidget
 
 WORD_TO_EXPR = {
@@ -29,12 +31,29 @@ WORD_TO_EXPR = {
     "neutral": "neutral",
     "happy": "smile",     # 微笑变体：正常眼睛 + 浅笑嘴
     "sleep": "sleep",
-    "thinking": "neutral",
+    "thinking": "think",
     "worried": "drag",
     "love": "love",
     "surprised": "surprised",
     "dizzy": "dizzy",
     "drag": "drag",
+    "wink": "wink",
+    "shy": "shy",
+    "yawn": "yawn",
+    "think": "think",
+}
+
+# 用现有图层合成的表情：不用额外美术资源
+#   left_closed / both_closed  换闭眼层
+#   mouth                      指定的嘴层
+#   mouth_scale                嘴放大倍数（以嘴部中心为基准）
+#   look                       虹膜+高光的位移（画布像素）
+#   blush                      脸颊红晕
+SYNTH = {
+    "wink": {"left_closed": True, "mouth": "happy_mouth"},
+    "shy": {"mouth": "happy_mouth", "blush": True},
+    "yawn": {"both_closed": True, "mouth": "sleep_mouth", "mouth_scale": 2.2},
+    "think": {"look": (-3.0, -4.0)},
 }
 
 # ---------------------------------------------------------------- 动画参数
@@ -52,7 +71,8 @@ SLEEP_BREATH_AMPLITUDE = 0.012
 SLEEP_HEAD_ANGLE = 1.6
 SLEEP_TAIL_ANGLE = 3.0
 
-EXPR_REVERT = {"smile": 2.5, "love": 4.0, "surprised": 1.2, "dizzy": 2.0, "drag": 2.5}
+EXPR_REVERT = {"smile": 2.5, "love": 4.0, "surprised": 1.2, "dizzy": 2.0, "drag": 2.5,
+               "wink": 1.2, "shy": 2.6, "yawn": 1.8, "think": 4.0}
 
 # 各表情的嘴部微调（画布像素），不影响其它表情
 MOUTH_OFFSET = {"smile": (0.0, -2.0)}
@@ -79,6 +99,7 @@ MOUTH_IDS = {"neutral_mouth", "happy_mouth", "love_mouth", "sleep_mouth",
              "surprised_mouth", "dizzy_mouth", "drag_mouth"}
 EYE_PREFIX = ("eyeL_", "eyeR_", "sleep_eye", "happy_eye", "love_eye",
               "surprised_eye", "dizzy_eye", "drag_eye")
+IRIS_IDS = {"eyeL_iris", "eyeR_iris", "eyeL_hl", "eyeR_hl"}
 
 GROUP_ORDER = ("body_base", "tail", "head_back", "body_mid", "head_front")
 
@@ -164,7 +185,8 @@ class WhalePetWidget(QWidget):
 
     def do(self, word: str) -> None:
         name = WORD_TO_EXPR.get(word, "neutral")
-        if name not in self._expr_cfg and name not in ("blink", "smile"):
+        # blink / smile / SYNTH 都是运行时合成表情，不在 layer_order.json 里
+        if name not in self._expr_cfg and name not in ("blink", "smile") and name not in SYNTH:
             return
         now = time.monotonic()
         self._base = name
@@ -234,17 +256,33 @@ class WhalePetWidget(QWidget):
             name = "neutral"
         entry = self._expr_cfg.get(name) or self._expr_cfg.get("neutral", {})
         order = list(entry.get("draw_order", []))
-        if name == "smile":
-            # 微笑 = neutral 的层，嘴换成 happy_mouth
-            order = [("happy_mouth" if lid in MOUTH_IDS else lid) for lid in order]
-        if eyes_closed:
-            eyes = [i for i in order if self._is_eye(i)]
-            if eyes:
-                idx = order.index(eyes[0])
-                rest = [i for i in order if not self._is_eye(i)]
-                rest.insert(idx, "sleep_eyeL")
-                rest.insert(idx + 1, "sleep_eyeR")
-                order = rest
+        synth = SYNTH.get(name, {})
+        mouth = synth.get("mouth") or ("happy_mouth" if name == "smile" else None)
+        if mouth:
+            order = [(mouth if lid in MOUTH_IDS else lid) for lid in order]
+
+        close_l = bool(synth.get("left_closed")) or eyes_closed
+        close_r = bool(synth.get("both_closed")) or eyes_closed
+        if close_l or close_r:
+            out: list[str] = []
+            done_l = done_r = False
+            for lid in order:
+                if not self._is_eye(lid):
+                    out.append(lid)
+                    continue
+                is_l, is_r = "eyeL" in lid, "eyeR" in lid
+                if is_l and close_l:
+                    if not done_l:
+                        out.append("sleep_eyeL")
+                        done_l = True
+                    continue
+                if is_r and close_r:
+                    if not done_r:
+                        out.append("sleep_eyeR")
+                        done_r = True
+                    continue
+                out.append(lid)
+            order = out
         return order
 
     def _layer(self, lid: str) -> tuple[QPixmap, float, float] | None:
@@ -283,6 +321,7 @@ class WhalePetWidget(QWidget):
             buckets[self._group_of(lid)].append(lid)
 
         groups: dict[str, tuple[QPixmap, float, float]] = {}
+        look = SYNTH.get(name, {}).get("look", (0.0, 0.0))
         for g in GROUP_ORDER:
             ids = [i for i in buckets[g] if i in self._layers]
             if not ids:
@@ -300,7 +339,10 @@ class WhalePetWidget(QWidget):
                 if item is None:
                     continue
                 layer, lx, ly = item
-                painter.drawPixmap(int(lx - x0), int(ly - y0), layer)
+                ox = oy = 0.0
+                if look != (0.0, 0.0) and lid in IRIS_IDS:
+                    ox, oy = look
+                painter.drawPixmap(int(lx - x0 + ox), int(ly - y0 + oy), layer)
             painter.end()
             groups[g] = (pm, x0, y0)
 
@@ -315,6 +357,14 @@ class WhalePetWidget(QWidget):
         order = self._draw_order(name)
         mouth_id = next((i for i in order if i in MOUTH_IDS), None)
         item = self._layer(mouth_id) if mouth_id else None
+        scale = SYNTH.get(name, {}).get("mouth_scale", 1.0)
+        if item is not None and scale != 1.0:
+            pm, mx, my = item
+            w = max(1, int(pm.width() * scale))
+            h = max(1, int(pm.height() * scale))
+            big = pm.scaled(w, h, Qt.AspectRatioMode.IgnoreAspectRatio,
+                            Qt.TransformationMode.SmoothTransformation)
+            item = (big, mx - (w - pm.width()) / 2.0, my - (h - pm.height()) / 2.0)
         self._mouth_cache[name] = item  # type: ignore[assignment]
         return item
 
@@ -422,6 +472,22 @@ class WhalePetWidget(QWidget):
                 p.restore()
             else:
                 p.drawPixmap(QPointF(gx, gy), pm)
+
+        # 害羞：脸颊红晕（程序绘制，不需要素材）
+        if SYNTH.get(self._expr, {}).get("blush"):
+            p.save()
+            p.translate(NECK_PIVOT)
+            p.rotate(head_a)
+            p.translate(-NECK_PIVOT)
+            p.setPen(Qt.PenStyle.NoPen)
+            for bx in (223.0, 291.0):
+                grad = QRadialGradient(QPointF(bx, 196.0), 26.0)
+                grad.setColorAt(0.0, QColor(255, 120, 145, 125))
+                grad.setColorAt(0.55, QColor(255, 120, 145, 70))
+                grad.setColorAt(1.0, QColor(255, 120, 145, 0))
+                p.setBrush(grad)
+                p.drawEllipse(QPointF(bx, 196.0), 26.0, 16.0)
+            p.restore()
 
         # 嘴巴：换表情时交叉淡入淡出
         fade = 1.0
