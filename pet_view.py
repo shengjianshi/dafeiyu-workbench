@@ -31,7 +31,7 @@ from PyQt6.QtWidgets import QWidget
 WORD_TO_EXPR = {
     "stand": "neutral",
     "neutral": "neutral",
-    "happy": "neutral",   # 开心脸（^_^）观感怪，退役，统一回平时表情
+    "happy": "smile",     # 微笑变体：正常眼睛 + 张嘴笑，不用闭眼的 ^_^ 脸
     "sleep": "sleep",
     "thinking": "neutral",
     "worried": "drag",
@@ -58,7 +58,7 @@ SLEEP_HEAD_ANGLE = 1.6
 SLEEP_TAIL_ANGLE = 3.0
 
 # 表情自动回落时间（秒）
-EXPR_REVERT = {"love": 4.0, "surprised": 1.2, "dizzy": 2.0, "drag": 2.5}
+EXPR_REVERT = {"smile": 2.5, "love": 4.0, "surprised": 1.2, "dizzy": 2.0, "drag": 2.5}
 
 # 眨眼
 BLINK_MIN, BLINK_MAX = 2.5, 6.0
@@ -172,9 +172,12 @@ class WhalePetWidget(QWidget):
         return "head_front"
 
     def _draw_order(self, name: str) -> list[str]:
-        """名字 → 图层顺序。blink 是合成表情：sleep 的闭眼 + neutral 的嘴。"""
-        if name == "blink":
+        """名字 → 图层顺序。blink / smile 是合成表情。"""
+        if name in ("blink", "smile"):
             order = list(self._expr_cfg.get("neutral", {}).get("draw_order", []))
+            if name == "smile":
+                # 正常眼睛 + 张嘴笑：只换嘴，不换眼
+                return [("happy_mouth" if lid == "neutral_mouth" else lid) for lid in order]
             eyes = [lid for lid in order if lid.startswith(("eyeL_", "eyeR_"))]
             if not eyes:
                 return order
