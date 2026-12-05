@@ -54,6 +54,9 @@ SLEEP_TAIL_ANGLE = 3.0
 
 EXPR_REVERT = {"smile": 2.5, "love": 4.0, "surprised": 1.2, "dizzy": 2.0, "drag": 2.5}
 
+# 各表情的嘴部微调（画布像素），不影响其它表情
+MOUTH_OFFSET = {"smile": (0.0, -2.0)}
+
 BLINK_MIN, BLINK_MAX = 2.5, 6.0
 BLINK_DURATION = 0.13
 SWITCH_BLINK = 0.13      # 换表情时闭眼时长
@@ -352,12 +355,14 @@ class WhalePetWidget(QWidget):
         if self._prev_expr is not None and fade < 1.0:
             old = self._mouth(self._prev_expr)
             if old is not None:
+                ox, oy = MOUTH_OFFSET.get(self._prev_expr, (0.0, 0.0))
                 p.setOpacity(1.0 - fade)
-                p.drawPixmap(QPointF(old[1], old[2]), old[0])
+                p.drawPixmap(QPointF(old[1] + ox, old[2] + oy), old[0])
         cur = self._mouth(self._expr)
         if cur is not None:
+            cx_off, cy_off = MOUTH_OFFSET.get(self._expr, (0.0, 0.0))
             p.setOpacity(fade if self._prev_expr is not None else 1.0)
-            p.drawPixmap(QPointF(cur[1], cur[2]), cur[0])
+            p.drawPixmap(QPointF(cur[1] + cx_off, cur[2] + cy_off), cur[0])
         p.setOpacity(1.0)
         p.restore()
 
