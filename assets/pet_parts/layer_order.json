@@ -393,10 +393,10 @@
   "sleep_mouth": {
    "file": "02_表情部件/sleep_mouth.png",
    "bounds": [
-    251,
-    191,
-    260,
-    195
+    249,
+    190,
+    262,
+    196
    ]
   },
   "drag_eyeL": {
