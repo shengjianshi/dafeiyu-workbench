@@ -51,7 +51,7 @@ WORD_TO_EXPR = {
 #   blush                      脸颊红晕
 SYNTH = {
     "wink": {"left_closed": True, "mouth": "happy_mouth"},
-    "shy": {"mouth": "happy_mouth", "blush": True, "overlay": "blush_shy.png"},
+    "shy": {"blush": True, "overlay": "blush_shy.png"},
     "yawn": {"both_closed": True, "mouth": "happy_mouth", "mouth_scale": 1.25},
     "think": {"look": (-3.0, -4.0)},
 }
