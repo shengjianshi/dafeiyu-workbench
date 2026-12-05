@@ -81,7 +81,7 @@ LINES = [
 
 IDLE_SLEEP_S = 300.0  # 闲置多久打盹（秒）
 PET_ZOOM_HOME = 0.68   # 首页（卡片 460 宽）再小一号
-PET_ZOOM_MODULE = 1.0  # 进功能页（卡片 240 宽）恢复
+PET_ZOOM_MODULE = 0.8  # 进功能页（卡片 240 宽）缩到原来的 0.8
 
 class MainWindow(QMainWindow):
     CARD_WIDE = 460
