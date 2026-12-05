@@ -90,7 +90,10 @@ class WhalePetWidget(QWidget):
         self._layers: dict[str, dict] = {}
         self._expr_cfg: dict[str, dict] = {}
         self._groups_cache: dict[str, dict] = {}
+        self._layer_cache: dict[str, tuple] = {}
         self._mouth_cache: dict[str, tuple] = {}
+        self._warm_queue: list[tuple[str, bool]] = []
+        self._warm_next = 0.0
         self._base = "neutral"
         self._expr = "neutral"
         self._prev_expr: str | None = None
@@ -121,6 +124,19 @@ class WhalePetWidget(QWidget):
     def start(self) -> None:
         if self.ok and not self._timer.isActive():
             self._timer.start()
+        if self.ok and not self._warm_queue and not getattr(self, "_warm_started", False):
+            self._warm_started = True
+            QTimer.singleShot(350, self._begin_warm)
+
+    def _begin_warm(self) -> None:
+        """启动后空闲时预生成常用表情，避免第一次切表情卡一下。"""
+        if not self.ok or self._warm_queue:
+            return
+        self._warm_queue = [
+            ("smile", True), ("smile", False), ("neutral", True),
+            ("drag", True), ("love", True), ("sleep", True),
+        ]
+        self._warm_next = time.monotonic()
 
     def set_zoom(self, zoom: float) -> None:
         self._zoom = max(0.2, float(zoom))
@@ -205,6 +221,31 @@ class WhalePetWidget(QWidget):
                 order = rest
         return order
 
+    def _layer(self, lid: str) -> tuple[QPixmap, float, float] | None:
+        """按 id 取图层，裁到自己的 bounds 后缓存（只解码一次）。"""
+        cached = self._layer_cache.get(lid)
+        if cached is not None:
+            return cached if cached[0] is not None else None  # type: ignore[index]
+        info = self._layers.get(lid)
+        if not info:
+            self._layer_cache[lid] = (None, 0.0, 0.0)
+            return None
+        b = info["bounds"]
+        x0, y0 = float(b[0]), float(b[1])
+        w, h = int(b[2] - b[0] + 1), int(b[3] - b[1] + 1)
+        src = QPixmap(str(self._pack / info["file"]))
+        if src.isNull():
+            self._layer_cache[lid] = (None, 0.0, 0.0)
+            return None
+        pm = QPixmap(w, h)
+        pm.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pm)
+        painter.drawPixmap(int(-x0), int(-y0), src)
+        painter.end()
+        item = (pm, x0, y0)
+        self._layer_cache[lid] = item
+        return item
+
     def _groups(self, name: str, eyes_closed: bool = False) -> dict[str, tuple[QPixmap, float, float]]:
         key = f"{name}|{'blink' if eyes_closed else 'open'}"
         cached = self._groups_cache.get(key)
@@ -229,10 +270,11 @@ class WhalePetWidget(QWidget):
             painter = QPainter(pm)
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
             for lid in ids:
-                layer = QPixmap(str(self._pack / self._layers[lid]["file"]))
-                if layer.isNull():
+                item = self._layer(lid)
+                if item is None:
                     continue
-                painter.drawPixmap(int(-x0), int(-y0), layer)
+                layer, lx, ly = item
+                painter.drawPixmap(int(lx - x0), int(ly - y0), layer)
             painter.end()
             groups[g] = (pm, x0, y0)
 
@@ -242,25 +284,12 @@ class WhalePetWidget(QWidget):
         return groups
 
     def _mouth(self, name: str) -> tuple[QPixmap, float, float] | None:
-        cached = self._mouth_cache.get(name)
-        if cached is not None or name in self._mouth_cache:
-            return cached
+        if name in self._mouth_cache:
+            return self._mouth_cache[name]
         order = self._draw_order(name)
         mouth_id = next((i for i in order if i in MOUTH_IDS), None)
-        if mouth_id is None or mouth_id not in self._layers:
-            self._mouth_cache[name] = None  # type: ignore[assignment]
-            return None
-        info = self._layers[mouth_id]
-        b = info["bounds"]
-        x0, y0 = b[0], b[1]
-        w, h = b[2] - b[0] + 1, b[3] - b[1] + 1
-        pm = QPixmap(int(w), int(h))
-        pm.fill(Qt.GlobalColor.transparent)
-        painter = QPainter(pm)
-        painter.drawPixmap(int(-x0), int(-y0), QPixmap(str(self._pack / info["file"])))
-        painter.end()
-        item = (pm, float(x0), float(y0))
-        self._mouth_cache[name] = item
+        item = self._layer(mouth_id) if mouth_id else None
+        self._mouth_cache[name] = item  # type: ignore[assignment]
         return item
 
     def _tick(self) -> None:
@@ -275,6 +304,11 @@ class WhalePetWidget(QWidget):
             if now >= self._next_blink:
                 self._blink_close_until = now + BLINK_DURATION
                 self._next_blink = now + random.uniform(BLINK_MIN, BLINK_MAX)
+        if self._warm_queue and now >= self._warm_next:
+            expr, blink = self._warm_queue.pop(0)
+            self._groups(expr, blink)
+            self._mouth(expr)
+            self._warm_next = now + 0.06
         self.update()
 
     # ------------------------------------------------------------ 绘制
