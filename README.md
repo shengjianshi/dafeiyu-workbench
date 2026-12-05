@@ -14,6 +14,18 @@
 - **桌宠**：WebGL2 分层骨骼形象，点击互动、说话气泡、
   计算完成/出错时切换表情、闲置 5 分钟打盹
 
+## 下载
+
+到 [Releases](https://github.com/shengjianshi/dafeiyu-workbench/releases) 下载：
+
+| 平台 | 文件 | 说明 |
+|---|---|---|
+| Windows 10/11 x64 | `FatFishWorkbench-win64.zip` | 解压即用；先右键 exe → 属性 → 勾「解除锁定」 |
+| macOS（Apple Silicon） | `DaFeiYuWorkbench-mac-arm64.dmg` | 双击挂载，拖进「应用程序」；首次需右键 → 打开 |
+
+两个平台都未做代码签名，首次启动会被系统拦一次，属正常现象。
+Intel Mac 暂不支持（arm64 构建无法在 Intel 上运行）。
+
 ## 运行
 
 需要 Windows 10/11 x64 和 Python 3.12。
