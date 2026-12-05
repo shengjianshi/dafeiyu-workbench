@@ -76,7 +76,9 @@ EXPR_REVERT = {"smile": 2.5, "love": 4.0, "surprised": 1.2, "dizzy": 2.0, "drag"
                "wink": 1.2, "shy": 2.6, "yawn": 1.8, "think": 4.0}
 
 # 各表情的嘴部微调（画布像素），不影响其它表情
-MOUTH_OFFSET = {"smile": (0.0, -2.0)}
+MOUTH_OFFSET = {"smile": (0.0, -2.0), "sleep": (0.0, 3.0)}
+# 各表情的嘴部缩放（以嘴部中心为基准）
+MOUTH_SCALE = {"sleep": 1.18}
 
 BLINK_MIN, BLINK_MAX = 2.5, 6.0
 BLINK_DURATION = 0.13
@@ -364,7 +366,7 @@ class WhalePetWidget(QWidget):
         order = self._draw_order(name)
         mouth_id = next((i for i in order if i in MOUTH_IDS), None)
         item = self._layer(mouth_id) if mouth_id else None
-        scale = SYNTH.get(name, {}).get("mouth_scale", 1.0)
+        scale = SYNTH.get(name, {}).get("mouth_scale", MOUTH_SCALE.get(name, 1.0))
         if item is not None and scale != 1.0:
             pm, mx, my = item
             w = max(1, int(pm.width() * scale))
