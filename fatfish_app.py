@@ -86,6 +86,7 @@ LINES = [
 ]
 
 IDLE_SLEEP_S = 300.0  # 闲置多久打盹（秒）
+IDLE_THINK_S = 30.0   # 闲置多久开始发呆（think 表情）
 PET_ZOOM_HOME = 1.0   # 首页（卡片 460 宽）再小一号
 PET_ZOOM_MODULE = 0.8  # 进功能页（卡片 240 宽）缩到原来的 0.8
 
@@ -102,6 +103,7 @@ class MainWindow(QMainWindow):
         self._line_index = 0
         self._asleep = False
         self._last_interact = time.monotonic()
+        self._next_think_at = IDLE_THINK_S
         self._calc_prefix = ""
         self._module_open = False
         self._card_anim = None
@@ -238,6 +240,7 @@ class MainWindow(QMainWindow):
     def _touch(self) -> None:
         """记一次互动；睡着的话叫醒。"""
         self._last_interact = time.monotonic()
+        self._next_think_at = IDLE_THINK_S
         if self._asleep:
             self._asleep = False
             if self.whale is not None and getattr(self.whale, "ok", False):
@@ -245,10 +248,14 @@ class MainWindow(QMainWindow):
             self.status.showMessage("她醒了")
 
     def _check_idle(self) -> None:
-        """闲置 5 分钟打盹，点一下或按回车醒。"""
+        """闲置：先发呆（think），久了再打盹；点一下或按回车醒。"""
         if self._asleep or self.whale is None or not getattr(self.whale, "ok", False):
             return
-        if time.monotonic() - self._last_interact < IDLE_SLEEP_S:
+        idle = time.monotonic() - self._last_interact
+        if idle < IDLE_SLEEP_S:
+            if idle >= self._next_think_at:
+                self.whale.do("think")
+                self._next_think_at = idle + 90.0
             return
         self.whale.do("sleep")
         self._asleep = True
@@ -264,6 +271,7 @@ class MainWindow(QMainWindow):
         self.clearance_page = ClearancePage()
         self.clearance_page.closed.connect(self.close_module)
         self.clearance_page.spoke.connect(self._queue_speech)
+        self.clearance_page.working.connect(lambda: self._mood("busy"))
         self.clearance_page.computed.connect(self._on_calc_done)
         self.clearance_page.failed.connect(self._on_calc_failed)
         self.stack.addWidget(self.clearance_page)
@@ -376,6 +384,7 @@ class MainWindow(QMainWindow):
             self.whale.set_zoom(PET_ZOOM_MODULE)
         self.header_hint.setText("关于 · 版本、版权与制作者")
         self.status.showMessage("已打开「关于」 · 点右上角「退出」返回")
+        self._mood("busy")
 
     # ------------------------------------------------------------ 说话
     def _queue_speech(self, text: str) -> None:

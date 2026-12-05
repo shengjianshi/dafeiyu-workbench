@@ -124,6 +124,7 @@ class _VoltageList(QListWidget):
 class ClearancePage(QWidget):
     closed = pyqtSignal()
     spoke = pyqtSignal(str)
+    working = pyqtSignal()          # 开始重算（用于桌宠「思考」表情）
     computed = pyqtSignal(int)      # 出表成功，参数是表数量
     failed = pyqtSignal(str)        # 算不出来，参数是原因
 
@@ -401,6 +402,7 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
     def _rebuild(self) -> None:
         if build_tables is None:
             return
+        self.working.emit()
         columns = self._selected()
         columns.sort(key=lambda c: (-_kv(c[0]), 0 if c[1] else 1))
 
