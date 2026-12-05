@@ -52,7 +52,7 @@ WORD_TO_EXPR = {
 SYNTH = {
     "wink": {"left_closed": True, "mouth": "happy_mouth"},
     "shy": {"blush": True, "overlay": "blush_shy.png"},
-    "yawn": {"both_closed": True, "mouth": "yawn_mouth", "mouth_scale": 1.8},
+    "yawn": {"both_closed": True, "mouth": "yawn_mouth", "mouth_scale": 1.0},
     "think": {"look": (-3.0, -4.0)},
 }
 OVERLAY_TAU = 0.14   # 换脸渐入渐出的时间常数（秒）
