@@ -20,8 +20,8 @@ import random
 import time
 from pathlib import Path
 
-from PyQt6.QtCore import QPointF, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QPainter, QPixmap
+from PyQt6.QtCore import QPointF, QRect, QRectF, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QPixmap
 from PyQt6.QtWidgets import QWidget
 
 WORD_TO_EXPR = {
@@ -62,6 +62,13 @@ BLINK_DURATION = 0.13
 SWITCH_BLINK = 0.13      # 换表情时闭眼时长
 MOUTH_FADE = 0.16        # 嘴巴交叉淡入淡出时长（略长于闭眼，收尾时眼睛刚睁开）
 SLEEP_EASE_TAU = 1.1     # 进入/退出睡眠的过渡时间常数（秒）
+
+# 气泡
+BUBBLE_CPS = 26          # 打字机：每秒出几个字
+BUBBLE_MIN_S = 2.6       # 最短停留
+BUBBLE_FADE = 0.22       # 淡出时长
+BUBBLE_EDGE = "#9FD9F2"
+BUBBLE_INK = "#2E5470"
 
 # ---------------------------------------------------------------- 分组
 BODY_BASE = {"hair_back", "hair_back_curl", "arm_far", "leg_back", "skirt_shadow", "leg_front", "torso_up"}
@@ -113,6 +120,9 @@ class WhalePetWidget(QWidget):
         self._sway = 0.0
         self._head_a = 0.0
         self._tail_a = 0.0
+        self._bubble_text = ""
+        self._bubble_t0 = 0.0
+        self._bubble_dur = 0.0
         self._bounds = (135, 21, 453, 500)
 
         try:
@@ -163,7 +173,13 @@ class WhalePetWidget(QWidget):
         self.update()
 
     def say(self, text: str) -> None:
-        return
+        text = (text or "").strip()
+        if not text:
+            return
+        self._bubble_text = text
+        self._bubble_t0 = time.monotonic()
+        self._bubble_dur = max(BUBBLE_MIN_S, len(text) / BUBBLE_CPS + 1.8)
+        self.update()
 
     def run_js(self, js: str) -> None:
         if "reload" in js:
@@ -354,6 +370,7 @@ class WhalePetWidget(QWidget):
         p.setRenderHints(
             QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform
         )
+        p.save()
 
         x0, y0, x1, y1 = self._bounds
         cx = (x0 + x1) / 2
@@ -430,7 +447,72 @@ class WhalePetWidget(QWidget):
 
         if self._prev_expr is not None and fade >= 1.0:
             self._prev_expr = None
+
+        p.restore()   # 回到控件坐标，气泡不受角色缩放影响
+        head_top = self.height() - 8 - char_h * s
+        self._draw_bubble(p, head_top)
         p.end()
+
+    def _draw_bubble(self, p: QPainter, head_top: float) -> None:  # noqa: C901
+        text = self._bubble_text
+        if not text:
+            return
+        now = time.monotonic()
+        el = now - self._bubble_t0
+        if el >= self._bubble_dur + BUBBLE_FADE:
+            self._bubble_text = ""
+            return
+
+        shown = text
+        if el * BUBBLE_CPS < len(text):
+            shown = text[: max(1, int(el * BUBBLE_CPS))]
+
+        alpha = 1.0
+        if el < 0.12:
+            alpha = el / 0.12
+        elif el > self._bubble_dur:
+            alpha = max(0.0, 1.0 - (el - self._bubble_dur) / BUBBLE_FADE)
+        if alpha <= 0.01:
+            return
+
+        p.save()
+        p.setOpacity(min(1.0, alpha))
+        font = QFont(self.font())
+        if font.pointSizeF() < 9.0:
+            font.setPointSizeF(9.5)
+        p.setFont(font)
+        fm = QFontMetrics(font)
+
+        max_w = max(120.0, min(self.width() - 16.0, 320.0))
+        measure = fm.boundingRect(
+            QRect(0, 0, int(max_w - 24), 2000), Qt.TextFlag.TextWordWrap, text
+        )
+        w = min(max_w, max(90.0, measure.width() + 26.0))
+        h = measure.height() + 22.0
+        x = (self.width() - w) / 2.0
+        y = max(6.0, head_top - h - 16.0)
+
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(x, y, w, h), 10.0, 10.0)
+        tip_y = head_top - 4.0
+        if tip_y > y + h + 4.0:
+            tail = QPainterPath()
+            tail.moveTo(x + w / 2 - 7.0, y + h - 1.0)
+            tail.lineTo(x + w / 2, tip_y)
+            tail.lineTo(x + w / 2 + 7.0, y + h - 1.0)
+            tail.closeSubpath()
+            path = path.united(tail)
+
+        p.setPen(QPen(QColor(BUBBLE_EDGE), 1.4))
+        p.setBrush(QColor(255, 255, 255, 245))
+        p.drawPath(path)
+        p.setPen(QColor(BUBBLE_INK))
+        p.drawText(
+            QRectF(x + 12.0, y + 11.0, w - 24.0, h - 22.0),
+            int(Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignLeft),
+            shown,
+        )
+        p.restore()
 
     # ------------------------------------------------------------ 交互
     def mousePressEvent(self, event) -> None:  # noqa: N802
