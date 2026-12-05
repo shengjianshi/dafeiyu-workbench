@@ -51,10 +51,11 @@ WORD_TO_EXPR = {
 #   blush                      脸颊红晕
 SYNTH = {
     "wink": {"left_closed": True, "mouth": "happy_mouth"},
-    "shy": {"mouth": "happy_mouth", "blush": True},
-    "yawn": {"both_closed": True, "mouth": "sleep_mouth", "mouth_scale": 2.2},
+    "shy": {"mouth": "happy_mouth", "blush": True, "overlay": "face_shy.png"},
+    "yawn": {"both_closed": True, "mouth": "happy_mouth", "mouth_scale": 1.25},
     "think": {"look": (-3.0, -4.0)},
 }
+OVERLAY_TAU = 0.14   # 换脸渐入渐出的时间常数（秒）
 
 # ---------------------------------------------------------------- 动画参数
 BREATH_PERIOD = 4.0
@@ -80,6 +81,9 @@ MOUTH_OFFSET = {"smile": (0.0, -2.0)}
 BLINK_MIN, BLINK_MAX = 2.5, 6.0
 BLINK_DURATION = 0.13
 SWITCH_BLINK = 0.13      # 换表情时闭眼时长
+# 个别表情自己就带闭眼/慢动作；wink 用更长的眨眼过渡，看起来是慢慢眯眼
+SWITCH_BLINK_BY_EXPR = {"wink": 0.32, "yawn": 0.12, "sleep": 0.18}
+HEAD_FADE = 0.0          # >0 时头部交叉淡化（会出叠影，默认关）
 MOUTH_FADE = 0.16        # 嘴巴交叉淡入淡出时长（略长于闭眼，收尾时眼睛刚睁开）
 SLEEP_EASE_TAU = 1.1     # 进入/退出睡眠的过渡时间常数（秒）
 
@@ -121,6 +125,8 @@ class WhalePetWidget(QWidget):
         self._groups_cache: dict[str, dict] = {}
         self._layer_cache: dict[str, tuple] = {}
         self._mouth_cache: dict[str, tuple] = {}
+        self._overlay_cache: dict[str, object] = {}
+        self._overlay_alpha = 0.0
         self._warm_queue: list[tuple[str, bool]] = []
         self._warm_next = 0.0
         self._base = "neutral"
@@ -232,7 +238,8 @@ class WhalePetWidget(QWidget):
         now = time.monotonic() if now is None else now
         self._prev_expr = self._expr
         self._switch_t0 = now
-        self._blink_close_until = now + SWITCH_BLINK
+        blink = SWITCH_BLINK_BY_EXPR.get(name, SWITCH_BLINK)
+        self._blink_close_until = now + blink
         self._expr = name
 
     @staticmethod
@@ -261,7 +268,7 @@ class WhalePetWidget(QWidget):
         if mouth:
             order = [(mouth if lid in MOUTH_IDS else lid) for lid in order]
 
-        close_l = bool(synth.get("left_closed")) or eyes_closed
+        close_l = bool(synth.get("left_closed") or synth.get("both_closed")) or eyes_closed
         close_r = bool(synth.get("both_closed")) or eyes_closed
         if close_l or close_r:
             out: list[str] = []
@@ -368,6 +375,18 @@ class WhalePetWidget(QWidget):
         self._mouth_cache[name] = item  # type: ignore[assignment]
         return item
 
+    def _overlay(self, name: str) -> QPixmap | None:
+        """表情可选的「换脸」贴图（整张 1024 画布，与角色对齐）。"""
+        key = SYNTH.get(name, {}).get("overlay")
+        if not key:
+            return None
+        if key in self._overlay_cache:
+            return self._overlay_cache[key]  # type: ignore[return-value]
+        path = self._pack / "02_表情部件" / key
+        pm = QPixmap(str(path)) if path.exists() else None
+        self._overlay_cache[key] = pm
+        return pm
+
     def _tick(self) -> None:
         now = time.monotonic()
         if self._until and now >= self._until:
@@ -411,6 +430,11 @@ class WhalePetWidget(QWidget):
         self._head_a = head_max * math.sin(self._head_phase)
         self._tail_a = tail_max * math.sin(self._tail_phase + 0.8)
 
+        target_ov = 1.0 if self._overlay(self._expr) is not None else 0.0
+        self._overlay_alpha += (target_ov - self._overlay_alpha) * (
+            1.0 - math.exp(-dt / OVERLAY_TAU)
+        )
+
     # ------------------------------------------------------------ 绘制
     def paintEvent(self, event) -> None:  # noqa: N802
         if not self.ok:
@@ -444,6 +468,9 @@ class WhalePetWidget(QWidget):
 
         eyes_closed = (not sleepy) and now < self._blink_close_until
         groups = self._groups(self._expr, eyes_closed)
+        head_fade = 1.0
+        if self._prev_expr is not None and HEAD_FADE > 0:
+            head_fade = min(1.0, (now - self._switch_t0) / HEAD_FADE)
         for g in GROUP_ORDER:
             item = groups.get(g)
             if item is None:
@@ -461,7 +488,15 @@ class WhalePetWidget(QWidget):
                 p.translate(NECK_PIVOT)
                 p.rotate(head_a)
                 p.translate(-NECK_PIVOT)
+                # 先画新头部打底（保证不透明），再把旧头部按 1-p 叠上去：
+                # 眼睛从旧到新就是「慢慢合上/睁开」，其它部分完全重合看不出
                 p.drawPixmap(QPointF(gx, gy), pm)
+                if self._prev_expr is not None and head_fade < 1.0:
+                    prev_groups = self._groups(self._prev_expr, False).get("head_front")
+                    if prev_groups is not None:
+                        p.setOpacity(1.0 - head_fade)
+                        p.drawPixmap(QPointF(prev_groups[1], prev_groups[2]), prev_groups[0])
+                        p.setOpacity(1.0)
                 p.restore()
             elif g == "tail":
                 p.save()
@@ -511,7 +546,20 @@ class WhalePetWidget(QWidget):
         p.setOpacity(1.0)
         p.restore()
 
-        if self._prev_expr is not None and fade >= 1.0:
+        # 换脸：整体贴图渐入渐出（例如害羞脸模）
+        if self._overlay_alpha > 0.01:
+            ov = self._overlay(self._expr)
+            if ov is not None:
+                p.save()
+                p.translate(NECK_PIVOT)
+                p.rotate(head_a)
+                p.translate(-NECK_PIVOT)
+                p.setOpacity(min(1.0, self._overlay_alpha))
+                p.drawPixmap(0, 0, ov)
+                p.setOpacity(1.0)
+                p.restore()
+
+        if self._prev_expr is not None and fade >= 1.0 and head_fade >= 1.0:
             self._prev_expr = None
 
         p.restore()   # 回到控件坐标，气泡不受角色缩放影响
