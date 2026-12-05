@@ -133,6 +133,8 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Return"), self, activated=self._speak)
         QShortcut(QKeySequence("F5"), self, activated=self._restart_pet)
         QShortcut(QKeySequence("Esc"), self, activated=self._on_esc)
+        # 调试：Ctrl+Alt+Y 切睡眠 / 叫醒
+        QShortcut(QKeySequence("Ctrl+Alt+Y"), self, activated=self._toggle_sleep_debug)
 
         self._idle_timer = QTimer(self)
         self._idle_timer.setInterval(30_000)
@@ -260,6 +262,21 @@ class MainWindow(QMainWindow):
         self.whale.do("sleep")
         self._asleep = True
         self.status.showMessage("她睡着了 · 点一下或按回车叫醒")
+
+    def _toggle_sleep_debug(self) -> None:
+        """调试快捷键 Ctrl+Alt+Y：在「睡着 / 叫醒」之间切换。"""
+        if self.whale is None or not getattr(self.whale, "ok", False):
+            return
+        if self._asleep:
+            self._asleep = False
+            self.whale.do("yawn")
+            self.status.showMessage("调试：她醒了")
+        else:
+            self._asleep = True
+            self.whale.do("sleep")
+            self.status.showMessage("调试：进入睡眠")
+        self._last_interact = time.monotonic()
+        self._next_think_at = IDLE_THINK_S
 
     def _build_function_area(self) -> QFrame:
         box = QFrame()
