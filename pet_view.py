@@ -2,11 +2,16 @@
 """大肥鱼桌宠：Qt 原生分层合成（参考旧骨骼包的 pivot / deformer 思路）。
 
 分组（对应旧 model.json 里的 neck / head / tailBend / hairSway）：
-    body_base  后发、呆毛外的底层与躯干
+    body_base  后发、躯干等底层
     tail       鲸尾，绕尾根 pivot 摆动（tailBend）
     head_back  两侧前发，绕颈点轻摆（hairSway）
     body_mid   裙、腰结、手臂
     head_front 脸、五官、头饰、鳍耳、刘海、呆毛，绕颈点晃动（head）
+
+表情联动：
+    do() 设置基态；happy/love/surprised/dizzy/drag 会在几秒后自动回到 neutral；
+    neutral 时每 2.5~6 秒眨一次眼（用 sleep 的眼睛 + neutral 的嘴合成）；
+    sleep 时动作整体放慢。
 
 对外 API 与旧 whale_pet.WhalePetWidget 一致。
 """
@@ -14,6 +19,7 @@ from __future__ import annotations
 
 import json
 import math
+import random
 import time
 from pathlib import Path
 
@@ -39,10 +45,23 @@ BREATH_PERIOD = 4.0
 BREATH_AMPLITUDE = 0.018
 SWAY_PERIOD = 7.0
 SWAY_PIXELS = 3.0
-HEAD_PERIOD = 5.0          # 晃头周期（秒）
-HEAD_ANGLE = 4.0           # 晃头幅度（度）
-TAIL_PERIOD = 2.6          # 摆尾周期（秒）
-TAIL_ANGLE = 8.0           # 摆尾幅度（度）
+HEAD_PERIOD = 5.0
+HEAD_ANGLE = 4.0
+TAIL_PERIOD = 2.6
+TAIL_ANGLE = 8.0
+
+# 睡着时放慢
+SLEEP_BREATH_PERIOD = 6.4
+SLEEP_BREATH_AMPLITUDE = 0.012
+SLEEP_HEAD_ANGLE = 1.6
+SLEEP_TAIL_ANGLE = 3.0
+
+# 表情自动回落时间（秒）
+EXPR_REVERT = {"happy": 3.0, "love": 4.0, "surprised": 1.2, "dizzy": 2.0, "drag": 2.5}
+
+# 眨眼
+BLINK_MIN, BLINK_MAX = 2.5, 6.0
+BLINK_DURATION = 0.13
 
 # ---------------------------------------------------------------- 分组
 BODY_BASE = {"hair_back", "hair_back_curl", "arm_far", "leg_back", "skirt_shadow", "leg_front", "torso_up"}
@@ -51,9 +70,8 @@ HEAD_BACK = {"hair_front_right", "hair_front_left"}
 TAIL_SET = {"tail"}
 GROUP_ORDER = ("body_base", "tail", "head_back", "body_mid", "head_front")
 
-# 画布坐标下的转动支点（由分件 bounds 推得）
-NECK_PIVOT = QPointF(256.0, 208.0)   # 下巴下方，头部整体绕这里转
-TAIL_PIVOT = QPointF(312.0, 318.0)   # 尾根，靠近右腰
+NECK_PIVOT = QPointF(256.0, 208.0)
+TAIL_PIVOT = QPointF(312.0, 318.0)
 
 
 class WhalePetWidget(QWidget):
@@ -67,8 +85,12 @@ class WhalePetWidget(QWidget):
         self._pack = Path(pack_dir)
         self._layers: dict[str, dict] = {}
         self._expr_cfg: dict[str, dict] = {}
-        self._groups_cache: dict[str, dict[str, tuple[QPixmap, float, float]]] = {}
+        self._groups_cache: dict[str, dict] = {}
+        self._base = "neutral"
         self._expr = "neutral"
+        self._until = 0.0
+        self._blink_until = 0.0
+        self._next_blink = 0.0
         self._zoom = 1.0
         self._t0 = time.monotonic()
         self._bounds = (135, 21, 453, 500)
@@ -99,9 +121,17 @@ class WhalePetWidget(QWidget):
 
     def do(self, word: str) -> None:
         name = WORD_TO_EXPR.get(word, "neutral")
-        if name in self._expr_cfg:
-            self._expr = name
-            self.update()
+        if name not in self._expr_cfg:
+            return
+        now = time.monotonic()
+        self._base = name
+        if name in ("neutral", "sleep"):
+            self._until = 0.0
+        else:
+            self._until = now + EXPR_REVERT.get(name, 3.0)
+        if name != "neutral":
+            self._blink_until = 0.0
+        self.update()
 
     def say(self, text: str) -> None:
         return
@@ -140,46 +170,71 @@ class WhalePetWidget(QWidget):
             return "body_base"
         return "head_front"
 
+    def _draw_order(self, name: str) -> list[str]:
+        """名字 → 图层顺序。blink 是合成表情：sleep 的闭眼 + neutral 的嘴。"""
+        if name == "blink":
+            order = list(self._expr_cfg.get("neutral", {}).get("draw_order", []))
+            eyes = [lid for lid in order if lid.startswith(("eyeL_", "eyeR_"))]
+            if not eyes:
+                return order
+            idx = order.index(eyes[0])
+            rest = [lid for lid in order if lid not in eyes]
+            rest.insert(idx, "sleep_eyeL")
+            rest.insert(idx + 1, "sleep_eyeR")
+            return rest
+        entry = self._expr_cfg.get(name) or self._expr_cfg.get("neutral", {})
+        return entry.get("draw_order", [])
+
     def _groups(self, name: str) -> dict[str, tuple[QPixmap, float, float]]:
         cached = self._groups_cache.get(name)
         if cached is not None:
             return cached
-        entry = self._expr_cfg.get(name) or self._expr_cfg.get("neutral", {})
-        order = entry.get("draw_order", [])
+        order = self._draw_order(name)
         buckets: dict[str, list[str]] = {g: [] for g in GROUP_ORDER}
         for lid in order:
             buckets[self._group_of(lid)].append(lid)
 
         groups: dict[str, tuple[QPixmap, float, float]] = {}
         for g in GROUP_ORDER:
-            ids = buckets[g]
+            ids = [i for i in buckets[g] if i in self._layers]
             if not ids:
                 continue
-            x0 = min(self._layers[i]["bounds"][0] for i in ids if i in self._layers)
-            y0 = min(self._layers[i]["bounds"][1] for i in ids if i in self._layers)
-            x1 = max(self._layers[i]["bounds"][2] for i in ids if i in self._layers)
-            y1 = max(self._layers[i]["bounds"][3] for i in ids if i in self._layers)
+            x0 = min(self._layers[i]["bounds"][0] for i in ids)
+            y0 = min(self._layers[i]["bounds"][1] for i in ids)
+            x1 = max(self._layers[i]["bounds"][2] for i in ids)
+            y1 = max(self._layers[i]["bounds"][3] for i in ids)
             pm = QPixmap(int(x1 - x0 + 1), int(y1 - y0 + 1))
             pm.fill(Qt.GlobalColor.transparent)
             painter = QPainter(pm)
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
             for lid in ids:
-                info = self._layers.get(lid)
-                if not info:
-                    continue
-                layer = QPixmap(str(self._pack / info["file"]))
+                layer = QPixmap(str(self._pack / self._layers[lid]["file"]))
                 if layer.isNull():
                     continue
                 painter.drawPixmap(int(-x0), int(-y0), layer)
             painter.end()
             groups[g] = (pm, x0, y0)
 
-        if len(self._groups_cache) >= 3:      # 只留最近 3 套表情，控内存
+        if len(self._groups_cache) >= 4:
             self._groups_cache.pop(next(iter(self._groups_cache)))
         self._groups_cache[name] = groups
         return groups
 
     def _tick(self) -> None:
+        now = time.monotonic()
+        if self._until and now >= self._until:
+            self._base = "neutral"
+            self._until = 0.0
+        expr = self._base
+        if expr == "neutral":
+            if not self._next_blink:
+                self._next_blink = now + random.uniform(BLINK_MIN, BLINK_MAX)
+            if now >= self._next_blink:
+                self._blink_until = now + BLINK_DURATION
+                self._next_blink = now + random.uniform(BLINK_MIN, BLINK_MAX)
+            if now < self._blink_until:
+                expr = "blink"
+        self._expr = expr
         self.update()
 
     # ------------------------------------------------------------ 绘制
@@ -196,11 +251,17 @@ class WhalePetWidget(QWidget):
         by = y1 + 1
         char_h = max(1, by - y0)
 
+        sleepy = self._base == "sleep"
         t = time.monotonic() - self._t0
-        breath = 1.0 + BREATH_AMPLITUDE * math.sin(2 * math.pi * t / BREATH_PERIOD)
+        breath_p = SLEEP_BREATH_PERIOD if sleepy else BREATH_PERIOD
+        breath_a = SLEEP_BREATH_AMPLITUDE if sleepy else BREATH_AMPLITUDE
+        head_a_max = SLEEP_HEAD_ANGLE if sleepy else HEAD_ANGLE
+        tail_a_max = SLEEP_TAIL_ANGLE if sleepy else TAIL_ANGLE
+
+        breath = 1.0 + breath_a * math.sin(2 * math.pi * t / breath_p)
         sway = SWAY_PIXELS * math.sin(2 * math.pi * t / SWAY_PERIOD)
-        head_a = HEAD_ANGLE * math.sin(2 * math.pi * t / HEAD_PERIOD)
-        tail_a = TAIL_ANGLE * math.sin(2 * math.pi * t / TAIL_PERIOD + 0.8)
+        head_a = head_a_max * math.sin(2 * math.pi * t / HEAD_PERIOD)
+        tail_a = tail_a_max * math.sin(2 * math.pi * t / TAIL_PERIOD + 0.8)
 
         base_h = min(self.height() * 0.86, 480.0) * self._zoom
         s = base_h / char_h
@@ -220,7 +281,7 @@ class WhalePetWidget(QWidget):
             if g == "head_back":
                 p.save()
                 p.translate(NECK_PIVOT)
-                p.rotate(head_a * 0.55)      # 前发跟头，但幅度小一点
+                p.rotate(head_a * 0.55)
                 p.translate(-NECK_PIVOT)
                 p.drawPixmap(QPointF(gx, gy), pm)
                 p.restore()
