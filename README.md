@@ -11,8 +11,8 @@
 
 - **净距计算**：依据 DL/T 5352-2018 / GB 50053-2013 / Q/GDW 13001-2025，
   勾选电压等级（10kV ~ 750kV）与户内/户外，按海拔自动修正，出表可复制、导出 CSV / Word
-- **桌宠**：WebGL2 分层骨骼形象，点击互动、说话气泡、
-  计算完成/出错时切换表情、闲置 5 分钟打盹
+- **桌宠**：Qt 原生分层合成形象（呼吸、晃头、摆尾、眨眼/害羞/思考/睡觉等表情），
+  点击互动、说话气泡、闲置发呆与打盹
 
 ## 下载
 
@@ -31,11 +31,11 @@ Intel Mac 暂不支持（arm64 构建无法在 Intel 上运行）。
 需要 Windows 10/11 x64 和 Python 3.12。
 
 ```bash
-pip install PyQt6 PyQt6-WebEngine
+pip install PyQt6
 python fatfish_app.py
 ```
 
-快捷键：`回车` 说话 · `F5` 重载形象 · `Esc` 退出当前功能页
+快捷键：`回车` 说话 · `F5` 重载形象 · `Esc` 退出当前功能页 · `Ctrl+Alt+Y` 睡眠/叫醒（调试）
 
 ## 打包
 
@@ -52,21 +52,20 @@ python -m PyInstaller --noconfirm --clean FatFishWorkbench-dir.spec
 | 文件 | 作用 |
 |---|---|
 | `fatfish_app.py` | 主窗口、功能面板、台词 |
-| `whale_pet.py` | 桌宠宿主：本地静态服务 + QtWebEngine |
+| `pet_view.py` | 桌宠：分件合成、表情、程序动画、气泡 |
 | `clearance_page.py` | 净距计算页面 |
 | `clearance_calc/` | 计算内核 |
-| `assets/whale_pack/` | 形象素材（骨骼、拆件、表情） |
+| `assets/pet_parts/` | 形象分件（身体 24 张 + 表情层 + layer_order.json） |
 | `FatFishWorkbench-dir.spec` | onedir 打包配置 |
 
-桌宠启动时会在 `127.0.0.1` 开一个随机端口的静态服务，只服务 `assets/whale_pack/`，
-不联网、不监听外部地址，程序退出即关。
+形象全部本地绘制：按 `layer_order.json` 把透明分件叠成整图，不起本地服务、不联网。
 
 ## 许可
 
 - 本仓库代码：**GNU GPL v3**（因使用 GPL v3 的 PyQt6），见 [LICENSE](LICENSE)
-- 形象素材：来自 [Pal-AI-Lab/Coopanion](https://github.com/Pal-AI-Lab/Coopanion) 的
-  `cortico-world-desktop-pet` 分包，**AGPL-3.0-or-later**；
-  角色原设 澜月（上善无影），DeepSeek 女仆二创 ZipZipPipe
+- 形象素材：角色原设来自 [Pal-AI-Lab/Coopanion](https://github.com/Pal-AI-Lab/Coopanion) 的
+  澜月（上善无影），DeepSeek 女仆二创 ZipZipPipe；本版分件由维护者用 GPT
+  基于该设定重绘，仅供个人使用，原素材许可为 **AGPL-3.0-or-later**
 - Qt 6：LGPL v3 / GPL v3
 
 第三方组件与素材的完整说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
@@ -87,9 +86,9 @@ python -m PyInstaller --noconfirm --clean FatFishWorkbench-dir.spec
 This program will not transfer any information to other networked systems unless specifically
 requested by the user or the person installing or operating it.
 
-The animated mascot is served by a loopback-only HTTP server (`127.0.0.1`, random port) that
-only exposes the bundled visual assets in `assets/whale_pack/`; it is closed when the program
-exits. No telemetry, no analytics, no remote update channel.
+The animated mascot is rendered locally with Qt: layered PNG parts in `assets/pet_parts/`
+are composited in-process. No HTTP server, no network access at runtime.
+No telemetry, no analytics, no remote update channel.
 
 ### Installation and uninstallation
 

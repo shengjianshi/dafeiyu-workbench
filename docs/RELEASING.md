@@ -23,7 +23,7 @@ git push origin v0.6.0
 推送 tag 后，`.github/workflows/build.yml` 会：
 
 1. 在 `windows-latest` 上安装固定版本依赖
-   （PyQt6 6.12.1 / PyQt6-WebEngine 6.140.1 / PyInstaller 6.22.3）
+   （PyQt6 6.12.1 / PyInstaller 6.22.3）
 2. 用 `FatFishWorkbench-dir.spec` 构建 onedir 包（含瘦身：去掉 devtools 与多余语言包）
 3. 打成 `FatFishWorkbench-win64.zip`
 4. 以 tag 名为版本号创建 GitHub Release，附带说明与 zip

@@ -2,12 +2,12 @@
 """大肥鱼工作台 v0.5（PyQt6 版）
 
 布局：
-    左栏  女仆区：Coopanion 的分层骨骼形象（可动、会做表情）+ 头顶气泡说话
+    左栏  女仆区：大肥鱼（Qt 原生分层合成，呼吸/晃头/摆尾/表情）+ 头顶气泡说话
     中间  输入 / 计算区（预留）
     右边  输出 / 结果区（预留）
 
-形象：`whale_pet.py` 起一个只服务 `assets/whale_pack/` 的本地服务器，用 QtWebEngine
-渲染 Coopanion 那套 WebGL2 分层骨骼。经典雪碧图版已封存在 `archive/classic_pet/`。
+形象：`pet_view.py` 读取 `assets/pet_parts/` 的分件（透明 PNG + layer_order.json），
+按表情合成整图并做程序动画；不依赖 QtWebEngine。经典雪碧图与骨骼版见 `archive/`。
 
 运行：
     python fatfish_app.py           正常启动
@@ -463,7 +463,7 @@ class MainWindow(QMainWindow):
     def _restart_pet(self) -> None:
         """F5：整只形象重新加载（换过素材后不必重启程序）。"""
         if self.whale is None or not getattr(self.whale, "ok", False):
-            self.status.showMessage("形象不可用：缺 PyQt6-WebEngine 或 assets/whale_pack")
+            self.status.showMessage("形象不可用：缺 assets/pet_parts 分件")
             return
         self.whale.run_js("location.reload()")
         self.status.showMessage("形象已重新加载")
@@ -484,19 +484,19 @@ ABOUT_HTML = """
 <span style="color:#4E7B9B;">大肥鱼（AI 赛博女仆）</span> — 代码、界面、形象接入<br>
 <span style="color:#4E7B9B;">传说圣剑使</span> — 需求、方向与验收（主人）</p>
 <p><b style="color:#2E5470;">技术栈</b><br>
-Python 3.12 · PyQt6 6.12 · PyQt6-WebEngine<br>
-形象是 <b>WebGL2 分层骨骼</b>：贴图拆件 + 旋转/形变骨骼，由 QtWebEngine 里的
-一个本地页面驱动（127.0.0.1 随机端口，只服务 <code>assets/whale_pack/</code>）</p>
+Python 3.12 · PyQt6 6.12（<b>不含 QtWebEngine</b>）<br>
+形象是 <b>Qt 原生分层合成</b>：24 张透明分件按 layer_order.json 叠成整图，
+表情切换、呼吸、晃头、摆尾都在程序里算，<code>assets/pet_parts/</code> 可整包替换</p>
 <p><b style="color:#2E5470;">本版功能</b><br>
-· 点击互动 —— 戳一下换一句台词，配随机表情<br>
-· 说话气泡 —— 净距算完时先报「算完了，N 张表。」，再接原来的规范播报<br>
-· 三态表情 —— 算完开心、计算中思考、出错担心<br>
-· 闲置打盹 —— 5 分钟没动静就睡着，点一下叫醒</p>
+· 点击互动 —— 台词 + 随机表情（微笑 / 眨眼 / 害羞）<br>
+· 说话气泡 —— 打字机 + 圆角气泡；算完先报「算完了，N 张表。」<br>
+· 表情系统 —— 平时 / 微笑 / 眨眼 / 害羞 / 思考 / 睡觉 / 打哈欠 / 出错<br>
+· 闲置 —— 30 秒发呆、5 分钟打盹，点一下叫醒（Ctrl+Alt+Y 也能切）</p>
 <p><b style="color:#2E5470;">角色素材</b><br>
-形象：<a href="https://github.com/Pal-AI-Lab/Coopanion">Pal-AI-Lab/Coopanion</a>
-的 <code>cortico-world-desktop-pet</code> 分包（AGPL-3.0-or-later）<br>
-角色原设：澜月（上善无影）；DeepSeek 女仆二创：ZipZipPipe<br>
-<span style="color:#C9788C;">AGPL：公开分发须一并提供源码；商用前先看清条款。</span></p>
+角色原设：<a href="https://github.com/Pal-AI-Lab/Coopanion">Coopanion</a> 的澜月（上善无影）；
+DeepSeek 女仆二创：ZipZipPipe<br>
+本版分件由「传说圣剑使」用 GPT 基于该设定重绘，仅供个人使用<br>
+<span style="color:#C9788C;">原素材为 AGPL-3.0-or-later：公开分发须一并提供源码；商用前先看清条款。</span></p>
 <p><b style="color:#2E5470;">说 明</b><br>
 本程序仅供私人使用，不对外发布或销售。<br>
 经典雪碧图版已封存，见源码目录 <code>archive/classic_pet/</code>（不进 exe）。<br>
@@ -562,7 +562,7 @@ def main() -> None:
     if "--demo" in sys.argv:
         QTimer.singleShot(1500, window._speak)
 
-    # 兜底：万一形象没起来（缺 QtWebEngine / 包缺失），启动图不能一直挂着
+    # 兜底：万一形象没起来（缺分件 / 包缺失），启动图不能一直挂着
     def _close_splash() -> None:
         try:
             import pyi_splash  # type: ignore[import-not-found]

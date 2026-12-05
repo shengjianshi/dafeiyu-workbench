@@ -14,18 +14,7 @@ a = Analysis(
     pathex=['clearance_calc'],
     binaries=[],
     datas=[('assets', 'assets'), ('clearance_calc', 'clearance_calc')],
-    hiddenimports=[
-        'PyQt6.QtWebEngineCore',
-        'PyQt6.QtWebEngineWidgets',
-        'PyQt6.QtWebEngineQuick',
-        'PyQt6.QtWebChannel',
-        'PyQt6.QtQuickWidgets',
-        'PyQt6.QtQuick',
-        'PyQt6.QtQml',
-        'PyQt6.QtQmlModels',
-        'PyQt6.QtNetwork',
-        'PyQt6.QtPositioning',
-    ],
+    hiddenimports=[],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
@@ -33,26 +22,6 @@ a = Analysis(
     noarchive=False,
     optimize=0,
 )
-
-# 瘦身：去掉 devtools 资源和多余语言包
-_KEEP = {'zh-cn.pak', 'zh-tw.pak', 'en-us.pak', 'en-gb.pak'}
-
-
-def _needed(entry):
-    dest = entry[0].replace('\\', '/').lower()
-    if 'devtools' in dest:
-        return False
-    if dest.endswith('.debug.pak') or dest.endswith('.debug.bin'):
-        return False
-    if 'qtwebengine_locales/' in dest:
-        return dest.rsplit('/', 1)[-1] in _KEEP
-    return True
-
-
-_dropped = [x for x in (a.datas + a.binaries) if not _needed(x)]
-a.datas = [x for x in a.datas if _needed(x)]
-a.binaries = [x for x in a.binaries if _needed(x)]
-print(f"[size] pruned {len(_dropped)} files")
 
 pyz = PYZ(a.pure)
 
