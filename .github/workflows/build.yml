@@ -5,6 +5,10 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
+# 发布 Release 需要写权限；新仓库的 GITHUB_TOKEN 默认是只读
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
