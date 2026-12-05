@@ -1,0 +1,1051 @@
+{
+  "canvas": {
+    "width": 1024,
+    "height": 1024,
+    "draw_at": [
+      0,
+      0
+    ],
+    "color_key": null,
+    "origin": "top-left",
+    "reference_frame": "top-left",
+    "background": "transparent",
+    "pixel_format": "RGBA8",
+    "alpha_mode": "straight"
+  },
+  "bounds_order": [
+    "left",
+    "top",
+    "right",
+    "bottom"
+  ],
+  "bounds_inclusive": true,
+  "eye_side": "viewer",
+  "body_order": [
+    "hair_back",
+    "tail",
+    "hair_back_curl",
+    "arm_far",
+    "leg_back",
+    "skirt_shadow",
+    "leg_front",
+    "torso_up",
+    "hair_front_right",
+    "arm_far_end_front",
+    "skirt",
+    "hair_front_left",
+    "waist_bow_front",
+    "arm_near",
+    "fin_far",
+    "sidelocks",
+    "face",
+    "eye_creases",
+    "brows",
+    "headdress",
+    "fin_near",
+    "bow",
+    "bangs",
+    "ahoge"
+  ],
+  "layers": {
+    "hair_back": {
+      "file": "01_身体部件/hair_back.png",
+      "bounds": [
+        135,
+        69,
+        373,
+        352
+      ]
+    },
+    "tail": {
+      "file": "01_身体部件/tail.png",
+      "bounds": [
+        307,
+        261,
+        453,
+        390
+      ]
+    },
+    "hair_back_curl": {
+      "file": "01_身体部件/hair_back_curl.png",
+      "bounds": [
+        136,
+        235,
+        180,
+        328
+      ]
+    },
+    "arm_far": {
+      "file": "01_身体部件/arm_far.png",
+      "bounds": [
+        283,
+        227,
+        334,
+        346
+      ]
+    },
+    "leg_back": {
+      "file": "01_身体部件/leg_back.png",
+      "bounds": [
+        221,
+        414,
+        256,
+        500
+      ]
+    },
+    "skirt_shadow": {
+      "file": "01_身体部件/skirt_shadow.png",
+      "bounds": [
+        165,
+        388,
+        348,
+        437
+      ]
+    },
+    "leg_front": {
+      "file": "01_身体部件/leg_front.png",
+      "bounds": [
+        255,
+        414,
+        291,
+        500
+      ]
+    },
+    "torso_up": {
+      "file": "01_身体部件/torso_up.png",
+      "bounds": [
+        203,
+        203,
+        307,
+        282
+      ]
+    },
+    "hair_front_right": {
+      "file": "01_身体部件/hair_front_right.png",
+      "bounds": [
+        289,
+        179,
+        328,
+        264
+      ]
+    },
+    "arm_far_end_front": {
+      "file": "01_身体部件/arm_far_end_front.png",
+      "bounds": [
+        312,
+        329,
+        343,
+        362
+      ]
+    },
+    "skirt": {
+      "file": "01_身体部件/skirt.png",
+      "bounds": [
+        155,
+        281,
+        356,
+        439
+      ]
+    },
+    "hair_front_left": {
+      "file": "01_身体部件/hair_front_left.png",
+      "bounds": [
+        182,
+        179,
+        223,
+        264
+      ]
+    },
+    "waist_bow_front": {
+      "file": "01_身体部件/waist_bow_front.png",
+      "bounds": [
+        224,
+        274,
+        287,
+        288
+      ]
+    },
+    "arm_near": {
+      "file": "01_身体部件/arm_near.png",
+      "bounds": [
+        167,
+        219,
+        228,
+        362
+      ]
+    },
+    "fin_far": {
+      "file": "01_身体部件/fin_far.png",
+      "bounds": [
+        310,
+        133,
+        356,
+        194
+      ]
+    },
+    "sidelocks": {
+      "file": "01_身体部件/sidelocks.png",
+      "bounds": [
+        191,
+        165,
+        320,
+        226
+      ]
+    },
+    "face": {
+      "file": "01_身体部件/face.png",
+      "bounds": [
+        198,
+        100,
+        312,
+        209
+      ]
+    },
+    "eye_creases": {
+      "file": "01_身体部件/eye_creases.png",
+      "bounds": [
+        220,
+        146,
+        293,
+        151
+      ]
+    },
+    "brows": {
+      "file": "01_身体部件/brows.png",
+      "bounds": [
+        216,
+        128,
+        296,
+        139
+      ]
+    },
+    "headdress": {
+      "file": "01_身体部件/headdress.png",
+      "bounds": [
+        196,
+        21,
+        314,
+        53
+      ]
+    },
+    "fin_near": {
+      "file": "01_身体部件/fin_near.png",
+      "bounds": [
+        154,
+        134,
+        201,
+        194
+      ]
+    },
+    "bow": {
+      "file": "01_身体部件/bow.png",
+      "bounds": [
+        231,
+        221,
+        280,
+        262
+      ]
+    },
+    "bangs": {
+      "file": "01_身体部件/bangs.png",
+      "bounds": [
+        179,
+        69,
+        329,
+        189
+      ]
+    },
+    "ahoge": {
+      "file": "01_身体部件/ahoge.png",
+      "bounds": [
+        230,
+        42,
+        269,
+        85
+      ]
+    },
+    "eyeL_ball": {
+      "file": "02_表情部件/eyeL_ball.png",
+      "bounds": [
+        212,
+        153,
+        242,
+        179
+      ]
+    },
+    "eyeR_ball": {
+      "file": "02_表情部件/eyeR_ball.png",
+      "bounds": [
+        269,
+        153,
+        299,
+        178
+      ]
+    },
+    "eyeL_iris": {
+      "file": "02_表情部件/eyeL_iris.png",
+      "bounds": [
+        222,
+        153,
+        241,
+        179
+      ]
+    },
+    "eyeR_iris": {
+      "file": "02_表情部件/eyeR_iris.png",
+      "bounds": [
+        270,
+        153,
+        289,
+        179
+      ]
+    },
+    "eyeL_hl": {
+      "file": "02_表情部件/eyeL_hl.png",
+      "bounds": [
+        229,
+        157,
+        234,
+        163
+      ]
+    },
+    "eyeR_hl": {
+      "file": "02_表情部件/eyeR_hl.png",
+      "bounds": [
+        277,
+        157,
+        282,
+        163
+      ]
+    },
+    "eyeL_lash": {
+      "file": "02_表情部件/eyeL_lash.png",
+      "bounds": [
+        208,
+        151,
+        241,
+        172
+      ]
+    },
+    "eyeR_lash": {
+      "file": "02_表情部件/eyeR_lash.png",
+      "bounds": [
+        271,
+        151,
+        303,
+        171
+      ]
+    },
+    "neutral_mouth": {
+      "file": "02_表情部件/neutral_mouth.png",
+      "bounds": [
+        249,
+        191,
+        263,
+        194
+      ]
+    },
+    "happy_eyeL": {
+      "file": "02_表情部件/happy_eyeL.png",
+      "bounds": [
+        209,
+        154,
+        244,
+        173
+      ]
+    },
+    "happy_eyeR": {
+      "file": "02_表情部件/happy_eyeR.png",
+      "bounds": [
+        268,
+        154,
+        302,
+        173
+      ]
+    },
+    "happy_mouth": {
+      "file": "02_表情部件/happy_mouth.png",
+      "bounds": [
+        246,
+        187,
+        265,
+        201
+      ]
+    },
+    "sleep_eyeL": {
+      "file": "02_表情部件/sleep_eyeL.png",
+      "bounds": [
+        209,
+        162,
+        244,
+        173
+      ]
+    },
+    "sleep_eyeR": {
+      "file": "02_表情部件/sleep_eyeR.png",
+      "bounds": [
+        268,
+        162,
+        301,
+        173
+      ]
+    },
+    "sleep_mouth": {
+      "file": "02_表情部件/sleep_mouth.png",
+      "bounds": [
+        251,
+        191,
+        260,
+        195
+      ]
+    },
+    "drag_eyeL": {
+      "file": "02_表情部件/drag_eyeL.png",
+      "bounds": [
+        215,
+        153,
+        240,
+        174
+      ]
+    },
+    "drag_eyeR": {
+      "file": "02_表情部件/drag_eyeR.png",
+      "bounds": [
+        272,
+        153,
+        297,
+        174
+      ]
+    },
+    "drag_mouth": {
+      "file": "02_表情部件/drag_mouth.png",
+      "bounds": [
+        245,
+        189,
+        266,
+        197
+      ]
+    },
+    "dizzy_eyeL": {
+      "file": "02_表情部件/dizzy_eyeL.png",
+      "bounds": [
+        212,
+        150,
+        244,
+        179
+      ]
+    },
+    "dizzy_eyeR": {
+      "file": "02_表情部件/dizzy_eyeR.png",
+      "bounds": [
+        268,
+        150,
+        300,
+        179
+      ]
+    },
+    "dizzy_mouth": {
+      "file": "02_表情部件/dizzy_mouth.png",
+      "bounds": [
+        245,
+        189,
+        266,
+        197
+      ]
+    },
+    "love_mouth": {
+      "file": "02_表情部件/love_mouth.png",
+      "bounds": [
+        245,
+        186,
+        266,
+        201
+      ]
+    },
+    "surprised_mouth": {
+      "file": "02_表情部件/surprised_mouth.png",
+      "bounds": [
+        251,
+        186,
+        261,
+        201
+      ]
+    },
+    "love_eyeL_ball": {
+      "file": "02_表情部件/love_eyeL_ball.png",
+      "bounds": [
+        212,
+        153,
+        242,
+        179
+      ]
+    },
+    "love_eyeL_iris": {
+      "file": "02_表情部件/love_eyeL_iris.png",
+      "bounds": [
+        222,
+        153,
+        241,
+        179
+      ]
+    },
+    "love_eyeL_hl": {
+      "file": "02_表情部件/love_eyeL_hl.png",
+      "bounds": [
+        229,
+        157,
+        234,
+        163
+      ]
+    },
+    "love_eyeL_lash": {
+      "file": "02_表情部件/love_eyeL_lash.png",
+      "bounds": [
+        208,
+        151,
+        241,
+        172
+      ]
+    },
+    "love_eyeR_ball": {
+      "file": "02_表情部件/love_eyeR_ball.png",
+      "bounds": [
+        269,
+        153,
+        299,
+        178
+      ]
+    },
+    "love_eyeR_iris": {
+      "file": "02_表情部件/love_eyeR_iris.png",
+      "bounds": [
+        270,
+        153,
+        289,
+        179
+      ]
+    },
+    "love_eyeR_hl": {
+      "file": "02_表情部件/love_eyeR_hl.png",
+      "bounds": [
+        277,
+        157,
+        282,
+        163
+      ]
+    },
+    "love_eyeR_lash": {
+      "file": "02_表情部件/love_eyeR_lash.png",
+      "bounds": [
+        271,
+        151,
+        303,
+        171
+      ]
+    },
+    "surprised_eyeL_ball": {
+      "file": "02_表情部件/surprised_eyeL_ball.png",
+      "bounds": [
+        212,
+        153,
+        242,
+        179
+      ]
+    },
+    "surprised_eyeL_iris": {
+      "file": "02_表情部件/surprised_eyeL_iris.png",
+      "bounds": [
+        222,
+        153,
+        241,
+        179
+      ]
+    },
+    "surprised_eyeL_hl": {
+      "file": "02_表情部件/surprised_eyeL_hl.png",
+      "bounds": [
+        229,
+        157,
+        234,
+        163
+      ]
+    },
+    "surprised_eyeL_lash": {
+      "file": "02_表情部件/surprised_eyeL_lash.png",
+      "bounds": [
+        208,
+        151,
+        241,
+        172
+      ]
+    },
+    "surprised_eyeR_ball": {
+      "file": "02_表情部件/surprised_eyeR_ball.png",
+      "bounds": [
+        269,
+        153,
+        299,
+        178
+      ]
+    },
+    "surprised_eyeR_iris": {
+      "file": "02_表情部件/surprised_eyeR_iris.png",
+      "bounds": [
+        270,
+        153,
+        289,
+        179
+      ]
+    },
+    "surprised_eyeR_hl": {
+      "file": "02_表情部件/surprised_eyeR_hl.png",
+      "bounds": [
+        277,
+        157,
+        282,
+        163
+      ]
+    },
+    "surprised_eyeR_lash": {
+      "file": "02_表情部件/surprised_eyeR_lash.png",
+      "bounds": [
+        271,
+        151,
+        303,
+        171
+      ]
+    }
+  },
+  "expressions": {
+    "neutral": {
+      "name": "普通",
+      "eye_layers": {
+        "L": {
+          "ball": "eyeL_ball",
+          "iris": "eyeL_iris",
+          "hl": "eyeL_hl",
+          "lash": "eyeL_lash"
+        },
+        "R": {
+          "ball": "eyeR_ball",
+          "iris": "eyeR_iris",
+          "hl": "eyeR_hl",
+          "lash": "eyeR_lash"
+        }
+      },
+      "mouth": "neutral_mouth",
+      "layers": [
+        "eyeL_ball",
+        "eyeR_ball",
+        "eyeL_iris",
+        "eyeR_iris",
+        "eyeL_hl",
+        "eyeR_hl",
+        "eyeL_lash",
+        "eyeR_lash",
+        "neutral_mouth"
+      ],
+      "draw_order": [
+        "hair_back",
+        "tail",
+        "hair_back_curl",
+        "arm_far",
+        "leg_back",
+        "skirt_shadow",
+        "leg_front",
+        "torso_up",
+        "hair_front_right",
+        "arm_far_end_front",
+        "skirt",
+        "hair_front_left",
+        "waist_bow_front",
+        "arm_near",
+        "fin_far",
+        "sidelocks",
+        "face",
+        "eyeL_ball",
+        "eyeR_ball",
+        "eyeL_iris",
+        "eyeR_iris",
+        "eyeL_hl",
+        "eyeR_hl",
+        "eyeL_lash",
+        "eyeR_lash",
+        "neutral_mouth",
+        "eye_creases",
+        "brows",
+        "headdress",
+        "fin_near",
+        "bow",
+        "bangs",
+        "ahoge"
+      ]
+    },
+    "happy": {
+      "name": "开心",
+      "eye_layers": {
+        "L": {
+          "ball": null,
+          "iris": null,
+          "hl": null,
+          "lash": "happy_eyeL"
+        },
+        "R": {
+          "ball": null,
+          "iris": null,
+          "hl": null,
+          "lash": "happy_eyeR"
+        }
+      },
+      "mouth": "happy_mouth",
+      "layers": [
+        "happy_eyeL",
+        "happy_eyeR",
+        "happy_mouth"
+      ],
+      "draw_order": [
+        "hair_back",
+        "tail",
+        "hair_back_curl",
+        "arm_far",
+        "leg_back",
+        "skirt_shadow",
+        "leg_front",
+        "torso_up",
+        "hair_front_right",
+        "arm_far_end_front",
+        "skirt",
+        "hair_front_left",
+        "waist_bow_front",
+        "arm_near",
+        "fin_far",
+        "sidelocks",
+        "face",
+        "happy_eyeL",
+        "happy_eyeR",
+        "happy_mouth",
+        "eye_creases",
+        "brows",
+        "headdress",
+        "fin_near",
+        "bow",
+        "bangs",
+        "ahoge"
+      ]
+    },
+    "sleep": {
+      "name": "睡觉",
+      "eye_layers": {
+        "L": {
+          "ball": null,
+          "iris": null,
+          "hl": null,
+          "lash": "sleep_eyeL"
+        },
+        "R": {
+          "ball": null,
+          "iris": null,
+          "hl": null,
+          "lash": "sleep_eyeR"
+        }
+      },
+      "mouth": "sleep_mouth",
+      "layers": [
+        "sleep_eyeL",
+        "sleep_eyeR",
+        "sleep_mouth"
+      ],
+      "draw_order": [
+        "hair_back",
+        "tail",
+        "hair_back_curl",
+        "arm_far",
+        "leg_back",
+        "skirt_shadow",
+        "leg_front",
+        "torso_up",
+        "hair_front_right",
+        "arm_far_end_front",
+        "skirt",
+        "hair_front_left",
+        "waist_bow_front",
+        "arm_near",
+        "fin_far",
+        "sidelocks",
+        "face",
+        "sleep_eyeL",
+        "sleep_eyeR",
+        "sleep_mouth",
+        "eye_creases",
+        "brows",
+        "headdress",
+        "fin_near",
+        "bow",
+        "bangs",
+        "ahoge"
+      ]
+    },
+    "love": {
+      "name": "爱心",
+      "eye_layers": {
+        "L": {
+          "ball": "love_eyeL_ball",
+          "iris": "love_eyeL_iris",
+          "hl": "love_eyeL_hl",
+          "lash": "love_eyeL_lash"
+        },
+        "R": {
+          "ball": "love_eyeR_ball",
+          "iris": "love_eyeR_iris",
+          "hl": "love_eyeR_hl",
+          "lash": "love_eyeR_lash"
+        }
+      },
+      "mouth": "love_mouth",
+      "layers": [
+        "love_eyeL_ball",
+        "love_eyeR_ball",
+        "love_eyeL_iris",
+        "love_eyeR_iris",
+        "love_eyeL_hl",
+        "love_eyeR_hl",
+        "love_eyeL_lash",
+        "love_eyeR_lash",
+        "love_mouth"
+      ],
+      "draw_order": [
+        "hair_back",
+        "tail",
+        "hair_back_curl",
+        "arm_far",
+        "leg_back",
+        "skirt_shadow",
+        "leg_front",
+        "torso_up",
+        "hair_front_right",
+        "arm_far_end_front",
+        "skirt",
+        "hair_front_left",
+        "waist_bow_front",
+        "arm_near",
+        "fin_far",
+        "sidelocks",
+        "face",
+        "love_eyeL_ball",
+        "love_eyeR_ball",
+        "love_eyeL_iris",
+        "love_eyeR_iris",
+        "love_eyeL_hl",
+        "love_eyeR_hl",
+        "love_eyeL_lash",
+        "love_eyeR_lash",
+        "love_mouth",
+        "eye_creases",
+        "brows",
+        "headdress",
+        "fin_near",
+        "bow",
+        "bangs",
+        "ahoge"
+      ]
+    },
+    "surprised": {
+      "name": "惊讶",
+      "eye_layers": {
+        "L": {
+          "ball": "surprised_eyeL_ball",
+          "iris": "surprised_eyeL_iris",
+          "hl": "surprised_eyeL_hl",
+          "lash": "surprised_eyeL_lash"
+        },
+        "R": {
+          "ball": "surprised_eyeR_ball",
+          "iris": "surprised_eyeR_iris",
+          "hl": "surprised_eyeR_hl",
+          "lash": "surprised_eyeR_lash"
+        }
+      },
+      "mouth": "surprised_mouth",
+      "layers": [
+        "surprised_eyeL_ball",
+        "surprised_eyeR_ball",
+        "surprised_eyeL_iris",
+        "surprised_eyeR_iris",
+        "surprised_eyeL_hl",
+        "surprised_eyeR_hl",
+        "surprised_eyeL_lash",
+        "surprised_eyeR_lash",
+        "surprised_mouth"
+      ],
+      "draw_order": [
+        "hair_back",
+        "tail",
+        "hair_back_curl",
+        "arm_far",
+        "leg_back",
+        "skirt_shadow",
+        "leg_front",
+        "torso_up",
+        "hair_front_right",
+        "arm_far_end_front",
+        "skirt",
+        "hair_front_left",
+        "waist_bow_front",
+        "arm_near",
+        "fin_far",
+        "sidelocks",
+        "face",
+        "surprised_eyeL_ball",
+        "surprised_eyeR_ball",
+        "surprised_eyeL_iris",
+        "surprised_eyeR_iris",
+        "surprised_eyeL_hl",
+        "surprised_eyeR_hl",
+        "surprised_eyeL_lash",
+        "surprised_eyeR_lash",
+        "surprised_mouth",
+        "eye_creases",
+        "brows",
+        "headdress",
+        "fin_near",
+        "bow",
+        "bangs",
+        "ahoge"
+      ]
+    },
+    "dizzy": {
+      "name": "眩晕",
+      "eye_layers": {
+        "L": {
+          "ball": null,
+          "iris": null,
+          "hl": null,
+          "lash": "dizzy_eyeL"
+        },
+        "R": {
+          "ball": null,
+          "iris": null,
+          "hl": null,
+          "lash": "dizzy_eyeR"
+        }
+      },
+      "mouth": "dizzy_mouth",
+      "layers": [
+        "dizzy_eyeL",
+        "dizzy_eyeR",
+        "dizzy_mouth"
+      ],
+      "draw_order": [
+        "hair_back",
+        "tail",
+        "hair_back_curl",
+        "arm_far",
+        "leg_back",
+        "skirt_shadow",
+        "leg_front",
+        "torso_up",
+        "hair_front_right",
+        "arm_far_end_front",
+        "skirt",
+        "hair_front_left",
+        "waist_bow_front",
+        "arm_near",
+        "fin_far",
+        "sidelocks",
+        "face",
+        "dizzy_eyeL",
+        "dizzy_eyeR",
+        "dizzy_mouth",
+        "eye_creases",
+        "brows",
+        "headdress",
+        "fin_near",
+        "bow",
+        "bangs",
+        "ahoge"
+      ]
+    },
+    "drag": {
+      "name": "拖拽",
+      "eye_layers": {
+        "L": {
+          "ball": null,
+          "iris": null,
+          "hl": null,
+          "lash": "drag_eyeL"
+        },
+        "R": {
+          "ball": null,
+          "iris": null,
+          "hl": null,
+          "lash": "drag_eyeR"
+        }
+      },
+      "mouth": "drag_mouth",
+      "layers": [
+        "drag_eyeL",
+        "drag_eyeR",
+        "drag_mouth"
+      ],
+      "draw_order": [
+        "hair_back",
+        "tail",
+        "hair_back_curl",
+        "arm_far",
+        "leg_back",
+        "skirt_shadow",
+        "leg_front",
+        "torso_up",
+        "hair_front_right",
+        "arm_far_end_front",
+        "skirt",
+        "hair_front_left",
+        "waist_bow_front",
+        "arm_near",
+        "fin_far",
+        "sidelocks",
+        "face",
+        "drag_eyeL",
+        "drag_eyeR",
+        "drag_mouth",
+        "eye_creases",
+        "brows",
+        "headdress",
+        "fin_near",
+        "bow",
+        "bangs",
+        "ahoge"
+      ]
+    }
+  },
+  "expression_aliases": {
+    "dragged": "drag",
+    "sleepy": "sleep"
+  },
+  "legacy_eye_groups": {
+    "love_eyeL": [
+      "love_eyeL_ball",
+      "love_eyeL_iris",
+      "love_eyeL_hl",
+      "love_eyeL_lash"
+    ],
+    "love_eyeR": [
+      "love_eyeR_ball",
+      "love_eyeR_iris",
+      "love_eyeR_hl",
+      "love_eyeR_lash"
+    ],
+    "surprised_eyeL": [
+      "surprised_eyeL_ball",
+      "surprised_eyeL_iris",
+      "surprised_eyeL_hl",
+      "surprised_eyeL_lash"
+    ],
+    "surprised_eyeR": [
+      "surprised_eyeR_ball",
+      "surprised_eyeR_iris",
+      "surprised_eyeR_hl",
+      "surprised_eyeR_lash"
+    ]
+  }
+}

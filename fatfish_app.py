@@ -39,8 +39,8 @@ from PyQt6.QtWidgets import (
 
 from clearance_page import ClearancePage
 
-try:  # 分层骨骼「动效版」；缺 QtWebEngine 或形象包时退化成经典雪碧图
-    from whale_pet import WhalePetWidget
+try:  # 分层合成「动效版」：纯 Qt 绘制，无需 QtWebEngine
+    from pet_view import WhalePetWidget
 except Exception:  # noqa: BLE001
     WhalePetWidget = None
 
@@ -85,7 +85,7 @@ LINES = [
 ]
 
 IDLE_SLEEP_S = 300.0  # 闲置多久打盹（秒）
-PET_ZOOM_HOME = 0.68   # 首页（卡片 460 宽）再小一号
+PET_ZOOM_HOME = 1.0   # 首页（卡片 460 宽）再小一号
 PET_ZOOM_MODULE = 0.8  # 进功能页（卡片 240 宽）缩到原来的 0.8
 
 class MainWindow(QMainWindow):
@@ -169,8 +169,8 @@ class MainWindow(QMainWindow):
 
         self._apply_icon()
 
-        # 形象只有一版：Coopanion 的分层骨骼（经典雪碧图见 archive/classic_pet）
-        self.whale = WhalePetWidget(ASSET_DIR / "whale_pack") if WhalePetWidget else None
+        # 形象：Qt 原生分层合成（assets/pet_parts，见 pet_view.py）
+        self.whale = WhalePetWidget(ASSET_DIR / "pet_parts") if WhalePetWidget else None
         live_ok = self.whale is not None and getattr(self.whale, "ok", False)
         if live_ok:
             lay.addWidget(self.whale, 1)
@@ -178,7 +178,7 @@ class MainWindow(QMainWindow):
             self.whale.set_zoom(PET_ZOOM_HOME)
             self.whale.start()
         else:
-            hint = QLabel("形象不可用\n需要 PyQt6-WebEngine 与 assets/whale_pack")
+            hint = QLabel("形象不可用\n缺少 assets/pet_parts 分件")
             hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
             hint.setStyleSheet(f"color:#8FB2C9; font:13px '{UI_FONT}';")
             lay.addWidget(hint, 1)
