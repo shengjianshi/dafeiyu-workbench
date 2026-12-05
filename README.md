@@ -56,9 +56,30 @@ python -m PyInstaller --noconfirm --clean FatFishWorkbench-dir.spec
 
 第三方组件与素材的完整说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
-## 代码签名
+## 代码签名策略 / Code signing policy
 
-本项目的 Windows 构建计划通过 [SignPath Foundation](https://signpath.org/) 的
-开源项目免费签名计划签发，构建与签名都在 GitHub Actions 中完成（见
-`.github/workflows/build.yml`）。在签名接入之前，Release 中的二进制未签名，
-Windows SmartScreen 可能提示"未知发布者"。
+**Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).**
+
+- **Builds**: GitHub Actions (`windows-latest`), workflow [`.github/workflows/build.yml`](.github/workflows/build.yml) —
+  triggered by `v*` tags or manual dispatch; every release artifact is produced from this repository only
+- **Committers and reviewers**: [shengjianshi](https://github.com/shengjianshi) (sole maintainer)
+- **Approvers**: [shengjianshi](https://github.com/shengjianshi)
+- **Signed artifacts**: `FatFishWorkbench.exe` and `FatFishWorkbench-win64.zip` attached to
+  [Releases](https://github.com/shengjianshi/dafeiyu-workbench/releases)
+
+### Privacy policy
+
+This program will not transfer any information to other networked systems unless specifically
+requested by the user or the person installing or operating it.
+
+The animated mascot is served by a loopback-only HTTP server (`127.0.0.1`, random port) that
+only exposes the bundled visual assets in `assets/whale_pack/`; it is closed when the program
+exits. No telemetry, no analytics, no remote update channel.
+
+### Installation and uninstallation
+
+The program is a portable folder: no registry writes, no files outside its own directory.
+Uninstall by deleting the folder.
+
+在签名接入之前，Release 中的二进制未签名，Windows SmartScreen 可能提示"未知发布者"；
+用户可右键文件 → 属性 → 勾选"解除锁定"后运行。
