@@ -67,3 +67,19 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: FatFishWorkbench-win64.zip
+          name: 大肥鱼工作台 ${{ github.ref_name }}
+          body: |
+            ## 大肥鱼工作台 ${{ github.ref_name }}
+
+            Windows 10/11 x64 便携版（onedir）。解压后运行 `FatFishWorkbench.exe`。
+
+            **首次运行前**：右键 `FatFishWorkbench.exe` → 属性 → 勾选「解除锁定」→ 确定。
+            这一步会去掉 Windows 的"来自 Internet"标记，避免 SmartScreen 提示。
+
+            ### 功能
+            - 配电装置净距 · 海拔修正：DL/T 5352-2018 / GB 50053-2013 / Q/GDW 13001-2025
+            - 可动桌宠：点击互动、说话气泡、状态表情、闲置打盹
+
+            ### 许可
+            - 代码 GPL-3.0；形象素材 AGPL-3.0-or-later（见 THIRD_PARTY_NOTICES.md）
+            - 本构建未签名；签名接入后由 SignPath Foundation 签发
