@@ -28,6 +28,11 @@ from PyQt6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+# 平台字体：Windows 雅黑 / macOS 苹方 / Linux 思源黑体
+_UI_FONT = ("Microsoft YaHei UI" if sys.platform == "win32"
+            else "PingFang SC" if sys.platform == "darwin"
+            else "Noto Sans CJK SC")
+
 
 def _pkg_dir() -> Path:
     """找到 clearance_calc 目录（源码运行 / PyInstaller 单文件都管用）。"""
@@ -149,7 +154,7 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
         self._last_said_at = 0.0
         self._first_render = True
         self._build()
-        self.setStyleSheet(self.PAGE_QSS)
+        self.setStyleSheet(self.PAGE_QSS.replace("Microsoft YaHei UI", _UI_FONT))
         if _IMPORT_ERROR:
             self.caption.setText(f"净距模块加载失败：{_IMPORT_ERROR}")
             self.failed.emit(f"净距模块加载失败：{_IMPORT_ERROR}")

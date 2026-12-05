@@ -27,6 +27,7 @@ import functools
 import http.server
 import os
 import socketserver
+import sys
 import threading
 import time
 from pathlib import Path
@@ -36,6 +37,11 @@ from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 _DEBUG_LOG = os.environ.get("DSH_WHALE_DEBUG")
+
+# 平台字体：Windows 雅黑 / macOS 苹方 / Linux 思源黑体
+UI_FONT = ("Microsoft YaHei UI" if sys.platform == "win32"
+           else "PingFang SC" if sys.platform == "darwin"
+           else "Noto Sans CJK SC")
 
 # 打包成 exe 后，Chromium 的沙箱在部分环境里起不来（表现是页面白屏、QtWebEngineProcess 不启动）。
 # 这里只加载本机 127.0.0.1 上我们自己生成的形象包页面，不开沙箱的风险可控。
@@ -85,6 +91,9 @@ PAGE_HTML = """<!doctype html>
 <script type="module" src="/host.js"></script>
 </body></html>
 """
+
+# 气泡字体按平台替换
+PAGE_HTML = PAGE_HTML.replace("Microsoft YaHei UI", UI_FONT)
 
 HOST_JS = r"""
 import * as kit from '/kit/body.js';
@@ -313,7 +322,7 @@ class WhalePetWidget(QWidget):
             why = "没装 PyQt6-WebEngine" if not WEBENGINE else f"形象包缺失：{pack_dir}"
             hint = QLabel(f"动效版不可用（{why}）", self)
             hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            hint.setStyleSheet("color:#8FB2C9; font:13px 'Microsoft YaHei UI';")
+            hint.setStyleSheet(f"color:#8FB2C9; font:13px '{UI_FONT}';")
             lay.addWidget(hint)
             self.view = None
             return

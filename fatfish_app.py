@@ -44,7 +44,12 @@ try:  # 分层骨骼「动效版」；缺 QtWebEngine 或形象包时退化成�
 except Exception:  # noqa: BLE001
     WhalePetWidget = None
 
-UI_FONT = "Microsoft YaHei UI"
+if sys.platform == "win32":
+    UI_FONT = "Microsoft YaHei UI"
+elif sys.platform == "darwin":
+    UI_FONT = "PingFang SC"
+else:
+    UI_FONT = "Noto Sans CJK SC"
 def _app_dir() -> Path:
     """打包成 exe 后以 exe 所在目录为准，否则用脚本目录。"""
     if getattr(sys, "frozen", False):
@@ -175,7 +180,7 @@ class MainWindow(QMainWindow):
         else:
             hint = QLabel("形象不可用\n需要 PyQt6-WebEngine 与 assets/whale_pack")
             hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            hint.setStyleSheet("color:#8FB2C9; font:13px 'Microsoft YaHei UI';")
+            hint.setStyleSheet(f"color:#8FB2C9; font:13px '{UI_FONT}';")
             lay.addWidget(hint, 1)
         return card
 
@@ -502,6 +507,9 @@ QPushButton#animBtn:hover { background: #E8F6FF; border-color: #6FC7EC; }
 QPushButton#animBtn:pressed { background: #D9EEFF; }
 QPushButton#animBtn:disabled { background: #FBFDFF; border: 1px dashed #E1EDF5; color: #B9CEDA; }
 """
+
+# 字体名按平台替换（Windows 用雅黑，macOS 用苹方，Linux 用思源黑体）
+STYLE = STYLE.replace("Microsoft YaHei UI", UI_FONT)
 
 
 def main() -> None:
