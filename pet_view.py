@@ -189,6 +189,9 @@ class WhalePetWidget(QWidget):
             name = "neutral"
         entry = self._expr_cfg.get(name) or self._expr_cfg.get("neutral", {})
         order = list(entry.get("draw_order", []))
+        if name == "smile":
+            # 微笑 = neutral 的层，嘴换成 happy_mouth
+            order = [("happy_mouth" if lid in MOUTH_IDS else lid) for lid in order]
         if eyes_closed:
             eyes = [i for i in order if self._is_eye(i)]
             if eyes:
