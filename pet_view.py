@@ -7,13 +7,9 @@
     head_back  两侧前发，绕颈点轻摆（hairSway）
     body_mid   裙、腰结、手臂
     head_front 脸、五官、头饰、鳍耳、刘海、呆毛，绕颈点晃动（head）
+    嘴巴单独一层，换表情时做淡入淡出
 
-表情联动：
-    do() 设置基态；love/surprised/dizzy/drag 会在几秒后自动回到 neutral；
-    「开心」脸已退役（观感怪），happy 统一映射成 neutral；
-    neutral 时每 2.5~6 秒眨一次眼（用 sleep 的眼睛 + neutral 的嘴合成）；
-    sleep 时动作整体放慢。
-
+表情切换：先闭眼 130ms（切换在闭眼时完成），嘴巴 220ms 交叉淡入淡出。
 对外 API 与旧 whale_pet.WhalePetWidget 一致。
 """
 from __future__ import annotations
@@ -31,7 +27,7 @@ from PyQt6.QtWidgets import QWidget
 WORD_TO_EXPR = {
     "stand": "neutral",
     "neutral": "neutral",
-    "happy": "smile",     # 微笑变体：正常眼睛 + 张嘴笑，不用闭眼的 ^_^ 脸
+    "happy": "smile",     # 微笑变体：正常眼睛 + 浅笑嘴
     "sleep": "sleep",
     "thinking": "neutral",
     "worried": "drag",
@@ -51,24 +47,28 @@ HEAD_ANGLE = 4.0
 TAIL_PERIOD = 2.6
 TAIL_ANGLE = 8.0
 
-# 睡着时放慢
 SLEEP_BREATH_PERIOD = 6.4
 SLEEP_BREATH_AMPLITUDE = 0.012
 SLEEP_HEAD_ANGLE = 1.6
 SLEEP_TAIL_ANGLE = 3.0
 
-# 表情自动回落时间（秒）
 EXPR_REVERT = {"smile": 2.5, "love": 4.0, "surprised": 1.2, "dizzy": 2.0, "drag": 2.5}
 
-# 眨眼
 BLINK_MIN, BLINK_MAX = 2.5, 6.0
 BLINK_DURATION = 0.13
+SWITCH_BLINK = 0.13      # 换表情时闭眼时长
+MOUTH_FADE = 0.16        # 嘴巴交叉淡入淡出时长（略长于闭眼，收尾时眼睛刚睁开）
 
 # ---------------------------------------------------------------- 分组
 BODY_BASE = {"hair_back", "hair_back_curl", "arm_far", "leg_back", "skirt_shadow", "leg_front", "torso_up"}
 BODY_MID = {"arm_far_end_front", "skirt", "waist_bow_front", "arm_near"}
 HEAD_BACK = {"hair_front_right", "hair_front_left"}
 TAIL_SET = {"tail"}
+MOUTH_IDS = {"neutral_mouth", "happy_mouth", "love_mouth", "sleep_mouth",
+             "surprised_mouth", "dizzy_mouth", "drag_mouth"}
+EYE_PREFIX = ("eyeL_", "eyeR_", "sleep_eye", "happy_eye", "love_eye",
+              "surprised_eye", "dizzy_eye", "drag_eye")
+
 GROUP_ORDER = ("body_base", "tail", "head_back", "body_mid", "head_front")
 
 NECK_PIVOT = QPointF(256.0, 208.0)
@@ -87,10 +87,13 @@ class WhalePetWidget(QWidget):
         self._layers: dict[str, dict] = {}
         self._expr_cfg: dict[str, dict] = {}
         self._groups_cache: dict[str, dict] = {}
+        self._mouth_cache: dict[str, tuple] = {}
         self._base = "neutral"
         self._expr = "neutral"
+        self._prev_expr: str | None = None
+        self._switch_t0 = 0.0
         self._until = 0.0
-        self._blink_until = 0.0
+        self._blink_close_until = 0.0
         self._next_blink = 0.0
         self._zoom = 1.0
         self._t0 = time.monotonic()
@@ -106,7 +109,7 @@ class WhalePetWidget(QWidget):
             self.ok = False
 
         self._timer = QTimer(self)
-        self._timer.setInterval(16)   # 60fps
+        self._timer.setInterval(16)
         self._timer.timeout.connect(self._tick)
         if self.ok:
             self._timer.start()
@@ -122,17 +125,12 @@ class WhalePetWidget(QWidget):
 
     def do(self, word: str) -> None:
         name = WORD_TO_EXPR.get(word, "neutral")
-        # blink / smile 是运行时合成表情，不在 layer_order.json 的表情表里
         if name not in self._expr_cfg and name not in ("blink", "smile"):
             return
         now = time.monotonic()
         self._base = name
-        if name in ("neutral", "sleep"):
-            self._until = 0.0
-        else:
-            self._until = now + EXPR_REVERT.get(name, 3.0)
-        if name != "neutral":
-            self._blink_until = 0.0
+        self._until = 0.0 if name in ("neutral", "sleep") else now + EXPR_REVERT.get(name, 3.0)
+        self._switch_to(name, now)
         self.update()
 
     def say(self, text: str) -> None:
@@ -141,6 +139,7 @@ class WhalePetWidget(QWidget):
     def run_js(self, js: str) -> None:
         if "reload" in js:
             self._groups_cache.clear()
+            self._mouth_cache.clear()
             self.update()
 
     def close(self) -> None:  # noqa: A003
@@ -160,6 +159,19 @@ class WhalePetWidget(QWidget):
         if xs1 > xs0:
             self._bounds = (xs0, ys0, xs1, ys1)
 
+    def _switch_to(self, name: str, now: float | None = None) -> None:
+        if name == self._expr:
+            return
+        now = time.monotonic() if now is None else now
+        self._prev_expr = self._expr
+        self._switch_t0 = now
+        self._blink_close_until = now + SWITCH_BLINK
+        self._expr = name
+
+    @staticmethod
+    def _is_eye(lid: str) -> bool:
+        return lid.startswith(EYE_PREFIX)
+
     @staticmethod
     def _group_of(lid: str) -> str:
         if lid in TAIL_SET:
@@ -172,29 +184,27 @@ class WhalePetWidget(QWidget):
             return "body_base"
         return "head_front"
 
-    def _draw_order(self, name: str) -> list[str]:
-        """名字 → 图层顺序。blink / smile 是合成表情。"""
-        if name in ("blink", "smile"):
-            order = list(self._expr_cfg.get("neutral", {}).get("draw_order", []))
-            if name == "smile":
-                # 正常眼睛 + 张嘴笑：只换嘴，不换眼
-                return [("happy_mouth" if lid == "neutral_mouth" else lid) for lid in order]
-            eyes = [lid for lid in order if lid.startswith(("eyeL_", "eyeR_"))]
-            if not eyes:
-                return order
-            idx = order.index(eyes[0])
-            rest = [lid for lid in order if lid not in eyes]
-            rest.insert(idx, "sleep_eyeL")
-            rest.insert(idx + 1, "sleep_eyeR")
-            return rest
+    def _draw_order(self, name: str, eyes_closed: bool = False) -> list[str]:
+        if name == "blink":
+            name = "neutral"
         entry = self._expr_cfg.get(name) or self._expr_cfg.get("neutral", {})
-        return entry.get("draw_order", [])
+        order = list(entry.get("draw_order", []))
+        if eyes_closed:
+            eyes = [i for i in order if self._is_eye(i)]
+            if eyes:
+                idx = order.index(eyes[0])
+                rest = [i for i in order if not self._is_eye(i)]
+                rest.insert(idx, "sleep_eyeL")
+                rest.insert(idx + 1, "sleep_eyeR")
+                order = rest
+        return order
 
-    def _groups(self, name: str) -> dict[str, tuple[QPixmap, float, float]]:
-        cached = self._groups_cache.get(name)
+    def _groups(self, name: str, eyes_closed: bool = False) -> dict[str, tuple[QPixmap, float, float]]:
+        key = f"{name}|{'blink' if eyes_closed else 'open'}"
+        cached = self._groups_cache.get(key)
         if cached is not None:
             return cached
-        order = self._draw_order(name)
+        order = [lid for lid in self._draw_order(name, eyes_closed) if lid not in MOUTH_IDS]
         buckets: dict[str, list[str]] = {g: [] for g in GROUP_ORDER}
         for lid in order:
             buckets[self._group_of(lid)].append(lid)
@@ -220,32 +230,52 @@ class WhalePetWidget(QWidget):
             painter.end()
             groups[g] = (pm, x0, y0)
 
-        if len(self._groups_cache) >= 4:
+        if len(self._groups_cache) >= 8:
             self._groups_cache.pop(next(iter(self._groups_cache)))
-        self._groups_cache[name] = groups
+        self._groups_cache[key] = groups
         return groups
+
+    def _mouth(self, name: str) -> tuple[QPixmap, float, float] | None:
+        cached = self._mouth_cache.get(name)
+        if cached is not None or name in self._mouth_cache:
+            return cached
+        order = self._draw_order(name)
+        mouth_id = next((i for i in order if i in MOUTH_IDS), None)
+        if mouth_id is None or mouth_id not in self._layers:
+            self._mouth_cache[name] = None  # type: ignore[assignment]
+            return None
+        info = self._layers[mouth_id]
+        b = info["bounds"]
+        x0, y0 = b[0], b[1]
+        w, h = b[2] - b[0] + 1, b[3] - b[1] + 1
+        pm = QPixmap(int(w), int(h))
+        pm.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pm)
+        painter.drawPixmap(int(-x0), int(-y0), QPixmap(str(self._pack / info["file"])))
+        painter.end()
+        item = (pm, float(x0), float(y0))
+        self._mouth_cache[name] = item
+        return item
 
     def _tick(self) -> None:
         now = time.monotonic()
         if self._until and now >= self._until:
             self._base = "neutral"
             self._until = 0.0
-        expr = self._base
-        if expr == "neutral":
+            self._switch_to("neutral", now)
+        if self._expr == "neutral" and now >= self._blink_close_until:
             if not self._next_blink:
                 self._next_blink = now + random.uniform(BLINK_MIN, BLINK_MAX)
             if now >= self._next_blink:
-                self._blink_until = now + BLINK_DURATION
+                self._blink_close_until = now + BLINK_DURATION
                 self._next_blink = now + random.uniform(BLINK_MIN, BLINK_MAX)
-            if now < self._blink_until:
-                expr = "blink"
-        self._expr = expr
         self.update()
 
     # ------------------------------------------------------------ 绘制
     def paintEvent(self, event) -> None:  # noqa: N802
         if not self.ok:
             return
+        now = time.monotonic()
         p = QPainter(self)
         p.setRenderHints(
             QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform
@@ -256,8 +286,8 @@ class WhalePetWidget(QWidget):
         by = y1 + 1
         char_h = max(1, by - y0)
 
-        sleepy = self._base == "sleep"
-        t = time.monotonic() - self._t0
+        sleepy = self._expr == "sleep"
+        t = now - self._t0
         breath_p = SLEEP_BREATH_PERIOD if sleepy else BREATH_PERIOD
         breath_a = SLEEP_BREATH_AMPLITUDE if sleepy else BREATH_AMPLITUDE
         head_a_max = SLEEP_HEAD_ANGLE if sleepy else HEAD_ANGLE
@@ -277,7 +307,8 @@ class WhalePetWidget(QWidget):
         p.scale(s, s)
         p.translate(-cx, -by)
 
-        groups = self._groups(self._expr)
+        eyes_closed = (not sleepy) and now < self._blink_close_until
+        groups = self._groups(self._expr, eyes_closed)
         for g in GROUP_ORDER:
             item = groups.get(g)
             if item is None:
@@ -306,6 +337,29 @@ class WhalePetWidget(QWidget):
                 p.restore()
             else:
                 p.drawPixmap(QPointF(gx, gy), pm)
+
+        # 嘴巴：换表情时交叉淡入淡出
+        fade = 1.0
+        if self._prev_expr is not None:
+            fade = min(1.0, (now - self._switch_t0) / MOUTH_FADE)
+        p.save()
+        p.translate(NECK_PIVOT)
+        p.rotate(head_a)
+        p.translate(-NECK_PIVOT)
+        if self._prev_expr is not None and fade < 1.0:
+            old = self._mouth(self._prev_expr)
+            if old is not None:
+                p.setOpacity(1.0 - fade)
+                p.drawPixmap(QPointF(old[1], old[2]), old[0])
+        cur = self._mouth(self._expr)
+        if cur is not None:
+            p.setOpacity(fade if self._prev_expr is not None else 1.0)
+            p.drawPixmap(QPointF(cur[1], cur[2]), cur[0])
+        p.setOpacity(1.0)
+        p.restore()
+
+        if self._prev_expr is not None and fade >= 1.0:
+            self._prev_expr = None
         p.end()
 
     # ------------------------------------------------------------ 交互
