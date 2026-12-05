@@ -14,7 +14,10 @@ coopanion-assets/
 HANDOFF.md
 *.log
 debug.log
-preview*.png
+
+# 根目录下的临时截图（docs/ 里的图要保留）
+/preview*.png
+/shot-*.png
 
 # 生成的启动图（仓库里放自绘版本，个人可替换）
 assets/splash.local.png
