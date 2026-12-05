@@ -614,6 +614,15 @@
     303,
     171
    ]
+  },
+  "yawn_mouth": {
+   "file": "02_表情部件/yawn_mouth.png",
+   "bounds": [
+    249,
+    190,
+    262,
+    196
+   ]
   }
  },
  "expressions": {

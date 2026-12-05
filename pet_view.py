@@ -52,7 +52,7 @@ WORD_TO_EXPR = {
 SYNTH = {
     "wink": {"left_closed": True, "mouth": "happy_mouth"},
     "shy": {"blush": True, "overlay": "blush_shy.png"},
-    "yawn": {"both_closed": True, "mouth": "happy_mouth", "mouth_scale": 1.25},
+    "yawn": {"both_closed": True, "mouth": "yawn_mouth", "mouth_scale": 1.8},
     "think": {"look": (-3.0, -4.0)},
 }
 OVERLAY_TAU = 0.14   # 换脸渐入渐出的时间常数（秒）
@@ -101,7 +101,7 @@ BODY_BASE = {"hair_back", "hair_back_curl", "arm_far", "leg_back", "skirt_shadow
 BODY_MID = {"arm_far_end_front", "skirt", "waist_bow_front", "arm_near"}
 HEAD_BACK = {"hair_front_right", "hair_front_left"}
 TAIL_SET = {"tail"}
-MOUTH_IDS = {"neutral_mouth", "happy_mouth", "love_mouth", "sleep_mouth",
+MOUTH_IDS = {"neutral_mouth", "happy_mouth", "love_mouth", "sleep_mouth", "yawn_mouth",
              "surprised_mouth", "dizzy_mouth", "drag_mouth"}
 EYE_PREFIX = ("eyeL_", "eyeR_", "sleep_eye", "happy_eye", "love_eye",
               "surprised_eye", "dizzy_eye", "drag_eye")
