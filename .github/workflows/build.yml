@@ -1,4 +1,4 @@
-﻿name: build
+name: build
 
 on:
   push:
@@ -108,19 +108,30 @@ jobs:
       - name: Build (.app)
         run: python -m PyInstaller --noconfirm --clean FatFishWorkbench-mac.spec
 
-      - name: Package zip (keep .app structure)
+      - name: Make DMG
         run: |
-          ditto -c -k --sequesterRsrc --keepParent \
-            dist/DaFeiYuWorkbench.app "DaFeiYuWorkbench-mac-arm64.zip"
-          ls -lh *.zip
+          set -e
+          mkdir -p dmg
+          cp -R dist/DaFeiYuWorkbench.app dmg/
+          ln -s /Applications dmg/Applications
+          cp docs/INSTALL-mac.txt "dmg/安装说明.txt"
+          hdiutil create -volname "大肥鱼工作台" -srcfolder dmg -ov -format UDZO \
+            dist/DaFeiYuWorkbench-mac-arm64.dmg
+          echo "--- 自检：挂载一遍看内容 ---"
+          hdiutil attach dist/DaFeiYuWorkbench-mac-arm64.dmg -nobrowse -mountpoint /tmp/ffdmg
+          ls -la /tmp/ffdmg
+          test -d "/tmp/ffdmg/DaFeiYuWorkbench.app" && echo "app OK"
+          test -L "/tmp/ffdmg/Applications" && echo "Applications link OK"
+          hdiutil detach /tmp/ffdmg
+          ls -lh dist/*.dmg
 
       - uses: actions/upload-artifact@v4
         with:
-          name: mac-arm64
-          path: DaFeiYuWorkbench-mac-arm64.zip
+          name: mac-arm64-dmg
+          path: dist/DaFeiYuWorkbench-mac-arm64.dmg
 
       - name: Attach to release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: DaFeiYuWorkbench-mac-arm64.zip
+          files: dist/DaFeiYuWorkbench-mac-arm64.dmg
