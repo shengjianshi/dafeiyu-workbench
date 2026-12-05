@@ -194,6 +194,10 @@ class MainWindow(QMainWindow):
         self._on_spoke(text)
 
     def _speak(self) -> None:
+        if self._asleep:
+            # 睡着时按回车也是先叫醒
+            self._touch()
+            return
         line = LINES[self._line_index % len(LINES)]
         self._line_index += 1
         self._say(line, "happy")
@@ -218,6 +222,10 @@ class MainWindow(QMainWindow):
         self._say("这组数算不出来，主人看看输入。", "worried")
 
     def _on_pet_click(self) -> None:
+        if self._asleep:
+            # 睡着时点一下只叫醒，回到待机；这一次不出笑脸
+            self._touch()
+            return
         self._touch()
         line = LINES[self._line_index % len(LINES)]
         self._line_index += 1

@@ -61,6 +61,7 @@ BLINK_MIN, BLINK_MAX = 2.5, 6.0
 BLINK_DURATION = 0.13
 SWITCH_BLINK = 0.13      # 换表情时闭眼时长
 MOUTH_FADE = 0.16        # 嘴巴交叉淡入淡出时长（略长于闭眼，收尾时眼睛刚睁开）
+SLEEP_EASE_TAU = 1.1     # 进入/退出睡眠的过渡时间常数（秒）
 
 # ---------------------------------------------------------------- 分组
 BODY_BASE = {"hair_back", "hair_back_curl", "arm_far", "leg_back", "skirt_shadow", "leg_front", "torso_up"}
@@ -103,6 +104,15 @@ class WhalePetWidget(QWidget):
         self._next_blink = 0.0
         self._zoom = 1.0
         self._t0 = time.monotonic()
+        self._last_adv = self._t0
+        self._sleepiness = 0.0
+        self._breath_phase = 0.0
+        self._head_phase = 0.0
+        self._tail_phase = 0.0
+        self._breath = 1.0
+        self._sway = 0.0
+        self._head_a = 0.0
+        self._tail_a = 0.0
         self._bounds = (135, 21, 453, 500)
 
         try:
@@ -309,7 +319,31 @@ class WhalePetWidget(QWidget):
             self._groups(expr, blink)
             self._mouth(expr)
             self._warm_next = now + 0.06
+        self._advance(now)
         self.update()
+
+    def _advance(self, now: float) -> None:
+        """推进动画相位：睡眠程度平滑过渡，周期变化也不跳帧。"""
+        dt = min(0.1, max(0.0, now - self._last_adv))
+        self._last_adv = now
+        target = 1.0 if self._expr == "sleep" else 0.0
+        k = 1.0 - math.exp(-dt / SLEEP_EASE_TAU)
+        self._sleepiness += (target - self._sleepiness) * k
+        sleepy = self._sleepiness
+
+        breath_p = BREATH_PERIOD + (SLEEP_BREATH_PERIOD - BREATH_PERIOD) * sleepy
+        breath_a = BREATH_AMPLITUDE + (SLEEP_BREATH_AMPLITUDE - BREATH_AMPLITUDE) * sleepy
+        head_max = HEAD_ANGLE + (SLEEP_HEAD_ANGLE - HEAD_ANGLE) * sleepy
+        tail_max = TAIL_ANGLE + (SLEEP_TAIL_ANGLE - TAIL_ANGLE) * sleepy
+
+        self._breath_phase += dt * 2 * math.pi / max(0.5, breath_p)
+        self._head_phase += dt * 2 * math.pi / HEAD_PERIOD
+        self._tail_phase += dt * 2 * math.pi / TAIL_PERIOD
+
+        self._breath = 1.0 + breath_a * math.sin(self._breath_phase)
+        self._sway = SWAY_PIXELS * math.sin(2 * math.pi * (now - self._t0) / SWAY_PERIOD)
+        self._head_a = head_max * math.sin(self._head_phase)
+        self._tail_a = tail_max * math.sin(self._tail_phase + 0.8)
 
     # ------------------------------------------------------------ 绘制
     def paintEvent(self, event) -> None:  # noqa: N802
@@ -327,16 +361,10 @@ class WhalePetWidget(QWidget):
         char_h = max(1, by - y0)
 
         sleepy = self._expr == "sleep"
-        t = now - self._t0
-        breath_p = SLEEP_BREATH_PERIOD if sleepy else BREATH_PERIOD
-        breath_a = SLEEP_BREATH_AMPLITUDE if sleepy else BREATH_AMPLITUDE
-        head_a_max = SLEEP_HEAD_ANGLE if sleepy else HEAD_ANGLE
-        tail_a_max = SLEEP_TAIL_ANGLE if sleepy else TAIL_ANGLE
-
-        breath = 1.0 + breath_a * math.sin(2 * math.pi * t / breath_p)
-        sway = SWAY_PIXELS * math.sin(2 * math.pi * t / SWAY_PERIOD)
-        head_a = head_a_max * math.sin(2 * math.pi * t / HEAD_PERIOD)
-        tail_a = tail_a_max * math.sin(2 * math.pi * t / TAIL_PERIOD + 0.8)
+        breath = self._breath
+        sway = self._sway
+        head_a = self._head_a
+        tail_a = self._tail_a
 
         base_h = min(self.height() * 0.86, 480.0) * self._zoom
         s = base_h / char_h
