@@ -1,0 +1,23 @@
+# 临时探针：确认 macOS runner 到底能不能用（用完可删）
+name: mac-probe
+
+on:
+  push:
+    paths:
+      - '.github/workflows/mac-probe.yml'
+
+jobs:
+  probe-latest:
+    runs-on: macos-latest
+    steps:
+      - run: sw_vers && uname -m && python3 -V
+
+  probe-15:
+    runs-on: macos-15
+    steps:
+      - run: sw_vers && uname -m
+
+  probe-13:
+    runs-on: macos-13
+    steps:
+      - run: sw_vers && uname -m
