@@ -51,7 +51,7 @@ WORD_TO_EXPR = {
 #   blush                      脸颊红晕
 SYNTH = {
     "wink": {"left_closed": True, "mouth": "happy_mouth"},
-    "shy": {"mouth": "happy_mouth", "blush": True, "overlay": "face_shy.png"},
+    "shy": {"mouth": "happy_mouth", "blush": True, "overlay": "blush_shy.png"},
     "yawn": {"both_closed": True, "mouth": "happy_mouth", "mouth_scale": 1.25},
     "think": {"look": (-3.0, -4.0)},
 }
@@ -510,8 +510,8 @@ class WhalePetWidget(QWidget):
             else:
                 p.drawPixmap(QPointF(gx, gy), pm)
 
-        # 害羞：脸颊红晕（程序绘制，不需要素材）
-        if SYNTH.get(self._expr, {}).get("blush"):
+        # 害羞：有专属贴图就用贴图，没有才用程序画的渐变红晕
+        if SYNTH.get(self._expr, {}).get("blush") and self._overlay(self._expr) is None:
             p.save()
             p.translate(NECK_PIVOT)
             p.rotate(head_a)
