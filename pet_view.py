@@ -122,7 +122,8 @@ class WhalePetWidget(QWidget):
 
     def do(self, word: str) -> None:
         name = WORD_TO_EXPR.get(word, "neutral")
-        if name not in self._expr_cfg:
+        # blink / smile 是运行时合成表情，不在 layer_order.json 的表情表里
+        if name not in self._expr_cfg and name not in ("blink", "smile"):
             return
         now = time.monotonic()
         self._base = name
