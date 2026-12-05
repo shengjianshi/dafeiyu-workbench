@@ -1,11 +1,14 @@
 # -*- coding: utf-8 -*-
-"""大肥鱼桌宠：Qt 原生分层合成（替代 WebEngine 版）。
+"""大肥鱼桌宠：Qt 原生分层合成（参考旧骨骼包的 pivot / deformer 思路）。
 
-读取 assets/pet_parts/ 的分件（透明 PNG + layer_order.json），
-按表情合成成一张整图，再叠「呼吸 + 轻微左右摆」的程序动画。
+分组（对应旧 model.json 里的 neck / head / tailBend / hairSway）：
+    body_base  后发、呆毛外的底层与躯干
+    tail       鲸尾，绕尾根 pivot 摆动（tailBend）
+    head_back  两侧前发，绕颈点轻摆（hairSway）
+    body_mid   裙、腰结、手臂
+    head_front 脸、五官、头饰、鳍耳、刘海、呆毛，绕颈点晃动（head）
 
-对外 API 与旧 whale_pet.WhalePetWidget 保持一致：
-    ok / clicked / set_zoom() / do() / say() / start() / close() / run_js()
+对外 API 与旧 whale_pet.WhalePetWidget 一致。
 """
 from __future__ import annotations
 
@@ -14,11 +17,10 @@ import math
 import time
 from pathlib import Path
 
-from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QPainter, QPixmap
+from PyQt6.QtCore import QPointF, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QPainter, QPixmap
 from PyQt6.QtWidgets import QWidget
 
-# 旧接口的“动作词” → 新表情名
 WORD_TO_EXPR = {
     "stand": "neutral",
     "neutral": "neutral",
@@ -32,14 +34,30 @@ WORD_TO_EXPR = {
     "drag": "drag",
 }
 
-BREATH_PERIOD = 4.0     # 呼吸周期（秒）
+# ---------------------------------------------------------------- 动画参数
+BREATH_PERIOD = 4.0
 BREATH_AMPLITUDE = 0.018
-SWAY_PERIOD = 7.0       # 左右摆周期（秒）
+SWAY_PERIOD = 7.0
 SWAY_PIXELS = 3.0
+HEAD_PERIOD = 5.0          # 晃头周期（秒）
+HEAD_ANGLE = 4.0           # 晃头幅度（度）
+TAIL_PERIOD = 2.6          # 摆尾周期（秒）
+TAIL_ANGLE = 8.0           # 摆尾幅度（度）
+
+# ---------------------------------------------------------------- 分组
+BODY_BASE = {"hair_back", "hair_back_curl", "arm_far", "leg_back", "skirt_shadow", "leg_front", "torso_up"}
+BODY_MID = {"arm_far_end_front", "skirt", "waist_bow_front", "arm_near"}
+HEAD_BACK = {"hair_front_right", "hair_front_left"}
+TAIL_SET = {"tail"}
+GROUP_ORDER = ("body_base", "tail", "head_back", "body_mid", "head_front")
+
+# 画布坐标下的转动支点（由分件 bounds 推得）
+NECK_PIVOT = QPointF(256.0, 208.0)   # 下巴下方，头部整体绕这里转
+TAIL_PIVOT = QPointF(312.0, 318.0)   # 尾根，靠近右腰
 
 
 class WhalePetWidget(QWidget):
-    """分层合成的桌宠控件。名字保留，方便直接替换旧实现。"""
+    """分层合成的桌宠控件（名字保留，方便替换旧实现）。"""
 
     clicked = pyqtSignal()
 
@@ -49,11 +67,11 @@ class WhalePetWidget(QWidget):
         self._pack = Path(pack_dir)
         self._layers: dict[str, dict] = {}
         self._expr_cfg: dict[str, dict] = {}
-        self._pix_cache: dict[str, QPixmap] = {}
+        self._groups_cache: dict[str, dict[str, tuple[QPixmap, float, float]]] = {}
         self._expr = "neutral"
         self._zoom = 1.0
         self._t0 = time.monotonic()
-        self._bounds = (135, 21, 453, 500)  # 失败时的兜底
+        self._bounds = (135, 21, 453, 500)
 
         try:
             cfg = json.loads((self._pack / "layer_order.json").read_text(encoding="utf-8"))
@@ -86,12 +104,11 @@ class WhalePetWidget(QWidget):
             self.update()
 
     def say(self, text: str) -> None:
-        # 气泡由主窗口负责；这里只保留接口
         return
 
     def run_js(self, js: str) -> None:
         if "reload" in js:
-            self._pix_cache.clear()
+            self._groups_cache.clear()
             self.update()
 
     def close(self) -> None:  # noqa: A003
@@ -111,25 +128,56 @@ class WhalePetWidget(QWidget):
         if xs1 > xs0:
             self._bounds = (xs0, ys0, xs1, ys1)
 
-    def _pixmap(self, name: str) -> QPixmap:
-        if name in self._pix_cache:
-            return self._pix_cache[name]
-        pm = QPixmap(1024, 1024)
-        pm.fill(Qt.GlobalColor.transparent)
-        painter = QPainter(pm)
-        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    @staticmethod
+    def _group_of(lid: str) -> str:
+        if lid in TAIL_SET:
+            return "tail"
+        if lid in HEAD_BACK:
+            return "head_back"
+        if lid in BODY_MID:
+            return "body_mid"
+        if lid in BODY_BASE:
+            return "body_base"
+        return "head_front"
+
+    def _groups(self, name: str) -> dict[str, tuple[QPixmap, float, float]]:
+        cached = self._groups_cache.get(name)
+        if cached is not None:
+            return cached
         entry = self._expr_cfg.get(name) or self._expr_cfg.get("neutral", {})
-        for lid in entry.get("draw_order", []):
-            info = self._layers.get(lid)
-            if not info:
+        order = entry.get("draw_order", [])
+        buckets: dict[str, list[str]] = {g: [] for g in GROUP_ORDER}
+        for lid in order:
+            buckets[self._group_of(lid)].append(lid)
+
+        groups: dict[str, tuple[QPixmap, float, float]] = {}
+        for g in GROUP_ORDER:
+            ids = buckets[g]
+            if not ids:
                 continue
-            layer = QPixmap(str(self._pack / info["file"]))
-            if layer.isNull():
-                continue
-            painter.drawPixmap(0, 0, layer)
-        painter.end()
-        self._pix_cache[name] = pm
-        return pm
+            x0 = min(self._layers[i]["bounds"][0] for i in ids if i in self._layers)
+            y0 = min(self._layers[i]["bounds"][1] for i in ids if i in self._layers)
+            x1 = max(self._layers[i]["bounds"][2] for i in ids if i in self._layers)
+            y1 = max(self._layers[i]["bounds"][3] for i in ids if i in self._layers)
+            pm = QPixmap(int(x1 - x0 + 1), int(y1 - y0 + 1))
+            pm.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(pm)
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            for lid in ids:
+                info = self._layers.get(lid)
+                if not info:
+                    continue
+                layer = QPixmap(str(self._pack / info["file"]))
+                if layer.isNull():
+                    continue
+                painter.drawPixmap(int(-x0), int(-y0), layer)
+            painter.end()
+            groups[g] = (pm, x0, y0)
+
+        if len(self._groups_cache) >= 3:      # 只留最近 3 套表情，控内存
+            self._groups_cache.pop(next(iter(self._groups_cache)))
+        self._groups_cache[name] = groups
+        return groups
 
     def _tick(self) -> None:
         self.update()
@@ -142,7 +190,7 @@ class WhalePetWidget(QWidget):
         p.setRenderHints(
             QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform
         )
-        pm = self._pixmap(self._expr)
+
         x0, y0, x1, y1 = self._bounds
         cx = (x0 + x1) / 2
         by = y1 + 1
@@ -151,17 +199,47 @@ class WhalePetWidget(QWidget):
         t = time.monotonic() - self._t0
         breath = 1.0 + BREATH_AMPLITUDE * math.sin(2 * math.pi * t / BREATH_PERIOD)
         sway = SWAY_PIXELS * math.sin(2 * math.pi * t / SWAY_PERIOD)
+        head_a = HEAD_ANGLE * math.sin(2 * math.pi * t / HEAD_PERIOD)
+        tail_a = TAIL_ANGLE * math.sin(2 * math.pi * t / TAIL_PERIOD + 0.8)
 
         base_h = min(self.height() * 0.86, 480.0) * self._zoom
         s = base_h / char_h
-        # 窄卡片时按宽度收，别把尾巴/手臂切掉
         max_w = max(1.0, self.width() - 6) / max(1, x1 - x0 + 1)
         s = min(s, max_w) * breath
 
         p.translate(self.width() / 2 + sway, self.height() - 8)
         p.scale(s, s)
         p.translate(-cx, -by)
-        p.drawPixmap(0, 0, pm)
+
+        groups = self._groups(self._expr)
+        for g in GROUP_ORDER:
+            item = groups.get(g)
+            if item is None:
+                continue
+            pm, gx, gy = item
+            if g == "head_back":
+                p.save()
+                p.translate(NECK_PIVOT)
+                p.rotate(head_a * 0.55)      # 前发跟头，但幅度小一点
+                p.translate(-NECK_PIVOT)
+                p.drawPixmap(QPointF(gx, gy), pm)
+                p.restore()
+            elif g == "head_front":
+                p.save()
+                p.translate(NECK_PIVOT)
+                p.rotate(head_a)
+                p.translate(-NECK_PIVOT)
+                p.drawPixmap(QPointF(gx, gy), pm)
+                p.restore()
+            elif g == "tail":
+                p.save()
+                p.translate(TAIL_PIVOT)
+                p.rotate(tail_a)
+                p.translate(-TAIL_PIVOT)
+                p.drawPixmap(QPointF(gx, gy), pm)
+                p.restore()
+            else:
+                p.drawPixmap(QPointF(gx, gy), pm)
         p.end()
 
     # ------------------------------------------------------------ 交互
