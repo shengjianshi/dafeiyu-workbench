@@ -1,0 +1,534 @@
+# -*- coding: utf-8 -*-
+"""大肥鱼工作台 v0.5（PyQt6 版）
+
+布局：
+    左栏  女仆区：Coopanion 的分层骨骼形象（可动、会做表情）+ 头顶气泡说话
+    中间  输入 / 计算区（预留）
+    右边  输出 / 结果区（预留）
+
+形象：`whale_pet.py` 起一个只服务 `assets/whale_pack/` 的本地服务器，用 QtWebEngine
+渲染 Coopanion 那套 WebGL2 分层骨骼。经典雪碧图版已封存在 `archive/classic_pet/`。
+
+运行：
+    python fatfish_app.py           正常启动
+    python fatfish_app.py --demo    启动后自动说一句（截图/自测用）
+
+快捷键：回车 说话 / F5 重载形象 / Esc 退出当前功能或窗口
+"""
+from __future__ import annotations
+
+import json
+import math
+import sys
+import time
+from pathlib import Path
+
+from PyQt6.QtCore import (
+    QAbstractAnimation, QEasingCurve, QParallelAnimationGroup, QPointF,
+    QPropertyAnimation, QRect, QRectF, QSize, Qt, QTimer, pyqtSignal,
+)
+from PyQt6.QtGui import (
+    QColor, QCursor, QFont, QFontMetrics, QIcon, QKeySequence, QLinearGradient,
+    QPainter, QPainterPath, QPen, QPixmap, QRadialGradient, QShortcut,
+)
+from PyQt6.QtWidgets import (
+    QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QMainWindow,
+    QPushButton, QSizePolicy, QStackedWidget, QStatusBar, QTextBrowser,
+    QVBoxLayout, QWidget,
+)
+
+from clearance_page import ClearancePage
+
+try:  # 分层骨骼「动效版」；缺 QtWebEngine 或形象包时退化成经典雪碧图
+    from whale_pet import WhalePetWidget
+except Exception:  # noqa: BLE001
+    WhalePetWidget = None
+
+UI_FONT = "Microsoft YaHei UI"
+def _app_dir() -> Path:
+    """打包成 exe 后以 exe 所在目录为准，否则用脚本目录。"""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent
+
+
+APP_DIR = _app_dir()
+ASSET_DIR = APP_DIR / "assets"
+if not ASSET_DIR.is_dir():
+    # 单文件打包时资源被解到临时目录，同时允许 exe 旁边放 assets 覆盖内置图
+    bundled = getattr(sys, "_MEIPASS", None)
+    if bundled:
+        ASSET_DIR = Path(bundled) / "assets"
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+
+INK = "#2E5470"
+MUTED = "#8FB2C9"
+BUBBLE_EDGE = "#9FD9F2"
+
+# 点她 / 按回车时轮流说的台词
+LINES = [
+    "哼，主人终于想起我了？",
+    "戳我一下，算加班费的哦。",
+    "净距还没算呢，别摸鱼。",
+    "海拔变了就得重算，别偷懒。",
+    "10kV 勾上了没？",
+    "赛博小鱼干，来一根？",
+    "规范记不住就点右边。",
+    "我站一天了，有活就说。",
+    "算完记得导出，别手抄。",
+    "有活就说话，没活我待机。",
+]
+
+IDLE_SLEEP_S = 300.0  # 闲置多久打盹（秒）
+PET_ZOOM_HOME = 0.68   # 首页（卡片 460 宽）再小一号
+PET_ZOOM_MODULE = 1.0  # 进功能页（卡片 240 宽）恢复
+
+class MainWindow(QMainWindow):
+    CARD_WIDE = 460
+    CARD_NARROW = 240
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setWindowTitle("大肥鱼工作台")
+        self.resize(1280, 800)
+        self.setMinimumSize(1100, 720)
+        self._speak_count = 0
+        self._line_index = 0
+        self._asleep = False
+        self._last_interact = time.monotonic()
+        self._calc_prefix = ""
+        self._module_open = False
+        self._card_anim = None
+
+        central = QWidget()
+        central.setObjectName("central")
+        self.setCentralWidget(central)
+        root = QVBoxLayout(central)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+        root.addWidget(self._build_header())
+
+        body = QHBoxLayout()
+        body.setContentsMargins(18, 14, 18, 8)
+        body.setSpacing(14)
+        self.card = self._build_left_card()
+        body.addWidget(self.card, 0)
+        body.addWidget(self._build_function_area(), 1)
+        root.addLayout(body, 1)
+
+        self.status = QStatusBar()
+        self.status.setSizeGripEnabled(False)
+        self.status.setFixedHeight(30)
+        self.setStatusBar(self.status)
+        self.status.showMessage("就绪 · 点一下左边的女仆，或者按回车键")
+
+        QShortcut(QKeySequence("Return"), self, activated=self._speak)
+        QShortcut(QKeySequence("F5"), self, activated=self._restart_pet)
+        QShortcut(QKeySequence("Esc"), self, activated=self._on_esc)
+
+        self._idle_timer = QTimer(self)
+        self._idle_timer.setInterval(30_000)
+        self._idle_timer.timeout.connect(self._check_idle)
+        self._idle_timer.start()
+
+    # ------------------------------------------------------------ 布局
+    def _build_header(self) -> QFrame:
+        header = QFrame()
+        header.setObjectName("header")
+        header.setFixedHeight(64)
+        lay = QHBoxLayout(header)
+        lay.setContentsMargins(22, 0, 22, 0)
+        lay.setSpacing(10)
+
+        title = QLabel("大肥鱼 · 工作台")
+        title.setObjectName("title")
+        version = QLabel("赛博女仆 v0.5 · PyQt6")
+        version.setObjectName("version")
+        version.setContentsMargins(0, 8, 0, 0)
+        self.header_hint = QLabel("点左边的女仆说话 · 右侧选功能")
+        self.header_hint.setObjectName("headerHint")
+
+        lay.addWidget(title)
+        lay.addWidget(version)
+        lay.addStretch(1)
+        lay.addWidget(self.header_hint)
+        return header
+
+    def _build_left_card(self) -> QFrame:
+        card = QFrame()
+        card.setObjectName("card")
+        card.setFixedWidth(460)
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(12, 12, 12, 12)
+        lay.setSpacing(0)
+
+        self._apply_icon()
+
+        # 形象只有一版：Coopanion 的分层骨骼（经典雪碧图见 archive/classic_pet）
+        self.whale = WhalePetWidget(ASSET_DIR / "whale_pack") if WhalePetWidget else None
+        live_ok = self.whale is not None and getattr(self.whale, "ok", False)
+        if live_ok:
+            lay.addWidget(self.whale, 1)
+            self.whale.clicked.connect(self._on_pet_click)
+            self.whale.set_zoom(PET_ZOOM_HOME)
+            self.whale.start()
+        else:
+            hint = QLabel("形象不可用\n需要 PyQt6-WebEngine 与 assets/whale_pack")
+            hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            hint.setStyleSheet("color:#8FB2C9; font:13px 'Microsoft YaHei UI';")
+            lay.addWidget(hint, 1)
+        return card
+
+    # ------------------------------------------------------------ 说话
+    def _say(self, text: str, word: str = "happy") -> None:
+        """让她做个动作，并在头顶气泡里说一句。"""
+        self._touch()
+        if self.whale is not None and getattr(self.whale, "ok", False):
+            self.whale.do(word)
+            self.whale.say(text)
+        self._on_spoke(text)
+
+    def _speak(self) -> None:
+        line = LINES[self._line_index % len(LINES)]
+        self._line_index += 1
+        self._say(line, "happy")
+
+    # ------------------------------------------------------------ 情绪 / 闲置
+    # 只留三态：算完 happy、算着 thinking、出错 worried
+    MOOD_WORD = {"ok": "happy", "busy": "thinking", "fail": "worried"}
+
+    def _mood(self, kind: str) -> None:
+        word = self.MOOD_WORD.get(kind)
+        if word and self.whale is not None and getattr(self.whale, "ok", False):
+            self.whale.do(word)
+        self._touch()
+
+    def _on_calc_done(self, tables: int) -> None:
+        # 不单独说一句：攒着，等下面那段规范播报一起说出来（老的报规范优先）
+        self._calc_prefix = f"算完了，{tables} 张表。"
+        self._mood("ok")
+
+    def _on_calc_failed(self, reason: str) -> None:
+        self._mood("fail")
+        self._say("这组数算不出来，主人看看输入。", "worried")
+
+    def _on_pet_click(self) -> None:
+        self._touch()
+        line = LINES[self._line_index % len(LINES)]
+        self._line_index += 1
+        self._say(line, "happy")
+
+    def _touch(self) -> None:
+        """记一次互动；睡着的话叫醒。"""
+        self._last_interact = time.monotonic()
+        if self._asleep:
+            self._asleep = False
+            if self.whale is not None and getattr(self.whale, "ok", False):
+                self.whale.do("stand")
+            self.status.showMessage("她醒了")
+
+    def _check_idle(self) -> None:
+        """闲置 5 分钟打盹，点一下或按回车醒。"""
+        if self._asleep or self.whale is None or not getattr(self.whale, "ok", False):
+            return
+        if time.monotonic() - self._last_interact < IDLE_SLEEP_S:
+            return
+        self.whale.do("sleep")
+        self._asleep = True
+        self.status.showMessage("她睡着了 · 点一下或按回车叫醒")
+
+    def _build_function_area(self) -> QFrame:
+        box = QFrame()
+        box.setObjectName("fnArea")
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.stack = QStackedWidget()
+        self.stack.addWidget(self._build_home_page())
+        self.clearance_page = ClearancePage()
+        self.clearance_page.closed.connect(self.close_module)
+        self.clearance_page.spoke.connect(self._queue_speech)
+        self.clearance_page.computed.connect(self._on_calc_done)
+        self.clearance_page.failed.connect(self._on_calc_failed)
+        self.stack.addWidget(self.clearance_page)
+        self.stack.addWidget(self._build_about_page())
+        lay.addWidget(self.stack)
+        return box
+
+    def _build_home_page(self) -> QWidget:
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(20, 8, 20, 8)
+        lay.setSpacing(12)
+
+        head = QHBoxLayout()
+        head.setSpacing(10)
+        title = QLabel("功能面板")
+        title.setObjectName("panelTitle")
+        sub = QLabel("先做一个小测试，后面继续加")
+        sub.setObjectName("panelSub")
+        sub.setContentsMargins(0, 7, 0, 0)
+        head.addWidget(title)
+        head.addWidget(sub)
+        head.addStretch(1)
+        lay.addLayout(head)
+
+        grid = QGridLayout()
+        grid.setSpacing(14)
+
+        self.clearance_btn = QPushButton("净距计算 · 配电装置海拔修正")
+        self.clearance_btn.setObjectName("fnBtn")
+        self.clearance_btn.setFixedHeight(84)
+        self.clearance_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.clearance_btn.clicked.connect(self.open_clearance)
+        grid.addWidget(self.clearance_btn, 0, 0)
+
+        self.about_btn = QPushButton("关于 · 版本 / 版权 / 制作")
+        self.about_btn.setObjectName("fnBtn")
+        self.about_btn.setFixedHeight(84)
+        self.about_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.about_btn.clicked.connect(self.open_about)
+        grid.addWidget(self.about_btn, 0, 1)
+
+        more = QPushButton("更多功能 · 待开发")
+        more.setObjectName("fnBtnDisabled")
+        more.setFixedHeight(64)
+        more.setEnabled(False)
+        grid.addWidget(more, 1, 0, 1, 2)
+
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+
+        lay.addLayout(grid)
+        lay.addStretch(1)
+        return page
+
+    def _build_about_page(self) -> QWidget:
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(20, 8, 20, 12)
+        lay.setSpacing(10)
+
+        head = QHBoxLayout()
+        head.setSpacing(10)
+        title = QLabel("关于")
+        title.setObjectName("panelTitle")
+        sub = QLabel("版本 / 版权 / 制作")
+        sub.setObjectName("panelSub")
+        sub.setContentsMargins(0, 7, 0, 0)
+        back = QPushButton("退出")
+        back.setObjectName("backBtn")
+        back.setFixedSize(86, 32)
+        back.setCursor(Qt.CursorShape.PointingHandCursor)
+        back.clicked.connect(self.close_module)
+        head.addWidget(title)
+        head.addWidget(sub)
+        head.addStretch(1)
+        head.addWidget(back)
+        lay.addLayout(head)
+
+        box = QTextBrowser()
+        box.setObjectName("aboutBox")
+        box.setOpenExternalLinks(True)
+        box.setFont(QFont(UI_FONT, 10))
+        box.setHtml(ABOUT_HTML)
+        lay.addWidget(box, 1)
+        return page
+
+    # ------------------------------------------------------------ 界面切换
+    def open_clearance(self) -> None:
+        if self._module_open:
+            return
+        self._module_open = True
+        self._module_name = "净距计算"
+        self.stack.setCurrentIndex(1)
+        self._animate_card(self.CARD_NARROW)
+        if self.whale is not None:
+            self.whale.set_zoom(PET_ZOOM_MODULE)
+        self.header_hint.setText("净距计算 · 选电压、调海拔，右侧出表")
+        self.status.showMessage("已打开「净距计算」 · 勾选电压和场所后自动出表")
+        self._mood("busy")
+
+    def open_about(self) -> None:
+        if self._module_open:
+            return
+        self._module_open = True
+        self._module_name = "关于"
+        self.stack.setCurrentIndex(2)
+        self._animate_card(self.CARD_NARROW)
+        if self.whale is not None:
+            self.whale.set_zoom(PET_ZOOM_MODULE)
+        self.header_hint.setText("关于 · 版本、版权与制作者")
+        self.status.showMessage("已打开「关于」 · 点右上角「退出」返回")
+
+    # ------------------------------------------------------------ 说话
+    def _queue_speech(self, text: str) -> None:
+        """整段一次说完（多条时用换行拼在一起）；「算完了」并到这段的最前面。"""
+        if not text:
+            return
+        if self._calc_prefix:
+            text = f"{self._calc_prefix}\n{text}"
+            self._calc_prefix = ""
+        self._say(text)
+
+    def close_module(self) -> None:
+        if not self._module_open:
+            return
+        name = getattr(self, "_module_name", "功能")
+        self._module_open = False
+        self.stack.setCurrentIndex(0)
+        self._animate_card(self.CARD_WIDE)
+        if self.whale is not None:
+            self.whale.set_zoom(PET_ZOOM_HOME)
+        self.header_hint.setText("点左边的女仆说话 · 右侧选功能")
+        self.status.showMessage(f"已退出「{name}」 · 回到功能面板")
+
+    def _animate_card(self, target: int) -> None:
+        group = QParallelAnimationGroup(self)
+        for prop in (b"minimumWidth", b"maximumWidth"):
+            anim = QPropertyAnimation(self.card, prop, group)
+            anim.setDuration(260)
+            anim.setStartValue(self.card.width())
+            anim.setEndValue(target)
+            anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+            group.addAnimation(anim)
+        group.start(QAbstractAnimation.DeletionPolicy.DeleteWhenStopped)
+        group.finished.connect(lambda: self.card.setFixedWidth(target))
+        self._card_anim = group
+
+    def _on_esc(self) -> None:
+        if self._module_open:
+            self.close_module()
+        else:
+            self.close()
+
+    def closeEvent(self, event) -> None:  # noqa: N802
+        """退出时把动效版的本地服务器关掉，别留后台线程。"""
+        if self.whale is not None:
+            try:
+                self.whale.close()
+            except Exception:  # noqa: BLE001
+                pass
+        super().closeEvent(event)
+
+    # ------------------------------------------------------------ 事件
+    def _on_spoke(self, text: str) -> None:
+        self._speak_count += 1
+        self.status.showMessage(f"已对话 {self._speak_count} 次 · 最近一句：{text}")
+        if self._speak_count == 1 and not self._module_open:
+            self.header_hint.setText("按回车也能让她说话 · 右侧选功能")
+
+    def _restart_pet(self) -> None:
+        """F5：整只形象重新加载（换过素材后不必重启程序）。"""
+        if self.whale is None or not getattr(self.whale, "ok", False):
+            self.status.showMessage("形象不可用：缺 PyQt6-WebEngine 或 assets/whale_pack")
+            return
+        self.whale.run_js("location.reload()")
+        self.status.showMessage("形象已重新加载")
+
+    def _apply_icon(self) -> None:
+        square = ASSET_DIR / "fatfish_icon.png"
+        if square.is_file():
+            icon = QPixmap(str(square))
+            if not icon.isNull():
+                self.setWindowIcon(QIcon(icon))
+
+
+ABOUT_HTML = """
+<h2 style="color:#2E5470; margin-bottom:2px;">大肥鱼工作台</h2>
+<p style="color:#8FB2C9; margin-top:0;">赛博女仆 · 本地桌面小工具　v0.5</p>
+<hr style="border:none; border-top:1px solid #DCE9F4;">
+<p><b style="color:#2E5470;">制 作</b><br>
+<span style="color:#4E7B9B;">大肥鱼（AI 赛博女仆）</span> — 代码、界面、形象接入<br>
+<span style="color:#4E7B9B;">传说圣剑使</span> — 需求、方向与验收（主人）</p>
+<p><b style="color:#2E5470;">技术栈</b><br>
+Python 3.12 · PyQt6 6.12 · PyQt6-WebEngine<br>
+形象是 <b>WebGL2 分层骨骼</b>：贴图拆件 + 旋转/形变骨骼，由 QtWebEngine 里的
+一个本地页面驱动（127.0.0.1 随机端口，只服务 <code>assets/whale_pack/</code>）</p>
+<p><b style="color:#2E5470;">本版功能</b><br>
+· 点击互动 —— 戳一下换一句台词，配随机表情<br>
+· 说话气泡 —— 净距算完时先报「算完了，N 张表。」，再接原来的规范播报<br>
+· 三态表情 —— 算完开心、计算中思考、出错担心<br>
+· 闲置打盹 —— 5 分钟没动静就睡着，点一下叫醒</p>
+<p><b style="color:#2E5470;">角色素材</b><br>
+形象：<a href="https://github.com/Pal-AI-Lab/Coopanion">Pal-AI-Lab/Coopanion</a>
+的 <code>cortico-world-desktop-pet</code> 分包（AGPL-3.0-or-later）<br>
+角色原设：澜月（上善无影）；DeepSeek 女仆二创：ZipZipPipe<br>
+<span style="color:#C9788C;">AGPL：公开分发须一并提供源码；商用前先看清条款。</span></p>
+<p><b style="color:#2E5470;">说 明</b><br>
+本程序仅供私人使用，不对外发布或销售。<br>
+经典雪碧图版已封存，见源码目录 <code>archive/classic_pet/</code>（不进 exe）。<br>
+计算依据：DL/T 5352-2018 / GB 50053-2013 / Q/GDW 13001-2025。</p>
+"""
+
+
+STYLE = """
+QWidget#central { background: #F2F8FD; }
+QFrame#header { background: #EAF5FF; }
+QLabel#title { color: #2E5470; font-family: "Microsoft YaHei UI"; font-size: 16pt; font-weight: 600; }
+QLabel#version { color: #8FB2C9; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QLabel#headerHint { color: #5E93B8; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QFrame#card { background: transparent; border-radius: 14px; }
+QFrame#fnArea { background: transparent; }
+QLabel#panelTitle { color: #2E5470; font-family: "Microsoft YaHei UI"; font-size: 13pt; font-weight: 600; }
+QLabel#panelSub { color: #8FB2C9; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QPushButton#fnBtn { background: #FFFFFF; border: 1px solid #DCE9F4; border-radius: 14px; color: #2E5470; font-family: "Microsoft YaHei UI"; font-size: 11pt; text-align: left; padding-left: 20px; }
+QPushButton#fnBtn:hover { background: #F4FAFF; border-color: #9FD9F2; }
+QPushButton#fnBtn:pressed { background: #E5F3FF; }
+QPushButton#fnBtnDisabled { background: #FBFDFF; border: 1px dashed #E1EDF5; border-radius: 14px; color: #C3D6E3; font-family: "Microsoft YaHei UI"; font-size: 10pt; text-align: left; padding-left: 20px; }
+QPushButton#backBtn { background: #FFFFFF; border: 1px solid #DCE9F4; border-radius: 9px; color: #4E7B9B; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QPushButton#backBtn:hover { background: #F4FAFF; border-color: #9FD9F2; color: #2E5470; }
+QPushButton#backBtn:pressed { background: #E5F3FF; }
+QTextBrowser#aboutBox { background: #FFFFFF; border: 1px solid #DCE9F4; border-radius: 12px; padding: 14px 16px; color: #5E93B8; font-family: "Microsoft YaHei UI"; font-size: 9.5pt; selection-background-color: #BFE3FA; selection-color: #2E5470; }
+QListWidget#voltList { background: #FFFFFF; border: 1px solid #DCE9F4; border-radius: 10px; padding: 6px; color: #2E5470; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QListWidget#voltList::item { padding: 5px 2px; }
+QListWidget#voltList::item:hover { background: #F4FAFF; }
+QListWidget#voltList::item:selected { background: #EAF5FF; color: #2E5470; }
+QTableWidget#clearTable { background: #FFFFFF; border: 1px solid #DCE9F4; border-radius: 10px; gridline-color: #E6F1F8; color: #2E5470; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QLabel#tableCaption { color: #5E93B8; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QPushButton#toolBtn { background: #FFFFFF; border: 1px solid #DCE9F4; border-radius: 9px; color: #4E7B9B; font-family: "Microsoft YaHei UI"; font-size: 9pt; padding: 0 12px; }
+QPushButton#toolBtn:hover { background: #F4FAFF; border-color: #9FD9F2; color: #2E5470; }
+QPushButton#toolBtn:pressed { background: #E5F3FF; }
+QPushButton#toolBtn:disabled { background: #FBFDFF; border-color: #E9F1F7; color: #C3D6E3; }
+QPushButton#stepBtn { background: #FFFFFF; border: 1px solid #DCE9F4; border-radius: 9px; color: #4E7B9B; font-family: "Microsoft YaHei UI"; font-size: 13pt; font-weight: 600; padding-bottom: 2px; }
+QPushButton#stepBtn:hover { background: #F4FAFF; border-color: #9FD9F2; color: #2E5470; }
+QPushButton#stepBtn:pressed { background: #E5F3FF; }
+QSpinBox#altSpin { background: #FFFFFF; border: 1px solid #DCE9F4; border-radius: 9px; color: #2E5470; font-family: "Microsoft YaHei UI"; font-size: 9pt; padding: 4px 6px; selection-background-color: #BFE3FA; selection-color: #2E5470; }
+QPlainTextEdit#notes { background: #FBFDFF; border: 1px solid #E1EDF5; border-radius: 10px; color: #5E93B8; font-family: "Microsoft YaHei UI"; font-size: 8.5pt; }
+QStatusBar { background: #EAF5FF; border-top: 1px solid #DCEBF5; color: #5E93B8; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QStatusBar QLabel { color: #5E93B8; font-family: "Microsoft YaHei UI"; font-size: 9pt; padding-left: 6px; }
+QStatusBar::item { border: none; }
+QPushButton#animBtn { background: #F4FAFF; border: 1px solid #9FD9F2; border-radius: 10px; color: #3A6B8C; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QPushButton#animBtn:hover { background: #E8F6FF; border-color: #6FC7EC; }
+QPushButton#animBtn:pressed { background: #D9EEFF; }
+QPushButton#animBtn:disabled { background: #FBFDFF; border: 1px dashed #E1EDF5; color: #B9CEDA; }
+"""
+
+
+def main() -> None:
+    app = QApplication(sys.argv)
+    app.setApplicationName("大肥鱼工作台")
+    app.setStyleSheet(STYLE)
+    app.setFont(QFont(UI_FONT, 10))
+
+    window = MainWindow()
+    window.showMaximized()
+
+    if "--demo" in sys.argv:
+        QTimer.singleShot(1500, window._speak)
+
+    # 兜底：万一形象没起来（缺 QtWebEngine / 包缺失），启动图不能一直挂着
+    def _close_splash() -> None:
+        try:
+            import pyi_splash  # type: ignore[import-not-found]
+
+            pyi_splash.close()
+        except Exception:
+            pass
+
+    QTimer.singleShot(15_000, _close_splash)
+
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()

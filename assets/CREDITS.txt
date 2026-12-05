@@ -1,0 +1,62 @@
+大肥鱼角色素材来源
+==================
+
+当前立绘：fatfish.png
+内容：从 Q 版三视图设定稿裁出的正面立绘（白底、地面投影已去除，带透明边距）
+原图：https://github.com/TreapGoGo/deepseek-whale-girl
+      characters/dafeiyu/reference-sheets/dafeiyu-chibi-character-sheet.png
+许可：MIT License, Copyright (c) 2026 TreapGoGo
+原始设定稿备份：../archive/source-dafeiyu-chibi.png
+
+动图：anim_idle.webp / anim_click.webp（+ anim.json 描述帧网格与裁切）
+内容：待机呼吸（120 帧 / 12fps）、点击回应-开心跃动（取 36~96 帧 / 15fps）
+来源：https://github.com/hunmer/aboutme-pets  →  pets/dsh/spritesheet/
+      上游：https://github.com/PC2005-cloud/dsh-pet
+许可：素材禁止商用；公开二创须署名 https://github.com/PC2005-cloud/dsh-pet
+      （见 pets/dsh/NOTICE.txt、SOURCE-upstream.txt）
+
+图标：fatfish_icon.png / fatfish.ico
+内容：上面立绘的头部方形裁切，用作窗口图标与桌面快捷方式图标（同一许可）
+
+历史素材（已归档，不再使用）
+--------------------------
+文件：../archive/old-fatfish.png
+来源：https://github.com/PC2005-cloud/dsh-pet  →  dsh-pet/assets/main-character.png
+许可：MIT License, Copyright (c) 2026 PC2005-cloud
+
+----------------------------------------------------------------
+MIT License
+
+Copyright (c) 2026 TreapGoGo
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+画质处理：以上动图帧已用 Real-ESRGAN nimevideov3（x4）逐帧超分后降到显示尺寸
+（模型来自 https://openmodeldb.info/models/4x-UltraSharp ，CC-BY-NC-SA 4.0；
+ 模型文件只放在 tools/models/，不随程序分发）。超分属于二创，仍适用原素材的
+「禁止商用 + 署名 PC2005-cloud/dsh-pet」条款。
+画面处理：帧已做统一缩放（idle 1.25 倍，点击动画同比例，保证切换不变大小）
+与调色（gamma 0.90、饱和度 1.10，对齐参考图的亮度/饱和度）。
+
+
+地面投影：素材里的脏投影已在烘焙时清除，改由程序绘制椭圆软影；点击动画提速到约 2.5 秒。
+
+
+动图（2026-12-05 起）：用户使用即梦 AI 基于上述角色设定生成 720x720 PNG 序列（待机/点击各 120 帧，
+透明背景、无地面投影），由本程序打包为雪碧图；生成素材版权按即梦平台条款处理，仅个人使用。

@@ -1,0 +1,65 @@
+name: build
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install PyQt6==6.12.1 PyQt6-WebEngine==6.140.1 pyinstaller==6.22.3
+
+      - name: Build (onedir)
+        run: python -m PyInstaller --noconfirm --clean FatFishWorkbench-dir.spec
+
+      # ---- SignPath 免费开源签名（申请通过后启用）----
+      # 先上传未签名产物，再让 SignPath 在 CI 中完成签名，最后下载签名后的文件。
+      # 需要先在仓库 Settings 里配置：
+      #   secret SIGNPATH_API_TOKEN
+      #   vars   SIGNPATH_ORGANIZATION_ID / SIGNPATH_PROJECT_SLUG /
+      #          SIGNPATH_SIGNING_POLICY_SLUG / SIGNPATH_ARTIFACT_CONFIG_SLUG
+      #
+      # - name: Upload unsigned artifact
+      #   id: upload-unsigned
+      #   uses: actions/upload-artifact@v4
+      #   with:
+      #     name: unsigned-app
+      #     path: dist/FatFishWorkbench/**
+      #
+      # - name: Submit signing request
+      #   uses: signpath/github-action-submit-signing-request@v1
+      #   with:
+      #     api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+      #     organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+      #     project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+      #     signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+      #     artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIG_SLUG }}
+      #     github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+      #     wait-for-completion: true
+      #     output-artifact-directory: dist/signed
+
+      - name: Package zip
+        run: Compress-Archive -Path dist/FatFishWorkbench/* -DestinationPath FatFishWorkbench-win64.zip -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FatFishWorkbench-win64
+          path: FatFishWorkbench-win64.zip
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: FatFishWorkbench-win64.zip

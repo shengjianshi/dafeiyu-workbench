@@ -1,0 +1,20 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# PyInstaller
+build/
+dist/
+*.spec.bak
+
+# 本地/个人文件
+.tmp/
+archive/
+coopanion-assets/
+HANDOFF.md
+*.log
+debug.log
+preview*.png
+
+# 生成的启动图（仓库里放自绘版本，个人可替换）
+assets/splash.local.png

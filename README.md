@@ -1,0 +1,64 @@
+# 大肥鱼工作台
+
+本地桌面小工具：**配电装置净距 · 海拔修正** 计算 + 一只会动的桌宠。
+
+![截图](docs/preview.png)
+
+## 功能
+
+- **净距计算**：依据 DL/T 5352-2018 / GB 50053-2013 / Q/GDW 13001-2025，
+  勾选电压等级（10kV ~ 750kV）与户内/户外，按海拔自动修正，出表可复制、导出 CSV / Word
+- **桌宠**：WebGL2 分层骨骼形象，点击互动、说话气泡、
+  计算完成/出错时切换表情、闲置 5 分钟打盹
+
+## 运行
+
+需要 Windows 10/11 x64 和 Python 3.12。
+
+```bash
+pip install PyQt6 PyQt6-WebEngine
+python fatfish_app.py
+```
+
+快捷键：`回车` 说话 · `F5` 重载形象 · `Esc` 退出当前功能页
+
+## 打包
+
+```bash
+pip install pyinstaller
+python -m PyInstaller --noconfirm --clean FatFishWorkbench-dir.spec
+```
+
+产物在 `dist/FatFishWorkbench/`，整个目录一起分发。
+（`FatFishWorkbench.spec` 是单文件版，启动要多花几秒解包，仅便携场景使用。）
+
+## 结构
+
+| 文件 | 作用 |
+|---|---|
+| `fatfish_app.py` | 主窗口、功能面板、台词 |
+| `whale_pet.py` | 桌宠宿主：本地静态服务 + QtWebEngine |
+| `clearance_page.py` | 净距计算页面 |
+| `clearance_calc/` | 计算内核 |
+| `assets/whale_pack/` | 形象素材（骨骼、拆件、表情） |
+| `FatFishWorkbench-dir.spec` | onedir 打包配置 |
+
+桌宠启动时会在 `127.0.0.1` 开一个随机端口的静态服务，只服务 `assets/whale_pack/`，
+不联网、不监听外部地址，程序退出即关。
+
+## 许可
+
+- 本仓库代码：**GNU GPL v3**（因使用 GPL v3 的 PyQt6），见 [LICENSE](LICENSE)
+- 形象素材：来自 [Pal-AI-Lab/Coopanion](https://github.com/Pal-AI-Lab/Coopanion) 的
+  `cortico-world-desktop-pet` 分包，**AGPL-3.0-or-later**；
+  角色原设 澜月（上善无影），DeepSeek 女仆二创 ZipZipPipe
+- Qt 6：LGPL v3 / GPL v3
+
+第三方组件与素材的完整说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+## 代码签名
+
+本项目的 Windows 构建计划通过 [SignPath Foundation](https://signpath.org/) 的
+开源项目免费签名计划签发，构建与签名都在 GitHub Actions 中完成（见
+`.github/workflows/build.yml`）。在签名接入之前，Release 中的二进制未签名，
+Windows SmartScreen 可能提示"未知发布者"。
