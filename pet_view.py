@@ -9,7 +9,8 @@
     head_front 脸、五官、头饰、鳍耳、刘海、呆毛，绕颈点晃动（head）
 
 表情联动：
-    do() 设置基态；happy/love/surprised/dizzy/drag 会在几秒后自动回到 neutral；
+    do() 设置基态；love/surprised/dizzy/drag 会在几秒后自动回到 neutral；
+    「开心」脸已退役（观感怪），happy 统一映射成 neutral；
     neutral 时每 2.5~6 秒眨一次眼（用 sleep 的眼睛 + neutral 的嘴合成）；
     sleep 时动作整体放慢。
 
@@ -30,7 +31,7 @@ from PyQt6.QtWidgets import QWidget
 WORD_TO_EXPR = {
     "stand": "neutral",
     "neutral": "neutral",
-    "happy": "happy",
+    "happy": "neutral",   # 开心脸（^_^）观感怪，退役，统一回平时表情
     "sleep": "sleep",
     "thinking": "neutral",
     "worried": "drag",
@@ -57,7 +58,7 @@ SLEEP_HEAD_ANGLE = 1.6
 SLEEP_TAIL_ANGLE = 3.0
 
 # 表情自动回落时间（秒）
-EXPR_REVERT = {"happy": 3.0, "love": 4.0, "surprised": 1.2, "dizzy": 2.0, "drag": 2.5}
+EXPR_REVERT = {"love": 4.0, "surprised": 1.2, "dizzy": 2.0, "drag": 2.5}
 
 # 眨眼
 BLINK_MIN, BLINK_MAX = 2.5, 6.0
