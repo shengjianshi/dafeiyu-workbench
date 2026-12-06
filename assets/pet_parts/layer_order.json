@@ -222,10 +222,10 @@
   "headdress": {
    "file": "01_身体部件/headdress.png",
    "bounds": [
-    196,
-    21,
-    314,
-    53
+    152,
+    45,
+    359,
+    130
    ]
   },
   "fin_near": {

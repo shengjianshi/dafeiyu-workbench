@@ -136,7 +136,7 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Esc"), self, activated=self._on_esc)
         # 调试：Ctrl+Alt+Y 切睡眠 / 叫醒
         QShortcut(QKeySequence("Ctrl+Alt+Y"), self, activated=self._toggle_sleep_debug)
-        # 光环开关（右键菜单里也有）
+        # 安全帽开关（右键菜单里也有）
         QShortcut(QKeySequence("Ctrl+Alt+H"), self, activated=lambda: self._set_halo(not self._halo_on))
 
         self._idle_timer = QTimer(self)
@@ -284,18 +284,18 @@ class MainWindow(QMainWindow):
         self._next_think_at = IDLE_THINK_S
 
     def _set_halo(self, on: bool) -> None:
-        """显示 / 隐藏头顶光环。"""
+        """戴 / 摘头顶安全帽（headdress 层）。"""
         self._halo_on = bool(on)
         if self.whale is not None and hasattr(self.whale, "set_halo"):
             self.whale.set_halo(self._halo_on)
-        self.status.showMessage("光环已" + ("显示" if self._halo_on else "隐藏"))
+        self.status.showMessage("安全帽已" + ("戴上" if self._halo_on else "摘下"))
 
     def _pet_menu(self, pos) -> None:
-        """在女仆身上右键：光环开关 + 睡眠切换。"""
+        """在女仆身上右键：安全帽开关 + 睡眠切换。"""
         if self.whale is None:
             return
         menu = QMenu(self)
-        act = menu.addAction("显示光环（Ctrl+Alt+H）")
+        act = menu.addAction("戴安全帽（Ctrl+Alt+H）")
         act.setCheckable(True)
         act.setChecked(self._halo_on)
         act.toggled.connect(self._set_halo)

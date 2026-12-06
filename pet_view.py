@@ -203,7 +203,7 @@ class WhalePetWidget(QWidget):
         self.update()
 
     def set_halo(self, on: bool) -> None:
-        """显示 / 隐藏头顶光环（headdress 层）。"""
+        """戴 / 摘头顶安全帽（headdress 层）。"""
         on = bool(on)
         if on == self._halo_on:
             return
