@@ -67,9 +67,9 @@ if not ASSET_DIR.is_dir():
         ASSET_DIR = Path(bundled) / "assets"
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 
-INK = "#2E5470"
-MUTED = "#8FB2C9"
-BUBBLE_EDGE = "#9FD9F2"
+INK = "#1E3A2C"
+MUTED = "#7C9C89"
+BUBBLE_EDGE = "#8CCFAA"
 
 # 点她 / 按回车时轮流说的台词
 LINES = [
@@ -190,7 +190,7 @@ class MainWindow(QMainWindow):
         else:
             hint = QLabel("形象不可用\n缺少 assets/pet_parts 分件")
             hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            hint.setStyleSheet(f"color:#8FB2C9; font:13px '{UI_FONT}';")
+            hint.setStyleSheet(f"color:#7C9C89; font:13px '{UI_FONT}';")
             lay.addWidget(hint, 1)
         return card
 
@@ -398,6 +398,7 @@ class MainWindow(QMainWindow):
         box.setObjectName("aboutBox")
         box.setOpenExternalLinks(True)
         box.setFont(QFont(UI_FONT, 10))
+        box.document().setDefaultStyleSheet("a { color: #0A6E3C; text-decoration: none; }")
         box.setHtml(ABOUT_HTML)
         lay.addWidget(box, 1)
         return page
@@ -503,27 +504,27 @@ class MainWindow(QMainWindow):
 
 
 ABOUT_HTML = """
-<h2 style="color:#2E5470; margin-bottom:2px;">大肥鱼工作台</h2>
-<p style="color:#8FB2C9; margin-top:0;">赛博女仆 · 本地桌面小工具　v0.5</p>
-<hr style="border:none; border-top:1px solid #DCE9F4;">
-<p><b style="color:#2E5470;">制 作</b><br>
-<span style="color:#4E7B9B;">大肥鱼（AI 赛博女仆）</span> — 代码、界面、形象接入<br>
-<span style="color:#4E7B9B;">传说圣剑使</span> — 需求、方向与验收（主人）</p>
-<p><b style="color:#2E5470;">技术栈</b><br>
+<h2 style="color:#1E3A2C; margin-bottom:2px;">大肥鱼工作台</h2>
+<p style="color:#7C9C89; margin-top:0;">赛博女仆 · 本地桌面小工具　v0.5</p>
+<hr style="border:none; border-top:1px solid #D8EADF;">
+<p><b style="color:#1E3A2C;">制 作</b><br>
+<span style="color:#4E7C63;">大肥鱼（AI 赛博女仆）</span> — 代码、界面、形象接入<br>
+<span style="color:#4E7C63;">传说圣剑使</span> — 需求、方向与验收（主人）</p>
+<p><b style="color:#1E3A2C;">技术栈</b><br>
 Python 3.12 · PyQt6 6.12（<b>不含 QtWebEngine</b>）<br>
 形象是 <b>Qt 原生分层合成</b>：24 张透明分件按 layer_order.json 叠成整图，
 表情切换、呼吸、晃头、摆尾都在程序里算，<code>assets/pet_parts/</code> 可整包替换</p>
-<p><b style="color:#2E5470;">本版功能</b><br>
+<p><b style="color:#1E3A2C;">本版功能</b><br>
 · 点击互动 —— 台词 + 随机表情（微笑 / 眨眼 / 害羞）<br>
 · 说话气泡 —— 打字机 + 圆角气泡；算完先报「算完了，N 张表。」<br>
 · 表情系统 —— 平时 / 微笑 / 眨眼 / 害羞 / 思考 / 睡觉 / 打哈欠 / 出错<br>
 · 闲置 —— 30 秒发呆、5 分钟打盹，点一下叫醒（Ctrl+Alt+Y 也能切）</p>
-<p><b style="color:#2E5470;">角色素材</b><br>
+<p><b style="color:#1E3A2C;">角色素材</b><br>
 角色原设：<a href="https://github.com/Pal-AI-Lab/Coopanion">Coopanion</a> 的澜月（上善无影）；
 DeepSeek 女仆二创：ZipZipPipe<br>
 本版分件由「传说圣剑使」用 GPT 基于该设定重绘，仅供个人使用<br>
-<span style="color:#C9788C;">原素材为 AGPL-3.0-or-later：公开分发须一并提供源码；商用前先看清条款。</span></p>
-<p><b style="color:#2E5470;">说 明</b><br>
+<span style="color:#B4746F;">原素材为 AGPL-3.0-or-later：公开分发须一并提供源码；商用前先看清条款。</span></p>
+<p><b style="color:#1E3A2C;">说 明</b><br>
 本程序仅供私人使用，不对外发布或销售。<br>
 经典雪碧图版已封存，见源码目录 <code>archive/classic_pet/</code>（不进 exe）。<br>
 计算依据：DL/T 5352-2018 / GB 50053-2013 / Q/GDW 13001-2025。</p>
@@ -531,45 +532,45 @@ DeepSeek 女仆二创：ZipZipPipe<br>
 
 
 STYLE = """
-QWidget#central { background: #F2F8FD; }
-QFrame#header { background: #EAF5FF; }
-QLabel#title { color: #2E5470; font-family: "Microsoft YaHei UI"; font-size: 16pt; font-weight: 600; }
-QLabel#version { color: #8FB2C9; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
-QLabel#headerHint { color: #5E93B8; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QWidget#central { background: #F1F9F4; }
+QFrame#header { background: #E7F4EC; }
+QLabel#title { color: #1E3A2C; font-family: "Microsoft YaHei UI"; font-size: 16pt; font-weight: 600; }
+QLabel#version { color: #7C9C89; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QLabel#headerHint { color: #5C8A70; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
 QFrame#card { background: transparent; border-radius: 14px; }
 QFrame#fnArea { background: transparent; }
-QLabel#panelTitle { color: #2E5470; font-family: "Microsoft YaHei UI"; font-size: 13pt; font-weight: 600; }
-QLabel#panelSub { color: #8FB2C9; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
-QPushButton#fnBtn { background: #FFFFFF; border: 1px solid #DCE9F4; border-radius: 14px; color: #2E5470; font-family: "Microsoft YaHei UI"; font-size: 11pt; text-align: left; padding-left: 20px; }
-QPushButton#fnBtn:hover { background: #F4FAFF; border-color: #9FD9F2; }
-QPushButton#fnBtn:pressed { background: #E5F3FF; }
-QPushButton#fnBtnDisabled { background: #FBFDFF; border: 1px dashed #E1EDF5; border-radius: 14px; color: #C3D6E3; font-family: "Microsoft YaHei UI"; font-size: 10pt; text-align: left; padding-left: 20px; }
-QPushButton#backBtn { background: #FFFFFF; border: 1px solid #DCE9F4; border-radius: 9px; color: #4E7B9B; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
-QPushButton#backBtn:hover { background: #F4FAFF; border-color: #9FD9F2; color: #2E5470; }
-QPushButton#backBtn:pressed { background: #E5F3FF; }
-QTextBrowser#aboutBox { background: #FFFFFF; border: 1px solid #DCE9F4; border-radius: 12px; padding: 14px 16px; color: #5E93B8; font-family: "Microsoft YaHei UI"; font-size: 9.5pt; selection-background-color: #BFE3FA; selection-color: #2E5470; }
-QListWidget#voltList { background: #FFFFFF; border: 1px solid #DCE9F4; border-radius: 10px; padding: 6px; color: #2E5470; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QLabel#panelTitle { color: #1E3A2C; font-family: "Microsoft YaHei UI"; font-size: 13pt; font-weight: 600; }
+QLabel#panelSub { color: #7C9C89; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QPushButton#fnBtn { background: #FFFFFF; border: 1px solid #D8EADF; border-radius: 14px; color: #1E3A2C; font-family: "Microsoft YaHei UI"; font-size: 11pt; text-align: left; padding-left: 20px; }
+QPushButton#fnBtn:hover { background: #F2FAF5; border-color: #8CCFAA; }
+QPushButton#fnBtn:pressed { background: #E3F4EA; }
+QPushButton#fnBtnDisabled { background: #FAFDFB; border: 1px dashed #E3F0E8; border-radius: 14px; color: #B9CFC1; font-family: "Microsoft YaHei UI"; font-size: 10pt; text-align: left; padding-left: 20px; }
+QPushButton#backBtn { background: #FFFFFF; border: 1px solid #D8EADF; border-radius: 9px; color: #4E7C63; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QPushButton#backBtn:hover { background: #F2FAF5; border-color: #8CCFAA; color: #1E3A2C; }
+QPushButton#backBtn:pressed { background: #E3F4EA; }
+QTextBrowser#aboutBox { background: #FFFFFF; border: 1px solid #D8EADF; border-radius: 12px; padding: 14px 16px; color: #5C8A70; font-family: "Microsoft YaHei UI"; font-size: 9.5pt; selection-background-color: #BEE6CD; selection-color: #1E3A2C; }
+QListWidget#voltList { background: #FFFFFF; border: 1px solid #D8EADF; border-radius: 10px; padding: 6px; color: #1E3A2C; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
 QListWidget#voltList::item { padding: 5px 2px; }
-QListWidget#voltList::item:hover { background: #F4FAFF; }
-QListWidget#voltList::item:selected { background: #EAF5FF; color: #2E5470; }
-QTableWidget#clearTable { background: #FFFFFF; border: 1px solid #DCE9F4; border-radius: 10px; gridline-color: #E6F1F8; color: #2E5470; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
-QLabel#tableCaption { color: #5E93B8; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
-QPushButton#toolBtn { background: #FFFFFF; border: 1px solid #DCE9F4; border-radius: 9px; color: #4E7B9B; font-family: "Microsoft YaHei UI"; font-size: 9pt; padding: 0 12px; }
-QPushButton#toolBtn:hover { background: #F4FAFF; border-color: #9FD9F2; color: #2E5470; }
-QPushButton#toolBtn:pressed { background: #E5F3FF; }
-QPushButton#toolBtn:disabled { background: #FBFDFF; border-color: #E9F1F7; color: #C3D6E3; }
-QPushButton#stepBtn { background: #FFFFFF; border: 1px solid #DCE9F4; border-radius: 9px; color: #4E7B9B; font-family: "Microsoft YaHei UI"; font-size: 13pt; font-weight: 600; padding-bottom: 2px; }
-QPushButton#stepBtn:hover { background: #F4FAFF; border-color: #9FD9F2; color: #2E5470; }
-QPushButton#stepBtn:pressed { background: #E5F3FF; }
-QSpinBox#altSpin { background: #FFFFFF; border: 1px solid #DCE9F4; border-radius: 9px; color: #2E5470; font-family: "Microsoft YaHei UI"; font-size: 9pt; padding: 4px 6px; selection-background-color: #BFE3FA; selection-color: #2E5470; }
-QPlainTextEdit#notes { background: #FBFDFF; border: 1px solid #E1EDF5; border-radius: 10px; color: #5E93B8; font-family: "Microsoft YaHei UI"; font-size: 8.5pt; }
-QStatusBar { background: #EAF5FF; border-top: 1px solid #DCEBF5; color: #5E93B8; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
-QStatusBar QLabel { color: #5E93B8; font-family: "Microsoft YaHei UI"; font-size: 9pt; padding-left: 6px; }
+QListWidget#voltList::item:hover { background: #F2FAF5; }
+QListWidget#voltList::item:selected { background: #E7F4EC; color: #1E3A2C; }
+QTableWidget#clearTable { background: #FFFFFF; border: 1px solid #D8EADF; border-radius: 10px; gridline-color: #E6F2EB; color: #1E3A2C; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QLabel#tableCaption { color: #5C8A70; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QPushButton#toolBtn { background: #FFFFFF; border: 1px solid #D8EADF; border-radius: 9px; color: #4E7C63; font-family: "Microsoft YaHei UI"; font-size: 9pt; padding: 0 12px; }
+QPushButton#toolBtn:hover { background: #F2FAF5; border-color: #8CCFAA; color: #1E3A2C; }
+QPushButton#toolBtn:pressed { background: #E3F4EA; }
+QPushButton#toolBtn:disabled { background: #FAFDFB; border-color: #E9F1F7; color: #B9CFC1; }
+QPushButton#stepBtn { background: #FFFFFF; border: 1px solid #D8EADF; border-radius: 9px; color: #4E7C63; font-family: "Microsoft YaHei UI"; font-size: 13pt; font-weight: 600; padding-bottom: 2px; }
+QPushButton#stepBtn:hover { background: #F2FAF5; border-color: #8CCFAA; color: #1E3A2C; }
+QPushButton#stepBtn:pressed { background: #E3F4EA; }
+QSpinBox#altSpin { background: #FFFFFF; border: 1px solid #D8EADF; border-radius: 9px; color: #1E3A2C; font-family: "Microsoft YaHei UI"; font-size: 9pt; padding: 4px 6px; selection-background-color: #BEE6CD; selection-color: #1E3A2C; }
+QPlainTextEdit#notes { background: #FAFDFB; border: 1px solid #E3F0E8; border-radius: 10px; color: #5C8A70; font-family: "Microsoft YaHei UI"; font-size: 8.5pt; }
+QStatusBar { background: #E7F4EC; border-top: 1px solid #DCEBF5; color: #5C8A70; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QStatusBar QLabel { color: #5C8A70; font-family: "Microsoft YaHei UI"; font-size: 9pt; padding-left: 6px; }
 QStatusBar::item { border: none; }
-QPushButton#animBtn { background: #F4FAFF; border: 1px solid #9FD9F2; border-radius: 10px; color: #3A6B8C; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QPushButton#animBtn { background: #F2FAF5; border: 1px solid #8CCFAA; border-radius: 10px; color: #3A6B8C; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
 QPushButton#animBtn:hover { background: #E8F6FF; border-color: #6FC7EC; }
 QPushButton#animBtn:pressed { background: #D9EEFF; }
-QPushButton#animBtn:disabled { background: #FBFDFF; border: 1px dashed #E1EDF5; color: #B9CEDA; }
+QPushButton#animBtn:disabled { background: #FAFDFB; border: 1px dashed #E3F0E8; color: #B9CEDA; }
 """
 
 # 字体名按平台替换（Windows 用雅黑，macOS 用苹方，Linux 用思源黑体）
