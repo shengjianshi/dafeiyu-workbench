@@ -497,7 +497,7 @@ ABOUT_HTML = """
 <span style="color:#477C79;">传说圣剑使</span> — 需求、方向与验收（主人）</p>
 <p><b style="color:#1B3A38;">技术栈</b><br>
 Python 3.12 · PyQt6 6.12（<b>不含 QtWebEngine</b>）<br>
-形象是 <b>Qt 原生分层合成</b>：24 张透明分件按 layer_order.json 叠成整图，
+形象是 <b>Qt 原生分层合成</b>：3072 画布的 24 张身体件 + 表情层按 layer_order.json 叠成整图，
 表情切换、呼吸、晃头、摆尾都在程序里算，<code>assets/pet_parts/</code> 可整包替换</p>
 <p><b style="color:#1B3A38;">本版功能</b><br>
 · 点击互动 —— 台词 + 随机表情（微笑 / 眨眼 / 害羞）<br>
@@ -507,7 +507,8 @@ Python 3.12 · PyQt6 6.12（<b>不含 QtWebEngine</b>）<br>
 <p><b style="color:#1B3A38;">角色素材</b><br>
 角色原设：<a href="https://github.com/Pal-AI-Lab/Coopanion">Coopanion</a> 的澜月（上善无影）；
 DeepSeek 女仆二创：ZipZipPipe<br>
-本版分件由「传说圣剑使」用 GPT 基于该设定重绘，仅供个人使用<br>
+本版 3072 分件（含白色蕾丝头饰、金边裙、贝壳纹）由「传说圣剑使」用 GPT 按三视图描摹生成，
+仅供个人使用<br>
 <span style="color:#B4746F;">原素材为 AGPL-3.0-or-later：公开分发须一并提供源码；商用前先看清条款。</span></p>
 <p><b style="color:#1B3A38;">说 明</b><br>
 本程序仅供私人使用，不对外发布或销售。<br>

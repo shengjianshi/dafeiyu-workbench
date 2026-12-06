@@ -14,8 +14,8 @@
 
 | 项 | 内容 |
 |---|---|
-| 文件 | `01_身体部件/`（24 张透明分件）、`02_表情部件/`（眼睛/嘴/红晕等表情层）、`layer_order.json` |
-| 来源 | 由维护者（传说圣剑使）用 GPT 基于下述角色设定重绘 |
+| 文件 | `01_身体部件/`（24 张透明分件，含白色蕾丝头饰 bonnet）、`02_表情部件/`（眼睛/闭眼/嘴/红晕等表情层）、`layer_order.json` |
+| 来源 | 由维护者（传说圣剑使）用 GPT 按下述角色设定的三视图描摹生成（3072 画布） |
 | 角色原设 | 澜月（上善无影）· [Pal-AI-Lab/Coopanion](https://github.com/Pal-AI-Lab/Coopanion) 的 `cortico-world-desktop-pet` 分包 |
 | DeepSeek 女仆二创 | ZipZipPipe |
 | 原素材许可 | **AGPL-3.0-or-later** |
