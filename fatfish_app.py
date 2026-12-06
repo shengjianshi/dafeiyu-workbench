@@ -35,7 +35,7 @@ from PyQt6.QtGui import (
 from PyQt6.QtWidgets import (
     QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QMainWindow,
     QPushButton, QSizePolicy, QStackedWidget, QStatusBar, QTextBrowser,
-    QVBoxLayout, QWidget,
+    QVBoxLayout, QWidget, QMenu,
 )
 
 from clearance_page import ClearancePage
@@ -107,6 +107,7 @@ class MainWindow(QMainWindow):
         self._calc_prefix = ""
         self._module_open = False
         self._card_anim = None
+        self._halo_on = True
 
         central = QWidget()
         central.setObjectName("central")
@@ -135,6 +136,8 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Esc"), self, activated=self._on_esc)
         # 调试：Ctrl+Alt+Y 切睡眠 / 叫醒
         QShortcut(QKeySequence("Ctrl+Alt+Y"), self, activated=self._toggle_sleep_debug)
+        # 光环开关（右键菜单里也有）
+        QShortcut(QKeySequence("Ctrl+Alt+H"), self, activated=lambda: self._set_halo(not self._halo_on))
 
         self._idle_timer = QTimer(self)
         self._idle_timer.setInterval(30_000)
@@ -180,6 +183,8 @@ class MainWindow(QMainWindow):
         if live_ok:
             lay.addWidget(self.whale, 1)
             self.whale.clicked.connect(self._on_pet_click)
+            self.whale.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            self.whale.customContextMenuRequested.connect(self._pet_menu)
             self.whale.set_zoom(PET_ZOOM_HOME)
             self.whale.start()
         else:
@@ -277,6 +282,27 @@ class MainWindow(QMainWindow):
             self.status.showMessage("调试：进入睡眠")
         self._last_interact = time.monotonic()
         self._next_think_at = IDLE_THINK_S
+
+    def _set_halo(self, on: bool) -> None:
+        """显示 / 隐藏头顶光环。"""
+        self._halo_on = bool(on)
+        if self.whale is not None and hasattr(self.whale, "set_halo"):
+            self.whale.set_halo(self._halo_on)
+        self.status.showMessage("光环已" + ("显示" if self._halo_on else "隐藏"))
+
+    def _pet_menu(self, pos) -> None:
+        """在女仆身上右键：光环开关 + 睡眠切换。"""
+        if self.whale is None:
+            return
+        menu = QMenu(self)
+        act = menu.addAction("显示光环（Ctrl+Alt+H）")
+        act.setCheckable(True)
+        act.setChecked(self._halo_on)
+        act.toggled.connect(self._set_halo)
+        menu.addSeparator()
+        sleep_act = menu.addAction("睡觉 / 叫醒（Ctrl+Alt+Y）")
+        sleep_act.triggered.connect(self._toggle_sleep_debug)
+        menu.exec(self.whale.mapToGlobal(pos))
 
     def _build_function_area(self) -> QFrame:
         box = QFrame()
