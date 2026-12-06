@@ -32,7 +32,7 @@ WORD_TO_EXPR = {
     "happy": "smile",     # 微笑变体：正常眼睛 + 浅笑嘴
     "sleep": "sleep",
     "thinking": "think",
-    "worried": "think",   # 新分件暂无「无奈」表情，先用思考脸
+    "worried": "drag",   # 无奈/出错脸
     "love": "love",
     "surprised": "surprised",
     "dizzy": "dizzy",

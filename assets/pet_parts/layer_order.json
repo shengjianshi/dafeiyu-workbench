@@ -429,6 +429,33 @@
     1018,
     604
    ]
+  },
+  "drag_eyeL": {
+   "file": "02_表情部件/drag_eyeL.png",
+   "bounds": [
+    705,
+    491,
+    839,
+    550
+   ]
+  },
+  "drag_eyeR": {
+   "file": "02_表情部件/drag_eyeR.png",
+   "bounds": [
+    927,
+    491,
+    1062,
+    550
+   ]
+  },
+  "drag_mouth": {
+   "file": "02_表情部件/drag_mouth.png",
+   "bounds": [
+    867,
+    603,
+    899,
+    610
+   ]
   }
  },
  "expressions": {
@@ -492,6 +519,37 @@
     "sleep_mouth",
     "sleep_eyeL",
     "sleep_eyeR",
+    "eye_creases",
+    "brows",
+    "fin_near",
+    "bow",
+    "bangs",
+    "ahoge"
+   ]
+  },
+  "drag": {
+   "draw_order": [
+    "bonnet",
+    "hair_back",
+    "tail",
+    "hair_back_curl",
+    "arm_far",
+    "leg_back",
+    "skirt_shadow",
+    "leg_front",
+    "torso_up",
+    "hair_front_right",
+    "arm_far_end_front",
+    "skirt",
+    "hair_front_left",
+    "waist_bow_front",
+    "arm_near",
+    "fin_far",
+    "sidelocks",
+    "face",
+    "drag_eyeL",
+    "drag_eyeR",
+    "drag_mouth",
     "eye_creases",
     "brows",
     "fin_near",
