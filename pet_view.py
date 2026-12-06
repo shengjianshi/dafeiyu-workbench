@@ -312,7 +312,12 @@ class WhalePetWidget(QWidget):
                     continue
                 out.append(lid)
             order = out
-        if not self._halo_on:
+        if self._halo_on:
+            # 安全帽画在最上层：刘海、呆毛都不能挡住它
+            if "headdress" in order:
+                order.remove("headdress")
+                order.append("headdress")
+        else:
             order = [lid for lid in order if lid != "headdress"]
         return order
 
