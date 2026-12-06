@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""大肥鱼工作台 v0.5（PyQt6 版）
+"""大肥鱼工作台 v0.6（PyQt6 版）
 
 布局：
     左栏  女仆区：大肥鱼（Qt 原生分层合成，呼吸/晃头/摆尾/表情）+ 头顶气泡说话
@@ -152,7 +152,7 @@ class MainWindow(QMainWindow):
 
         title = QLabel("大肥鱼 · 工作台")
         title.setObjectName("title")
-        version = QLabel("赛博女仆 v0.5 · PyQt6")
+        version = QLabel("赛博女仆 v0.6 · PyQt6")
         version.setObjectName("version")
         version.setContentsMargins(0, 8, 0, 0)
         self.header_hint = QLabel("点左边的女仆说话 · 右侧选功能")
@@ -490,7 +490,7 @@ class MainWindow(QMainWindow):
 
 ABOUT_HTML = """
 <h2 style="color:#1B3A38; margin-bottom:2px;">大肥鱼工作台</h2>
-<p style="color:#6F8F8C; margin-top:0;">赛博女仆 · 本地桌面小工具　v0.5</p>
+<p style="color:#6F8F8C; margin-top:0;">赛博女仆 · 本地桌面小工具　v0.6</p>
 <hr style="border:none; border-top:1px solid #D3E7E5;">
 <p><b style="color:#1B3A38;">制 作</b><br>
 <span style="color:#477C79;">大肥鱼（AI 赛博女仆）</span> — 代码、界面、形象接入<br>
