@@ -32,7 +32,7 @@ WORD_TO_EXPR = {
     "happy": "smile",     # 微笑变体：正常眼睛 + 浅笑嘴
     "sleep": "sleep",
     "thinking": "think",
-    "worried": "drag",
+    "worried": "think",   # 新分件暂无「无奈」表情，先用思考脸
     "love": "love",
     "surprised": "surprised",
     "dizzy": "dizzy",
@@ -160,13 +160,21 @@ class WhalePetWidget(QWidget):
             self._expr_cfg = cfg["expressions"]
             self._compute_bounds()
             self.ok = True
-            # 分件画布可能是 1024 / 2048 / …：所有画布坐标按 1024 基准等比缩放
+            # 分件画布可能是 1024 / 2048 / 3072：默认按 1024 基准等比缩放；
+            # 若 layer_order.json 里带了 rig（支点/红晕），以 rig 的画布坐标为准
             try:
                 self._cs = float(cfg.get("canvas", {}).get("width", 1024)) / 1024.0
             except Exception:  # noqa: BLE001
                 self._cs = 1.0
-            self._neck = QPointF(NECK_PIVOT.x() * self._cs, NECK_PIVOT.y() * self._cs)
-            self._tail_pivot = QPointF(TAIL_PIVOT.x() * self._cs, TAIL_PIVOT.y() * self._cs)
+            rig = cfg.get("rig") or {}
+            neck = rig.get("neck")
+            tail = rig.get("tail")
+            self._neck = (QPointF(float(neck[0]), float(neck[1])) if neck
+                          else QPointF(NECK_PIVOT.x() * self._cs, NECK_PIVOT.y() * self._cs))
+            self._tail_pivot = (QPointF(float(tail[0]), float(tail[1])) if tail
+                                else QPointF(TAIL_PIVOT.x() * self._cs, TAIL_PIVOT.y() * self._cs))
+            self._blush = rig.get("blush")
+            self._blush_r = rig.get("blush_radius") or [26.0 * self._cs, 16.0 * self._cs]
             self._mouth_off = {
                 k: (v[0] * self._cs, v[1] * self._cs) for k, v in MOUTH_OFFSET.items()
             }
@@ -528,14 +536,16 @@ class WhalePetWidget(QWidget):
             p.translate(-self._neck.x(), -self._neck.y())
             p.setPen(Qt.PenStyle.NoPen)
             cs = self._cs
-            for bx in (223.0 * cs, 291.0 * cs):
-                by = 196.0 * cs
-                grad = QRadialGradient(QPointF(bx, by), 26.0 * cs)
+            ry = float(self._blush_r[1])
+            rx = float(self._blush_r[0])
+            centers = self._blush or [(223.0 * cs, 196.0 * cs), (291.0 * cs, 196.0 * cs)]
+            for bx, by in centers:
+                grad = QRadialGradient(QPointF(float(bx), float(by)), rx)
                 grad.setColorAt(0.0, QColor(255, 120, 145, 125))
                 grad.setColorAt(0.55, QColor(255, 120, 145, 70))
                 grad.setColorAt(1.0, QColor(255, 120, 145, 0))
                 p.setBrush(grad)
-                p.drawEllipse(QPointF(bx, by), 26.0 * cs, 16.0 * cs)
+                p.drawEllipse(QPointF(float(bx), float(by)), rx, ry)
             p.restore()
 
         # 嘴巴：换表情时交叉淡入淡出
