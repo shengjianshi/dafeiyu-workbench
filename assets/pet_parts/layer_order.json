@@ -219,15 +219,6 @@
     139
    ]
   },
-  "headdress": {
-   "file": "01_身体部件/headdress.png",
-   "bounds": [
-    155,
-    30,
-    354,
-    138
-   ]
-  },
   "fin_near": {
    "file": "01_身体部件/fin_near.png",
    "bounds": [
@@ -683,7 +674,6 @@
     "neutral_mouth",
     "eye_creases",
     "brows",
-    "headdress",
     "fin_near",
     "bow",
     "bangs",
@@ -735,7 +725,6 @@
     "happy_mouth",
     "eye_creases",
     "brows",
-    "headdress",
     "fin_near",
     "bow",
     "bangs",
@@ -787,7 +776,6 @@
     "sleep_mouth",
     "eye_creases",
     "brows",
-    "headdress",
     "fin_near",
     "bow",
     "bangs",
@@ -851,7 +839,6 @@
     "love_mouth",
     "eye_creases",
     "brows",
-    "headdress",
     "fin_near",
     "bow",
     "bangs",
@@ -915,7 +902,6 @@
     "surprised_mouth",
     "eye_creases",
     "brows",
-    "headdress",
     "fin_near",
     "bow",
     "bangs",
@@ -967,7 +953,6 @@
     "dizzy_mouth",
     "eye_creases",
     "brows",
-    "headdress",
     "fin_near",
     "bow",
     "bangs",
@@ -1019,7 +1004,6 @@
     "drag_mouth",
     "eye_creases",
     "brows",
-    "headdress",
     "fin_near",
     "bow",
     "bangs",

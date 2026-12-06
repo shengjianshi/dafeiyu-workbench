@@ -139,7 +139,6 @@ class WhalePetWidget(QWidget):
         self._blink_close_until = 0.0
         self._next_blink = 0.0
         self._zoom = 1.0
-        self._halo_on = True
         self._t0 = time.monotonic()
         self._last_adv = self._t0
         self._sleepiness = 0.0
@@ -200,15 +199,6 @@ class WhalePetWidget(QWidget):
 
     def set_zoom(self, zoom: float) -> None:
         self._zoom = max(0.2, float(zoom))
-        self.update()
-
-    def set_halo(self, on: bool) -> None:
-        """戴 / 摘头顶安全帽（headdress 层）。"""
-        on = bool(on)
-        if on == self._halo_on:
-            return
-        self._halo_on = on
-        self._groups_cache.clear()
         self.update()
 
     def do(self, word: str) -> None:
@@ -312,13 +302,6 @@ class WhalePetWidget(QWidget):
                     continue
                 out.append(lid)
             order = out
-        if self._halo_on:
-            # 安全帽画在最上层：刘海、呆毛都不能挡住它
-            if "headdress" in order:
-                order.remove("headdress")
-                order.append("headdress")
-        else:
-            order = [lid for lid in order if lid != "headdress"]
         return order
 
     def _layer(self, lid: str) -> tuple[QPixmap, float, float] | None:

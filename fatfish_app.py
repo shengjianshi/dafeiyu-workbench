@@ -107,7 +107,6 @@ class MainWindow(QMainWindow):
         self._calc_prefix = ""
         self._module_open = False
         self._card_anim = None
-        self._halo_on = True
 
         central = QWidget()
         central.setObjectName("central")
@@ -136,8 +135,6 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Esc"), self, activated=self._on_esc)
         # 调试：Ctrl+Alt+Y 切睡眠 / 叫醒
         QShortcut(QKeySequence("Ctrl+Alt+Y"), self, activated=self._toggle_sleep_debug)
-        # 安全帽开关（右键菜单里也有）
-        QShortcut(QKeySequence("Ctrl+Alt+H"), self, activated=lambda: self._set_halo(not self._halo_on))
 
         self._idle_timer = QTimer(self)
         self._idle_timer.setInterval(30_000)
@@ -283,23 +280,11 @@ class MainWindow(QMainWindow):
         self._last_interact = time.monotonic()
         self._next_think_at = IDLE_THINK_S
 
-    def _set_halo(self, on: bool) -> None:
-        """戴 / 摘头顶安全帽（headdress 层）。"""
-        self._halo_on = bool(on)
-        if self.whale is not None and hasattr(self.whale, "set_halo"):
-            self.whale.set_halo(self._halo_on)
-        self.status.showMessage("安全帽已" + ("戴上" if self._halo_on else "摘下"))
-
     def _pet_menu(self, pos) -> None:
-        """在女仆身上右键：安全帽开关 + 睡眠切换。"""
+        """在女仆身上右键：睡眠切换。"""
         if self.whale is None:
             return
         menu = QMenu(self)
-        act = menu.addAction("戴安全帽（Ctrl+Alt+H）")
-        act.setCheckable(True)
-        act.setChecked(self._halo_on)
-        act.toggled.connect(self._set_halo)
-        menu.addSeparator()
         sleep_act = menu.addAction("睡觉 / 叫醒（Ctrl+Alt+Y）")
         sleep_act.triggered.connect(self._toggle_sleep_debug)
         menu.exec(self.whale.mapToGlobal(pos))
