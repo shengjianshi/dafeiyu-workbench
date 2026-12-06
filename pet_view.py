@@ -160,6 +160,16 @@ class WhalePetWidget(QWidget):
             self._expr_cfg = cfg["expressions"]
             self._compute_bounds()
             self.ok = True
+            # 分件画布可能是 1024 / 2048 / …：所有画布坐标按 1024 基准等比缩放
+            try:
+                self._cs = float(cfg.get("canvas", {}).get("width", 1024)) / 1024.0
+            except Exception:  # noqa: BLE001
+                self._cs = 1.0
+            self._neck = QPointF(NECK_PIVOT.x() * self._cs, NECK_PIVOT.y() * self._cs)
+            self._tail_pivot = QPointF(TAIL_PIVOT.x() * self._cs, TAIL_PIVOT.y() * self._cs)
+            self._mouth_off = {
+                k: (v[0] * self._cs, v[1] * self._cs) for k, v in MOUTH_OFFSET.items()
+            }
         except Exception:  # noqa: BLE001
             self.ok = False
 
@@ -480,16 +490,16 @@ class WhalePetWidget(QWidget):
             pm, gx, gy = item
             if g == "head_back":
                 p.save()
-                p.translate(NECK_PIVOT)
+                p.translate(self._neck)
                 p.rotate(head_a * 0.55)
-                p.translate(-NECK_PIVOT)
+                p.translate(-self._neck.x(), -self._neck.y())
                 p.drawPixmap(QPointF(gx, gy), pm)
                 p.restore()
             elif g == "head_front":
                 p.save()
-                p.translate(NECK_PIVOT)
+                p.translate(self._neck)
                 p.rotate(head_a)
-                p.translate(-NECK_PIVOT)
+                p.translate(-self._neck.x(), -self._neck.y())
                 # 先画新头部打底（保证不透明），再把旧头部按 1-p 叠上去：
                 # 眼睛从旧到新就是「慢慢合上/睁开」，其它部分完全重合看不出
                 p.drawPixmap(QPointF(gx, gy), pm)
@@ -502,9 +512,9 @@ class WhalePetWidget(QWidget):
                 p.restore()
             elif g == "tail":
                 p.save()
-                p.translate(TAIL_PIVOT)
+                p.translate(self._tail_pivot)
                 p.rotate(tail_a)
-                p.translate(-TAIL_PIVOT)
+                p.translate(-self._tail_pivot.x(), -self._tail_pivot.y())
                 p.drawPixmap(QPointF(gx, gy), pm)
                 p.restore()
             else:
@@ -513,17 +523,19 @@ class WhalePetWidget(QWidget):
         # 害羞：有专属贴图就用贴图，没有才用程序画的渐变红晕
         if SYNTH.get(self._expr, {}).get("blush") and self._overlay(self._expr) is None:
             p.save()
-            p.translate(NECK_PIVOT)
+            p.translate(self._neck)
             p.rotate(head_a)
-            p.translate(-NECK_PIVOT)
+            p.translate(-self._neck.x(), -self._neck.y())
             p.setPen(Qt.PenStyle.NoPen)
-            for bx in (223.0, 291.0):
-                grad = QRadialGradient(QPointF(bx, 196.0), 26.0)
+            cs = self._cs
+            for bx in (223.0 * cs, 291.0 * cs):
+                by = 196.0 * cs
+                grad = QRadialGradient(QPointF(bx, by), 26.0 * cs)
                 grad.setColorAt(0.0, QColor(255, 120, 145, 125))
                 grad.setColorAt(0.55, QColor(255, 120, 145, 70))
                 grad.setColorAt(1.0, QColor(255, 120, 145, 0))
                 p.setBrush(grad)
-                p.drawEllipse(QPointF(bx, 196.0), 26.0, 16.0)
+                p.drawEllipse(QPointF(bx, by), 26.0 * cs, 16.0 * cs)
             p.restore()
 
         # 嘴巴：换表情时交叉淡入淡出
@@ -531,18 +543,18 @@ class WhalePetWidget(QWidget):
         if self._prev_expr is not None:
             fade = min(1.0, (now - self._switch_t0) / MOUTH_FADE)
         p.save()
-        p.translate(NECK_PIVOT)
+        p.translate(self._neck)
         p.rotate(head_a)
-        p.translate(-NECK_PIVOT)
+        p.translate(-self._neck.x(), -self._neck.y())
         if self._prev_expr is not None and fade < 1.0:
             old = self._mouth(self._prev_expr)
             if old is not None:
-                ox, oy = MOUTH_OFFSET.get(self._prev_expr, (0.0, 0.0))
+                ox, oy = self._mouth_off.get(self._prev_expr, (0.0, 0.0))
                 p.setOpacity(1.0 - fade)
                 p.drawPixmap(QPointF(old[1] + ox, old[2] + oy), old[0])
         cur = self._mouth(self._expr)
         if cur is not None:
-            cx_off, cy_off = MOUTH_OFFSET.get(self._expr, (0.0, 0.0))
+            cx_off, cy_off = self._mouth_off.get(self._expr, (0.0, 0.0))
             p.setOpacity(fade if self._prev_expr is not None else 1.0)
             p.drawPixmap(QPointF(cur[1] + cx_off, cur[2] + cy_off), cur[0])
         p.setOpacity(1.0)
@@ -553,9 +565,9 @@ class WhalePetWidget(QWidget):
             ov = self._overlay(self._expr)
             if ov is not None:
                 p.save()
-                p.translate(NECK_PIVOT)
+                p.translate(self._neck)
                 p.rotate(head_a)
-                p.translate(-NECK_PIVOT)
+                p.translate(-self._neck.x(), -self._neck.y())
                 p.setOpacity(min(1.0, self._overlay_alpha))
                 p.drawPixmap(0, 0, ov)
                 p.setOpacity(1.0)
