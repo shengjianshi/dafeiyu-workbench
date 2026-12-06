@@ -494,7 +494,7 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
 
         bold = QFont(table.font())
         bold.setBold(True)
-        head_bg = QBrush(QColor("#F3FAF6"))
+        head_bg = QBrush(QColor("#F3FAF9"))
         center = Qt.AlignmentFlag.AlignCenter
         left = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
 

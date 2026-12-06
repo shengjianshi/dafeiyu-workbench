@@ -93,8 +93,8 @@ SLEEP_EASE_TAU = 1.1     # 进入/退出睡眠的过渡时间常数（秒）
 BUBBLE_CPS = 26          # 打字机：每秒出几个字
 BUBBLE_MIN_S = 2.6       # 最短停留
 BUBBLE_FADE = 0.22       # 淡出时长
-BUBBLE_EDGE = "#8CCFAA"
-BUBBLE_INK = "#1E3A2C"
+BUBBLE_EDGE = "#7FC9C5"
+BUBBLE_INK = "#1B3A38"
 
 # ---------------------------------------------------------------- 分组
 BODY_BASE = {"hair_back", "hair_back_curl", "arm_far", "leg_back", "skirt_shadow", "leg_front", "torso_up"}
