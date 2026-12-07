@@ -59,13 +59,12 @@ except Exception as exc:                      # pragma: no cover
     band_label = bands = supported_voltages = None
     _IMPORT_ERROR = str(exc)
 
-# 常用电压（升序排好，展示时再倒序）
-MAIN_VOLTAGES = ["10", "35", "66", "110", "220", "330", "500"]
-OTHER_VOLTAGES = ["6", "20", "750", "1000"]
+# 常用电压、其他电压（主人 1920×1080 单一工况，按实际常用度分）
+MAIN_VOLTAGES = ["10", "35", "66", "110", "330", "750"]
+OTHER_VOLTAGES = ["6", "20", "220", "500", "1000"]
 DEFAULT_VOLTAGE = "110"
 DEFAULT_BAND = "base"
 COLUMNS = 2                     # 右侧两列
-TABLE_WIDTH_HINT = 520          # 半宽参考值（用于估列宽）
 
 
 # ---------------------------------------------------------------------------
@@ -76,9 +75,16 @@ def _xml_escape(text: str) -> str:
             .replace(">", "&gt;").replace('"', "&quot;"))
 
 
-def _docx_paragraph(text: str, bold: bool = False, size: int = 21) -> str:
-    run = (f'<w:r><w:rPr><w:rFonts w:eastAsia="宋体"/><w:sz w:val="{size}"/>'
-           f'{"<w:b/>" if bold else ""}</w:rPr><w:t xml:space="preserve">'
+def _run_props(bold: bool = False, size: int = 24) -> str:
+    """小四（12pt = sz 24）：西文 Times New Roman，中文宋体。"""
+    return (f'<w:rPr><w:rFonts w:ascii="Times New Roman" '
+            f'w:hAnsi="Times New Roman" w:eastAsia="宋体"/>'
+            f'<w:sz w:val="{size}"/><w:szCs w:val="{size}"/>'
+            f'{"<w:b/>" if bold else ""}</w:rPr>')
+
+
+def _docx_paragraph(text: str, bold: bool = False, size: int = 24) -> str:
+    run = (f'<w:r>{_run_props(bold, size)}<w:t xml:space="preserve">'
            f'{_xml_escape(text)}</w:t></w:r>')
     return f'<w:p><w:pPr><w:jc w:val="center"/></w:pPr>{run}</w:p>'
 
@@ -89,8 +95,8 @@ def _docx_cell(text: str, width: int = 1200, vmerge: Optional[str] = None) -> st
         merge = '<w:vMerge w:val="restart"/>'
     elif vmerge == "continue":
         merge = "<w:vMerge/>"
-    run = (f'<w:r><w:rPr><w:rFonts w:eastAsia="宋体"/><w:sz w:val="21"/></w:rPr>'
-           f'<w:t xml:space="preserve">{_xml_escape(text)}</w:t></w:r>')
+    run = (f'<w:r>{_run_props()}<w:t xml:space="preserve">'
+           f'{_xml_escape(text)}</w:t></w:r>')
     return (f'<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/>'
             f'<w:vAlign w:val="center"/>{merge}</w:tcPr>'
             f'<w:p><w:pPr><w:jc w:val="center"/></w:pPr>{run}</w:p></w:tc>')
@@ -136,8 +142,7 @@ def build_docx(tables: Sequence[Tuple[str, Sequence[Sequence[str]]]],
     for index, (title, matrix) in enumerate(tables, start=1):
         body.append(f'<w:p><w:pPr><w:spacing w:before="240" w:after="120"/>'
                     f'<w:jc w:val="center"/></w:pPr>'
-                    f'<w:r><w:rPr><w:rFonts w:eastAsia="宋体"/><w:b/>'
-                    f'<w:sz w:val="21"/></w:rPr>'
+                    f'<w:r>{_run_props(True)}'
                     f'<w:t xml:space="preserve">表 {index}  {_xml_escape(title)}'
                     f'</w:t></w:r></w:p>')
         body.append(_docx_table(matrix))
@@ -205,15 +210,41 @@ class InsulationPage(QWidget):
     PAGE_QSS = """
 QLabel#panelTitle { font-size: 15pt; }
 QLabel#panelSub { font-size: 11pt; }
-QPushButton#backBtn { font-size: 11pt; }
-QListWidget#voltList { font-size: 11pt; }
-QTableWidget#levelTable { font-size: 10.5pt; }
-QHeaderView::section { font-family: "Microsoft YaHei UI"; font-size: 9.5pt; }
-QLabel#tableCaption { font-size: 11pt; }
 QLabel#bandHint { font-size: 10pt; color: #B4746F; }
+QLabel#tableCaption { font-size: 11pt; font-weight: 600; color: #1B3A38; }
+QPushButton#backBtn { font-size: 11pt; }
 QPushButton#toolBtn { font-size: 11pt; }
-QPushButton#copyBtn { font-size: 9.5pt; }
-QComboBox#bandCombo { font-size: 11pt; }
+QPushButton#copyBtn {
+    font-size: 9.5pt; background: #F7FBFA; border: 1px solid #D3E7E5;
+    border-radius: 8px; color: #477C79; padding: 0 10px;
+}
+QPushButton#copyBtn:hover { background: #EAF6F4; border-color: #7FC9C5; color: #1B3A38; }
+QPushButton#copyBtn:pressed { background: #DFF1EE; }
+QComboBox#bandCombo {
+    font-size: 11pt; background: #FFFFFF; border: 1px solid #D3E7E5;
+    border-radius: 9px; padding: 4px 10px; color: #1B3A38;
+}
+QComboBox#bandCombo:hover { border-color: #7FC9C5; }
+QComboBox#bandCombo::drop-down { border: none; width: 20px; }
+QComboBox#bandCombo QAbstractItemView {
+    background: #FFFFFF; border: 1px solid #D3E7E5;
+    selection-background-color: #E5F4F2; selection-color: #1B3A38;
+}
+QListWidget#voltList {
+    font-size: 11pt; background: #FFFFFF; border: 1px solid #D3E7E5;
+    border-radius: 10px; padding: 6px; color: #1B3A38;
+}
+QListWidget#voltList::item { padding: 6px 4px; }
+QListWidget#voltList::item:hover { background: #F1F9F8; }
+QTableWidget#levelTable {
+    font-size: 10.5pt; background: #FFFFFF; border: 1px solid #D3E7E5;
+    border-radius: 10px; gridline-color: #E6F2F1; color: #1B3A38;
+}
+QHeaderView::section {
+    font-family: "Microsoft YaHei UI"; font-size: 9.5pt;
+    background: #F3FAF9; border: none; border-bottom: 1px solid #DCEBE9;
+    padding: 4px; color: #32625F;
+}
 """
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
@@ -414,24 +445,24 @@ QComboBox#bandCombo { font-size: 11pt; }
     def _make_card(self, result) -> QWidget:
         card = QWidget()
         lay = QVBoxLayout(card)
-        lay.setContentsMargins(0, 0, 0, 6)
-        lay.setSpacing(3)
+        lay.setContentsMargins(0, 0, 0, 8)
+        lay.setSpacing(6)
 
         head = QHBoxLayout()
-        head.setSpacing(6)
+        head.setSpacing(8)
         head.setContentsMargins(0, 0, 0, 0)
         title = QLabel(f"{result.voltage_kv}kV（Um={result.um_kv:g}kV）")
         title.setObjectName("tableCaption")
         copy = QPushButton("复制表")
         copy.setObjectName("copyBtn")
-        copy.setFixedHeight(26)
+        copy.setFixedHeight(28)
         copy.setCursor(Qt.CursorShape.PointingHandCursor)
         copy.clicked.connect(lambda _=False, r=result: self._copy(r))
         head.addWidget(title, 1)
         head.addWidget(copy)
         head_widget = QWidget()
         head_widget.setLayout(head)
-        head_widget.setFixedHeight(30)
+        head_widget.setFixedHeight(32)
         lay.addWidget(head_widget)
 
         table = self._make_table()
@@ -477,20 +508,15 @@ QComboBox#bandCombo { font-size: 11pt; }
             row += 2
 
         header = table.horizontalHeader()
-        header.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
-        header.setStretchLastSection(False)
-        # QSS 里的字号不会反映到 header.font()，量字宽要自己构造同款 QFont
-        head_font = QFont(_UI_FONT)
-        head_font.setPointSizeF(9.5)
-        metrics = QFontMetrics(head_font)
-        table.setColumnWidth(0, max(66, metrics.horizontalAdvance("电压类型") + 14))
-        table.setColumnWidth(1, max(66, metrics.horizontalAdvance("绝缘部位") + 14))
-        fixed = table.columnWidth(0) + table.columnWidth(1)
-        count = max(1, len(matrix[0]) - 2)
-        rest = max(66, (TABLE_WIDTH_HINT - fixed) // count)
+        # 行头固定，数值列均分剩余宽度：表格铺满卡片，右侧不留白
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
+        table.setColumnWidth(0, 78)
+        table.setColumnWidth(1, 78)
         for col in range(2, len(matrix[0])):
-            table.setColumnWidth(col, max(rest, metrics.horizontalAdvance(matrix[0][col]) + 16))
-        table.verticalHeader().setDefaultSectionSize(34)
+            header.setSectionResizeMode(col, QHeaderView.ResizeMode.Stretch)
+        header.setStretchLastSection(True)
+        table.verticalHeader().setDefaultSectionSize(38)
         table.resizeRowsToContents()
         height = table.horizontalHeader().height()
         height += sum(table.rowHeight(r) for r in range(table.rowCount()))
