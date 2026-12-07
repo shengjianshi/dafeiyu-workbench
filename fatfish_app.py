@@ -599,9 +599,6 @@ QPushButton#animBtn:disabled { background: #FAFDFD; border: 1px dashed #E2EFEE; 
 # 字体名按平台替换（Windows 用雅黑，macOS 用苹方，Linux 用思源黑体）
 STYLE = STYLE.replace("Microsoft YaHei UI", UI_FONT)
 
-SPLASH_MIN_MS = 1000          # 启动图最短显示时间（毫秒）
-
-
 def _make_splash(app: QApplication) -> QSplashScreen | None:
     """读 assets/splash.jpg（或 .png），返回居中的启动图；没有就返回 None。"""
     path = None
@@ -634,29 +631,23 @@ def main() -> None:
     app.setStyleSheet(STYLE)
     app.setFont(QFont(UI_FONT, 10))
 
-    t0 = time.monotonic()
+    # 先出启动页：构建主窗期间屏幕上只有立绘
     splash = _make_splash(app)
 
-    # 先构建主窗（不显示），构建期间屏幕上只有启动图
-    window = MainWindow()
-
-    if splash is not None:
-        def _fade_splash() -> None:
-            anim = QPropertyAnimation(splash, b"windowOpacity", splash)
-            anim.setDuration(320)
-            anim.setStartValue(1.0)
-            anim.setEndValue(0.0)
-            anim.finished.connect(_reveal)
-            anim.start(QAbstractAnimation.DeletionPolicy.DeleteWhenStopped)
-
-        def _reveal() -> None:
+    try:
+        window = MainWindow()
+    except Exception:
+        if splash is not None:
             splash.close()
-            window.showMaximized()
+        raise
 
-        delay = max(0, SPLASH_MIN_MS - int((time.monotonic() - t0) * 1000))
-        QTimer.singleShot(delay, _fade_splash)
-    else:
-        window.showMaximized()
+    # 加载完毕 → 主窗最大化 → 让它先画出来 → 立刻关掉启动页
+    window.showMaximized()
+    app.processEvents()
+    if splash is not None:
+        splash.finish(window)
+        splash.close()
+        splash.deleteLater()
 
     if "--demo" in sys.argv:
         QTimer.singleShot(1500, window._speak)
