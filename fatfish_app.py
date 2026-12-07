@@ -600,10 +600,9 @@ QPushButton#animBtn:disabled { background: #FAFDFD; border: 1px dashed #E2EFEE; 
 STYLE = STYLE.replace("Microsoft YaHei UI", UI_FONT)
 
 def _make_splash(app: QApplication) -> QSplashScreen | None:
-    """读 assets/splash.jpg（或 .png），铺满整块屏幕（等比覆盖 + 居中裁切）。
+    """读 assets/splash.jpg（或 .png），居中显示（约屏幕宽 62%，上限 1100）。
 
-    铺满而不是居中留边，是为了在主窗构建期间把屏幕完全挡住——
-    主窗 showMaximized() 之后用户也看不到它的边缘，直到启动页关闭才「一起出现」。
+    主窗在加载期间会用「和启动页一样大」的尺寸显示在它下面，所以启动页边缘不会露出主窗。
     """
     path = None
     for name in ("splash.jpg", "splash.png"):
@@ -617,61 +616,44 @@ def _make_splash(app: QApplication) -> QSplashScreen | None:
     if src.isNull():
         return None
     screen = app.primaryScreen()
-    geo = screen.geometry() if screen is not None else QRect(0, 0, 1600, 900)
-
-    # 等比缩放到「能盖住屏幕」，再居中裁切
-    scale = max(geo.width() / src.width(), geo.height() / src.height())
-    scaled = src.scaled(
-        max(1, int(round(src.width() * scale))),
-        max(1, int(round(src.height() * scale))),
-        Qt.AspectRatioMode.IgnoreAspectRatio,
-        Qt.TransformationMode.SmoothTransformation,
-    )
-    canvas = QPixmap(geo.size())
-    canvas.fill(QColor("#0B1220"))
-    p = QPainter(canvas)
-    p.drawPixmap(
-        (geo.width() - scaled.width()) // 2,
-        (geo.height() - scaled.height()) // 2,
-        scaled,
-    )
-    p.end()
+    avail = screen.availableGeometry() if screen is not None else QRect(0, 0, 1600, 900)
+    target_w = max(560, min(1100, int(avail.width() * 0.62)))
+    pm = src.scaledToWidth(target_w, Qt.TransformationMode.SmoothTransformation)
 
     splash = QSplashScreen(
-        canvas, Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.FramelessWindowHint
+        pm, Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.FramelessWindowHint
     )
-    splash.move(geo.topLeft())
+    splash.move(avail.center() - splash.rect().center())
     splash.show()
     app.processEvents()
     return splash
 
 
 class _SplashCloser(QObject):
-    """等主窗画出第一帧后再关启动页；超时兜底，绝不让启动页挂死。"""
+    """加载期间主窗小尺寸藏在启动页下；等它画好 → 最大化 + 撤图（同一批处理，不闪）。"""
 
     def __init__(self, app: QApplication, splash: QSplashScreen | None, window) -> None:
         super().__init__(window)
         self._app = app
         self._splash = splash
+        self._window = window
         self._done = False
-        window.installEventFilter(self)
-        QTimer.singleShot(1500, self._close_splash)   # 兜底：万一没收到 Paint
+        # 小窗已经 show 出来了，等它画完这一帧（150ms 足够）再切最大化
+        QTimer.singleShot(150, self._finish)
 
-    def _close_splash(self) -> None:
+    def _finish(self) -> None:
         if self._done:
             return
         self._done = True
-        w = self.parent()
-        if isinstance(w, QWidget):
-            w.removeEventFilter(self)
-        splash = self._splash
-        self._splash = None
-        if splash is not None:
+        if self._splash is not None:
             try:
-                splash.close()
-                splash.deleteLater()
+                # 同一轮事件里完成：主窗最大化 + 关启动页，窗口系统只看到最终状态
+                self._window.showMaximized()
+                self._splash.close()
+                self._splash.deleteLater()
             except RuntimeError:   # 对象已被销毁
                 pass
+            self._splash = None
 
     def eventFilter(self, obj: QObject, ev: QEvent) -> bool:  # noqa: N802
         if not self._done and ev.type() == QEvent.Type.Paint:
@@ -689,7 +671,7 @@ def main() -> None:
     # 先出启动页：构建主窗期间屏幕上只有立绘
     splash = _make_splash(app)
 
-    # 主窗全程不显示；等它构建完、首帧也画出来了，才和启动页一起出现
+    # 主窗先不显示；等它构建完，再以「和启动页一样大」的尺寸放到启动页正下方
     try:
         window = MainWindow()
     except Exception:
@@ -698,8 +680,12 @@ def main() -> None:
         raise
 
     def _reveal() -> None:
-        """主窗铺满并画出首帧后，关掉启动页 → 主界面整体出现。"""
-        window.showMaximized()      # 此时完全被全屏启动页挡住，用户看不到
+        """加载完成：主窗先小尺寸藏在启动页下，画好首帧后最大化 + 撤图。"""
+        if splash is not None:
+            # 内缩 10px，保证窗框完全被启动页盖住，不会在四边露出来
+            geo = splash.geometry().adjusted(10, 10, -10, -10)
+            window.setGeometry(geo)
+        window.show()               # 小尺寸；被置顶的启动页完全挡住
         _SplashCloser(app, splash, window)
 
     QTimer.singleShot(0, _reveal)
