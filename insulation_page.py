@@ -540,11 +540,11 @@ QScrollArea#tableScroll { background: transparent; border: none; }
             header.setSectionResizeMode(col, QHeaderView.ResizeMode.Stretch)
         # 列宽全部由 Stretch 均分；再开 StretchLastSection 会覆盖最后一列的模式，导致总宽溢出、末列被裁
         header.setStretchLastSection(False)
-        table.verticalHeader().setDefaultSectionSize(38)
-        # 不用 resizeRowsToContents：它会按内容把行高压回 ~23px，
-        # 之前 38px 的设定被吃掉，表格又挤又能滚
+        table.verticalHeader().setDefaultSectionSize(34)
+        # 行高固定 34，再留 12px 余量：Qt 的 viewport 会比表格矮几个像素，
+        # 高度算得太紧就会溢出、能上下滚、最后一两行被遮
         height = table.horizontalHeader().sizeHint().height()
-        height += 38 * table.rowCount()
+        height += 34 * table.rowCount() + 12
         height += 2
         table.setFixedHeight(height)
         return height
