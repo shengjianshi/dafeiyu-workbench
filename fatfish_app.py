@@ -34,7 +34,7 @@ from PyQt6.QtGui import (
 )
 from PyQt6.QtWidgets import (
     QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QMainWindow,
-    QPushButton, QSizePolicy, QStackedWidget, QStatusBar, QTextBrowser,
+    QPushButton, QSizePolicy, QSplashScreen, QStackedWidget, QStatusBar, QTextBrowser,
     QVBoxLayout, QWidget, QMenu,
 )
 
@@ -503,7 +503,8 @@ Python 3.12 · PyQt6 6.12（<b>不含 QtWebEngine</b>）<br>
 · 点击互动 —— 台词 + 随机表情（微笑 / 眨眼 / 害羞）<br>
 · 说话气泡 —— 打字机 + 圆角气泡；算完先报「算完了，N 张表。」<br>
 · 表情系统 —— 平时 / 微笑 / 眨眼 / 害羞 / 思考 / 睡觉 / 打哈欠 / 出错<br>
-· 闲置 —— 30 秒发呆、5 分钟打盹，点一下叫醒（Ctrl+Alt+Y 也能切）</p>
+· 闲置 —— 30 秒发呆、5 分钟打盹，点一下叫醒（Ctrl+Alt+Y 也能切）<br>
+· 启动页 —— 打开时先显示立绘，约 1 秒后淡出进入主界面</p>
 <p><b style="color:#1B3A38;">角色素材</b><br>
 角色原设：<a href="https://github.com/Pal-AI-Lab/Coopanion">Coopanion</a> 的澜月（上善无影）；
 DeepSeek 女仆二创：ZipZipPipe<br>
@@ -562,6 +563,34 @@ QPushButton#animBtn:disabled { background: #FAFDFD; border: 1px dashed #E2EFEE; 
 # 字体名按平台替换（Windows 用雅黑，macOS 用苹方，Linux 用思源黑体）
 STYLE = STYLE.replace("Microsoft YaHei UI", UI_FONT)
 
+SPLASH_MIN_MS = 1000          # 启动图最短显示时间（毫秒）
+
+
+def _make_splash(app: QApplication) -> QSplashScreen | None:
+    """读 assets/splash.jpg（或 .png），返回居中的启动图；没有就返回 None。"""
+    path = None
+    for name in ("splash.jpg", "splash.png"):
+        p = ASSET_DIR / name
+        if p.is_file():
+            path = p
+            break
+    if path is None:
+        return None
+    pm = QPixmap(str(path))
+    if pm.isNull():
+        return None
+    screen = app.primaryScreen()
+    avail = screen.availableGeometry() if screen is not None else QRect(0, 0, 1600, 900)
+    target_w = max(560, min(1100, int(avail.width() * 0.62)))
+    pm = pm.scaledToWidth(target_w, Qt.TransformationMode.SmoothTransformation)
+    splash = QSplashScreen(
+        pm, Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.FramelessWindowHint
+    )
+    splash.move(avail.center() - splash.rect().center())
+    splash.show()
+    app.processEvents()
+    return splash
+
 
 def main() -> None:
     app = QApplication(sys.argv)
@@ -569,22 +598,32 @@ def main() -> None:
     app.setStyleSheet(STYLE)
     app.setFont(QFont(UI_FONT, 10))
 
+    t0 = time.monotonic()
+    splash = _make_splash(app)
+
+    # 先构建主窗（不显示），构建期间屏幕上只有启动图
     window = MainWindow()
-    window.showMaximized()
+
+    if splash is not None:
+        def _fade_splash() -> None:
+            anim = QPropertyAnimation(splash, b"windowOpacity", splash)
+            anim.setDuration(320)
+            anim.setStartValue(1.0)
+            anim.setEndValue(0.0)
+            anim.finished.connect(_reveal)
+            anim.start(QAbstractAnimation.DeletionPolicy.DeleteWhenStopped)
+
+        def _reveal() -> None:
+            splash.close()
+            window.showMaximized()
+
+        delay = max(0, SPLASH_MIN_MS - int((time.monotonic() - t0) * 1000))
+        QTimer.singleShot(delay, _fade_splash)
+    else:
+        window.showMaximized()
 
     if "--demo" in sys.argv:
         QTimer.singleShot(1500, window._speak)
-
-    # 兜底：万一形象没起来（缺分件 / 包缺失），启动图不能一直挂着
-    def _close_splash() -> None:
-        try:
-            import pyi_splash  # type: ignore[import-not-found]
-
-            pyi_splash.close()
-        except Exception:
-            pass
-
-    QTimer.singleShot(15_000, _close_splash)
 
     sys.exit(app.exec())
 
