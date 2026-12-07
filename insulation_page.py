@@ -221,7 +221,7 @@ QPushButton#copyBtn {
 QPushButton#copyBtn:hover { background: #EAF6F4; border-color: #7FC9C5; color: #1B3A38; }
 QPushButton#copyBtn:pressed { background: #DFF1EE; }
 QComboBox#bandCombo {
-    font-family: "SimHei"; font-size: 10.5pt; background: #FFFFFF;
+    font-family: "SimHei"; font-size: 12.5pt; background: #FFFFFF;
     border: 1px solid #D3E7E5; border-radius: 9px; padding: 3px 8px;
     color: #1B3A38;
 }
@@ -230,10 +230,10 @@ QComboBox#bandCombo::drop-down { border: none; width: 18px; }
 QComboBox#bandCombo QAbstractItemView {
     background: #FFFFFF; border: 1px solid #CFE3DF;
     selection-background-color: #DCEFEC; selection-color: #1B3A38;
-    outline: none; font-family: "SimHei"; font-size: 10.5pt;
+    outline: none; font-family: "SimHei"; font-size: 12.5pt;
 }
 QComboBox#bandCombo QAbstractItemView::item {
-    min-height: 24px; padding: 2px 6px;
+    min-height: 30px; padding: 2px 6px;
 }
 QComboBox#bandCombo QAbstractItemView::item:selected {
     background: #DCEFEC; color: #1B3A38; border: none;
@@ -307,13 +307,19 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         band_title.setObjectName("panelSub")
         self.band_combo = QComboBox()
         self.band_combo.setObjectName("bandCombo")
-        self.band_combo.setFixedWidth(172)
         if bands is not None:
             for key in bands():
                 self.band_combo.addItem(band_label(key), key)
-        # 下拉列表字体/宽度：QSS 对 view 的字体不一定生效，直接设
-        self.band_combo.view().setFont(QFont("SimHei", 10))
-        self.band_combo.view().setMinimumWidth(172)
+        # 字号放大 2 号（12.5pt），宽度按最长项算，保证文字不被遮挡
+        band_font = QFont("SimHei")
+        band_font.setPointSizeF(12.5)
+        metrics = QFontMetrics(band_font)
+        widest = max(metrics.horizontalAdvance(band_label(k))
+                     for k in (bands() if bands is not None else ["base"]))
+        combo_width = widest + 46          # 左右内边距 + 下拉箭头
+        self.band_combo.setFixedWidth(combo_width)
+        self.band_combo.view().setFont(band_font)
+        self.band_combo.view().setMinimumWidth(combo_width)
         self.band_combo.currentIndexChanged.connect(self._on_band_changed)
 
         # 1000＜H≤1500 的提示直接写在选海拔的右边
