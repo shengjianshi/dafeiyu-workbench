@@ -539,11 +539,12 @@ Python 3.12 · PyQt6 6.12（<b>不含 QtWebEngine</b>）<br>
 · 闲置 —— 30 秒发呆、5 分钟打盹，点一下叫醒（Ctrl+Alt+Y 也能切）<br>
 · 启动页 —— 打开时先显示立绘，等主界面加载完成后再整体切换到主界面</p>
 <p><b style="color:#1B3A38;">角色素材</b><br>
-当前版本的立绘与分件为<b>本项目自有素材</b>：3072 画布、39 层透明 PNG，
-由维护者用 GPT 依据自绘三视图逐件描摹生成，<b>不含任何第三方素材文件</b>。<br>
-形象沿革：早期版本曾使用 <a href="https://github.com/Pal-AI-Lab/Coopanion">Coopanion</a>
-的「澜月（上善无影）」分件（DeepSeek 女仆二创：ZipZipPipe，原素材 AGPL-3.0-or-later），
-该素材已在新版中整体移除，现行素材与其无授权继承关系。</p>
+角色原设：<b>「溟月」（上善无形）</b>　·　DeepSeek 女仆装二创参考：<b>ZipZipPipe</b><br>
+形象出处：<a href="https://github.com/Pal-AI-Lab/Coopanion">Coopanion</a>（Pal-AI-Lab）的
+「DeepSeek 大肥鱼」桌宠形象。围裙上的标志是 <b>DeepSeek 图形商标</b>，
+商标归其所有者，不代表任何背书。<br>
+本版 3072 分件（39 层透明 PNG）由维护者用 GPT 依据自绘三视图逐件描摹生成，
+未包含上游素材文件；上游已将形象素材排除在其 AGPL 授权之外。</p>
 <p><b style="color:#1B3A38;">说 明</b><br>
 本程序仅供私人使用，不对外发布或销售。<br>
 经典雪碧图版已封存（仅本地保留，不进仓库、不进 exe）。<br>

@@ -64,6 +64,6 @@ app = BUNDLE(
         'CFBundleVersion': '0.5.1',
         'NSHighResolutionCapable': True,
         'LSMinimumSystemVersion': '10.14',
-        'NSHumanReadableCopyright': 'GPL-3.0. Character assets: original to this project',
+        'NSHumanReadableCopyright': 'GPL-3.0. Character: original design by Shangshan Wuxing, maid ver. ZipZipPipe; DeepSeek mark',
     },
 )

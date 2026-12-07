@@ -36,7 +36,7 @@
 ## 许可一致性
 
 - 本仓库代码：GPL-3.0
-- 形象素材：本项目自有（AI 生成 + 描摹整理，见 `THIRD_PARTY_NOTICES.md`）
+- 形象素材：原设「溟月」（上善无形）/ 二创 ZipZipPipe / DeepSeek 商标（见 `THIRD_PARTY_NOTICES.md`）
 - 仓库内无专有代码，符合 SignPath Foundation 的 OSS 条件
 
 ## 备注

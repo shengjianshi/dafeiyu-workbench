@@ -15,13 +15,17 @@
 | 项 | 内容 |
 |---|---|
 | 文件 | `01_身体部件/`（24 张透明分件，含白色蕾丝头饰 bonnet）、`02_表情部件/`（眼睛/闭眼/嘴/红晕等表情层）、`layer_order.json` |
-| 来源 | 由维护者（传说圣剑使）用 GPT 依据自绘三视图逐件描摹生成（3072 画布） |
-| 权属 | **本项目自有素材**：仓库内不含任何第三方角色素材文件 |
-| 沿革 | 早期版本曾使用 [Pal-AI-Lab/Coopanion](https://github.com/Pal-AI-Lab/Coopanion) 的「澜月（上善无影）」分件（DeepSeek 女仆二创 ZipZipPipe，AGPL-3.0-or-later），已整体移除 |
+| 角色原设 | **「溟月」（上善无形）** |
+| DeepSeek 女仆装二创参考 | **ZipZipPipe** |
+| 形象出处 | [Pal-AI-Lab/Coopanion](https://github.com/Pal-AI-Lab/Coopanion) 的「DeepSeek 大肥鱼」桌宠形象 |
+| 围裙标志 | **DeepSeek 图形商标**，归其所有者；本程序与 DeepSeek 官方无关，不代表任何背书 |
+| 当前文件 | 由维护者（传说圣剑使）用 GPT 依据自绘三视图逐件描摹生成（3072 画布），**未包含上游素材文件** |
 
-说明：现行分件为 AI 生成的再绘制，未复制、未包含原 Coopanion 素材的任何文件或数据，
-因此不继承其 AGPL-3.0-or-later 许可；原 `LICENSE-AGPL-3.0.txt` 已随素材一并删除。
-形象设定在沿革上与该角色有渊源，特此致谢。
+说明：上游 Coopanion 已在 `THIRD_PARTY_NOTICES` 中明确，其鲸鱼娘贴图/图标
+**排除在 AGPL 授权之外**（"excluded from upstream's AGPL grant"），
+形象与商标按上表署名与归属处理；本仓库因此不再附带 AGPL 素材许可文件。
+公开分发或商用前，请自行确认原设作者（上善无形）、二创作者（ZipZipPipe）
+以及商标权利人（DeepSeek）的要求。
 
 ## 不在本仓库中的素材
 
