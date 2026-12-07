@@ -237,8 +237,12 @@ QListWidget#voltList {
 QListWidget#voltList::item { padding: 6px 4px; }
 QListWidget#voltList::item:hover { background: #F1F9F8; }
 QTableWidget#levelTable {
-    font-size: 10.5pt; background: transparent; border: none;
-    gridline-color: #000000; color: #1B3A38;
+    font-size: 10.5pt; background: transparent;
+    border: 1px solid #000000; gridline-color: transparent; color: #1B3A38;
+}
+QTableWidget#levelTable::item {
+    border-right: 1px solid #000000;
+    border-bottom: 1px solid #000000;
 }
 QHeaderView::section {
     font-family: "Microsoft YaHei UI"; font-size: 9.5pt;
@@ -476,13 +480,13 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         lay.addWidget(head_widget)
 
         table = self._make_table()
-        self._fill(table, result)
+        table_height = self._fill(table, result)
         lay.addWidget(table)
         # 卡片高度钉死，否则 QGridLayout 会把卡片拉高，
         # QVBoxLayout 把多出来的高度摊到标题和表格之间
         margins = lay.contentsMargins()
         card.setFixedHeight(margins.top() + head_widget.height() + lay.spacing()
-                            + table.height() + margins.bottom())
+                            + table_height + margins.bottom())
         return card
 
     def _make_table(self) -> QTableWidget:
@@ -500,9 +504,11 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         # 列宽已经自适应铺满，滚动条只会留一条难看的槽
         table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        # 去掉焦点框，否则合并单元格左上角会冒一个小黑点
+        table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         return table
 
-    def _fill(self, table: QTableWidget, result) -> None:
+    def _fill(self, table: QTableWidget, result) -> int:
         matrix = result.matrix()
         table.clear()
         table.clearSpans()
@@ -535,11 +541,13 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         # 列宽全部由 Stretch 均分；再开 StretchLastSection 会覆盖最后一列的模式，导致总宽溢出、末列被裁
         header.setStretchLastSection(False)
         table.verticalHeader().setDefaultSectionSize(38)
-        table.resizeRowsToContents()
-        height = table.horizontalHeader().height()
-        height += sum(table.rowHeight(r) for r in range(table.rowCount()))
-        height += 4
+        # 不用 resizeRowsToContents：它会按内容把行高压回 ~23px，
+        # 之前 38px 的设定被吃掉，表格又挤又能滚
+        height = table.horizontalHeader().sizeHint().height()
+        height += 38 * table.rowCount()
+        height += 2
         table.setFixedHeight(height)
+        return height
 
     def _clear_grid(self) -> None:
         while self.grid.count():
