@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
 from PyQt6.QtCore import QMimeData, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QFont, QFontMetrics
+from PyQt6.QtGui import QBrush, QColor, QFont, QFontMetrics
 from PyQt6.QtWidgets import (
     QAbstractItemView, QApplication, QComboBox, QFileDialog, QFrame,
     QGridLayout, QHBoxLayout, QHeaderView, QLabel, QListWidget, QListWidgetItem,
@@ -525,10 +525,15 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         table.setHorizontalHeaderLabels(matrix[0])
 
         center = Qt.AlignmentFlag.AlignCenter
+        stripe = QBrush(QColor("#F2FAF9"))
         for row, values in enumerate(matrix[1:]):
             for col, text in enumerate(values):
                 item = QTableWidgetItem(text)
                 item.setTextAlignment(center)
+                # QSS 的 alternate-background-color 在 QTableWidget 上不生效，
+                # 直接给奇数行刷底色，隔行染色才真正出现
+                if row % 2 == 1:
+                    item.setBackground(stripe)
                 table.setItem(row, col, item)
 
         # 电压类型列：每两行（内绝缘 / 外绝缘）合并
@@ -546,7 +551,7 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         table.setColumnWidth(0, 78)
         table.setColumnWidth(1, 78)
         header.setSectionResizeMode(last, QHeaderView.ResizeMode.Fixed)
-        table.setColumnWidth(last, 112)
+        table.setColumnWidth(last, 124)
         for col in range(2, last):
             header.setSectionResizeMode(col, QHeaderView.ResizeMode.Stretch)
         header.setStretchLastSection(False)
