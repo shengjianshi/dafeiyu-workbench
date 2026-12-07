@@ -462,7 +462,7 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         card = QFrame()
         card.setObjectName("insCard")
         lay = QVBoxLayout(card)
-        lay.setContentsMargins(10, 8, 10, 10)
+        lay.setContentsMargins(16, 12, 16, 14)
         lay.setSpacing(6)
 
         head = QHBoxLayout()
