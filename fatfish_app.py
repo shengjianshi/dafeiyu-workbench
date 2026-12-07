@@ -25,8 +25,8 @@ import time
 from pathlib import Path
 
 from PyQt6.QtCore import (
-    QAbstractAnimation, QEasingCurve, QParallelAnimationGroup, QPointF,
-    QPropertyAnimation, QRect, QRectF, QSize, Qt, QTimer, pyqtSignal,
+    QAbstractAnimation, QEasingCurve, QEvent, QObject, QParallelAnimationGroup,
+    QPointF, QPropertyAnimation, QRect, QRectF, QSize, Qt, QTimer, pyqtSignal,
 )
 from PyQt6.QtGui import (
     QColor, QCursor, QFont, QFontMetrics, QIcon, QKeySequence, QLinearGradient,
@@ -537,7 +537,7 @@ Python 3.12 · PyQt6 6.12（<b>不含 QtWebEngine</b>）<br>
 · 说话气泡 —— 打字机 + 圆角气泡；算完先报「算完了，N 张表。」<br>
 · 表情系统 —— 平时 / 微笑 / 眨眼 / 害羞 / 思考 / 睡觉 / 打哈欠 / 出错<br>
 · 闲置 —— 30 秒发呆、5 分钟打盹，点一下叫醒（Ctrl+Alt+Y 也能切）<br>
-· 启动页 —— 打开时先显示立绘，约 1 秒后淡出进入主界面</p>
+· 启动页 —— 打开时先显示立绘，等主界面加载完成后再整体切换到主界面</p>
 <p><b style="color:#1B3A38;">角色素材</b><br>
 角色原设：<a href="https://github.com/Pal-AI-Lab/Coopanion">Coopanion</a> 的澜月（上善无影）；
 DeepSeek 女仆二创：ZipZipPipe<br>
@@ -600,7 +600,11 @@ QPushButton#animBtn:disabled { background: #FAFDFD; border: 1px dashed #E2EFEE; 
 STYLE = STYLE.replace("Microsoft YaHei UI", UI_FONT)
 
 def _make_splash(app: QApplication) -> QSplashScreen | None:
-    """读 assets/splash.jpg（或 .png），返回居中的启动图；没有就返回 None。"""
+    """读 assets/splash.jpg（或 .png），铺满整块屏幕（等比覆盖 + 居中裁切）。
+
+    铺满而不是居中留边，是为了在主窗构建期间把屏幕完全挡住——
+    主窗 showMaximized() 之后用户也看不到它的边缘，直到启动页关闭才「一起出现」。
+    """
     path = None
     for name in ("splash.jpg", "splash.png"):
         p = ASSET_DIR / name
@@ -609,20 +613,71 @@ def _make_splash(app: QApplication) -> QSplashScreen | None:
             break
     if path is None:
         return None
-    pm = QPixmap(str(path))
-    if pm.isNull():
+    src = QPixmap(str(path))
+    if src.isNull():
         return None
     screen = app.primaryScreen()
-    avail = screen.availableGeometry() if screen is not None else QRect(0, 0, 1600, 900)
-    target_w = max(560, min(1100, int(avail.width() * 0.62)))
-    pm = pm.scaledToWidth(target_w, Qt.TransformationMode.SmoothTransformation)
-    splash = QSplashScreen(
-        pm, Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.FramelessWindowHint
+    geo = screen.geometry() if screen is not None else QRect(0, 0, 1600, 900)
+
+    # 等比缩放到「能盖住屏幕」，再居中裁切
+    scale = max(geo.width() / src.width(), geo.height() / src.height())
+    scaled = src.scaled(
+        max(1, int(round(src.width() * scale))),
+        max(1, int(round(src.height() * scale))),
+        Qt.AspectRatioMode.IgnoreAspectRatio,
+        Qt.TransformationMode.SmoothTransformation,
     )
-    splash.move(avail.center() - splash.rect().center())
+    canvas = QPixmap(geo.size())
+    canvas.fill(QColor("#0B1220"))
+    p = QPainter(canvas)
+    p.drawPixmap(
+        (geo.width() - scaled.width()) // 2,
+        (geo.height() - scaled.height()) // 2,
+        scaled,
+    )
+    p.end()
+
+    splash = QSplashScreen(
+        canvas, Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.FramelessWindowHint
+    )
+    splash.move(geo.topLeft())
     splash.show()
     app.processEvents()
     return splash
+
+
+class _SplashCloser(QObject):
+    """等主窗画出第一帧后再关启动页；超时兜底，绝不让启动页挂死。"""
+
+    def __init__(self, app: QApplication, splash: QSplashScreen | None, window) -> None:
+        super().__init__(window)
+        self._app = app
+        self._splash = splash
+        self._done = False
+        window.installEventFilter(self)
+        QTimer.singleShot(1500, self._close_splash)   # 兜底：万一没收到 Paint
+
+    def _close_splash(self) -> None:
+        if self._done:
+            return
+        self._done = True
+        w = self.parent()
+        if isinstance(w, QWidget):
+            w.removeEventFilter(self)
+        splash = self._splash
+        self._splash = None
+        if splash is not None:
+            try:
+                splash.close()
+                splash.deleteLater()
+            except RuntimeError:   # 对象已被销毁
+                pass
+
+    def eventFilter(self, obj: QObject, ev: QEvent) -> bool:  # noqa: N802
+        if not self._done and ev.type() == QEvent.Type.Paint:
+            # 首帧正在画：再等两帧让窗口系统把内容真正贴到屏幕上，然后才关启动页
+            QTimer.singleShot(80, self._close_splash)
+        return False
 
 
 def main() -> None:
@@ -634,6 +689,7 @@ def main() -> None:
     # 先出启动页：构建主窗期间屏幕上只有立绘
     splash = _make_splash(app)
 
+    # 主窗全程不显示；等它构建完、首帧也画出来了，才和启动页一起出现
     try:
         window = MainWindow()
     except Exception:
@@ -641,13 +697,12 @@ def main() -> None:
             splash.close()
         raise
 
-    # 加载完毕 → 主窗最大化 → 让它先画出来 → 立刻关掉启动页
-    window.showMaximized()
-    app.processEvents()
-    if splash is not None:
-        splash.finish(window)
-        splash.close()
-        splash.deleteLater()
+    def _reveal() -> None:
+        """主窗铺满并画出首帧后，关掉启动页 → 主界面整体出现。"""
+        window.showMaximized()      # 此时完全被全屏启动页挡住，用户看不到
+        _SplashCloser(app, splash, window)
+
+    QTimer.singleShot(0, _reveal)
 
     if "--demo" in sys.argv:
         QTimer.singleShot(1500, window._speak)
