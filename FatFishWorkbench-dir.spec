@@ -4,11 +4,12 @@
 和 FatFishWorkbench.spec 同一套配置，区别只在最后：不塞进单文件，
 而是摊在目录里，冷启动更快。形象是 Qt 原生分层渲染，不再需要 QtWebEngine。
 """
-datas = [('assets', 'assets'), ('clearance_calc', 'clearance_calc')]
+datas = [('assets', 'assets'), ('clearance_calc', 'clearance_calc'),
+         ('insulation_calc', 'insulation_calc')]
 
 a = Analysis(
     ['fatfish_app.py'],
-    pathex=['clearance_calc'],
+    pathex=['clearance_calc', 'insulation_calc'],
     binaries=[],
     datas=datas,
     hiddenimports=[],

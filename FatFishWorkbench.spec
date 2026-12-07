@@ -4,11 +4,12 @@
 形象改成 Qt 原生分层合成（pet_view.py）后不再需要 QtWebEngine，
 包体从 380MB 级降到 30MB 级。
 """
-datas = [('assets', 'assets'), ('clearance_calc', 'clearance_calc')]
+datas = [('assets', 'assets'), ('clearance_calc', 'clearance_calc'),
+         ('insulation_calc', 'insulation_calc')]
 
 a = Analysis(
     ['fatfish_app.py'],
-    pathex=['clearance_calc'],
+    pathex=['clearance_calc', 'insulation_calc'],
     binaries=[],
     datas=datas,
     hiddenimports=[],

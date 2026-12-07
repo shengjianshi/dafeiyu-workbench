@@ -11,9 +11,10 @@ from PyInstaller.building.osx import BUNDLE
 
 a = Analysis(
     ['fatfish_app.py'],
-    pathex=['clearance_calc'],
+    pathex=['clearance_calc', 'insulation_calc'],
     binaries=[],
-    datas=[('assets', 'assets'), ('clearance_calc', 'clearance_calc')],
+    datas=[('assets', 'assets'), ('clearance_calc', 'clearance_calc'),
+           ('insulation_calc', 'insulation_calc')],
     hiddenimports=[],
     hookspath=[],
     hooksconfig={},

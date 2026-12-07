@@ -39,6 +39,7 @@ from PyQt6.QtWidgets import (
 )
 
 from clearance_page import ClearancePage
+from insulation_page import InsulationPage
 
 try:  # 分层合成「动效版」：纯 Qt 绘制，无需 QtWebEngine
     from pet_view import WhalePetWidget
@@ -224,6 +225,11 @@ class MainWindow(QMainWindow):
         self._calc_prefix = f"算完了，{tables} 张表。"
         self._mood("ok")
 
+    def _on_level_done(self, rows: int) -> None:
+        # 绝缘水平表按「行」报，别串成「N 张表」
+        self._calc_prefix = f"算完了，{rows} 行。"
+        self._mood("ok")
+
     def _on_calc_failed(self, reason: str) -> None:
         self._mood("fail")
         self._say("这组数算不出来，主人看看输入。", "worried")
@@ -303,6 +309,13 @@ class MainWindow(QMainWindow):
         self.clearance_page.computed.connect(self._on_calc_done)
         self.clearance_page.failed.connect(self._on_calc_failed)
         self.stack.addWidget(self.clearance_page)
+        self.insulation_page = InsulationPage()
+        self.insulation_page.closed.connect(self.close_module)
+        self.insulation_page.spoke.connect(self._queue_speech)
+        self.insulation_page.working.connect(lambda: self._mood("busy"))
+        self.insulation_page.computed.connect(self._on_level_done)
+        self.insulation_page.failed.connect(self._on_calc_failed)
+        self.stack.addWidget(self.insulation_page)
         self.stack.addWidget(self._build_about_page())
         lay.addWidget(self.stack)
         return box
@@ -340,13 +353,20 @@ class MainWindow(QMainWindow):
         self.about_btn.setFixedHeight(84)
         self.about_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.about_btn.clicked.connect(self.open_about)
-        grid.addWidget(self.about_btn, 0, 1)
+        grid.addWidget(self.about_btn, 1, 0)
+
+        self.insulation_btn = QPushButton("设备绝缘水平 · GB 311.1-2012")
+        self.insulation_btn.setObjectName("fnBtn")
+        self.insulation_btn.setFixedHeight(84)
+        self.insulation_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.insulation_btn.clicked.connect(self.open_insulation)
+        grid.addWidget(self.insulation_btn, 0, 1)
 
         more = QPushButton("更多功能 · 待开发")
         more.setObjectName("fnBtnDisabled")
-        more.setFixedHeight(64)
+        more.setFixedHeight(84)
         more.setEnabled(False)
-        grid.addWidget(more, 1, 0, 1, 2)
+        grid.addWidget(more, 1, 1)
 
         grid.setColumnStretch(0, 1)
         grid.setColumnStretch(1, 1)
@@ -402,12 +422,25 @@ class MainWindow(QMainWindow):
         self.status.showMessage("已打开「净距计算」 · 勾选电压和场所后自动出表")
         self._mood("busy")
 
+    def open_insulation(self) -> None:
+        if self._module_open:
+            return
+        self._module_open = True
+        self._module_name = "绝缘水平"
+        self.stack.setCurrentIndex(2)
+        self._animate_card(self.CARD_NARROW)
+        if self.whale is not None:
+            self.whale.set_zoom(PET_ZOOM_MODULE)
+        self.header_hint.setText("设备绝缘水平 · 选电压、调海拔，右侧出表")
+        self.status.showMessage("已打开「设备绝缘水平」 · GB 311.1-2012")
+        self._mood("busy")
+
     def open_about(self) -> None:
         if self._module_open:
             return
         self._module_open = True
         self._module_name = "关于"
-        self.stack.setCurrentIndex(2)
+        self.stack.setCurrentIndex(3)
         self._animate_card(self.CARD_NARROW)
         if self.whale is not None:
             self.whale.set_zoom(PET_ZOOM_MODULE)
@@ -540,7 +573,10 @@ QListWidget#voltList { background: #FFFFFF; border: 1px solid #D3E7E5; border-ra
 QListWidget#voltList::item { padding: 5px 2px; }
 QListWidget#voltList::item:hover { background: #F1F9F8; }
 QListWidget#voltList::item:selected { background: #E5F4F2; color: #1B3A38; }
-QTableWidget#clearTable { background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 10px; gridline-color: #E6F2F1; color: #1B3A38; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QTableWidget#clearTable, QTableWidget#levelTable { background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 10px; gridline-color: #E6F2F1; color: #1B3A38; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QComboBox#placeCombo { background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 9px; color: #1B3A38; font-family: "Microsoft YaHei UI"; font-size: 9pt; padding: 4px 8px; }
+QComboBox#placeCombo::drop-down { border: none; width: 18px; }
+QComboBox#placeCombo QAbstractItemView { background: #FFFFFF; border: 1px solid #D3E7E5; selection-background-color: #E5F4F2; selection-color: #1B3A38; }
 QLabel#tableCaption { color: #4F8481; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
 QPushButton#toolBtn { background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 9px; color: #477C79; font-family: "Microsoft YaHei UI"; font-size: 9pt; padding: 0 12px; }
 QPushButton#toolBtn:hover { background: #F1F9F8; border-color: #7FC9C5; color: #1B3A38; }
