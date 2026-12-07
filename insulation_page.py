@@ -240,9 +240,6 @@ QTableWidget#levelTable {
     font-size: 10.5pt; background: transparent; border: none;
     gridline-color: #000000; color: #1B3A38;
 }
-QTableWidget#levelTable::item {
-    border: 1px solid #000000;
-}
 QHeaderView::section {
     font-family: "Microsoft YaHei UI"; font-size: 9.5pt;
     background: #EAF4F3; border: none; border-right: 1px solid #000000;
@@ -458,7 +455,7 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         card = QFrame()
         card.setObjectName("insCard")
         lay = QVBoxLayout(card)
-        lay.setContentsMargins(12, 10, 12, 12)
+        lay.setContentsMargins(10, 8, 10, 10)
         lay.setSpacing(6)
 
         head = QHBoxLayout()
@@ -535,7 +532,8 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         table.setColumnWidth(1, 78)
         for col in range(2, len(matrix[0])):
             header.setSectionResizeMode(col, QHeaderView.ResizeMode.Stretch)
-        header.setStretchLastSection(True)
+        # 列宽全部由 Stretch 均分；再开 StretchLastSection 会覆盖最后一列的模式，导致总宽溢出、末列被裁
+        header.setStretchLastSection(False)
         table.verticalHeader().setDefaultSectionSize(38)
         table.resizeRowsToContents()
         height = table.horizontalHeader().height()
