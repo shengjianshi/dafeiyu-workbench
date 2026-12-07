@@ -238,16 +238,14 @@ QListWidget#voltList::item { padding: 6px 4px; }
 QListWidget#voltList::item:hover { background: #F1F9F8; }
 QTableWidget#levelTable {
     font-size: 10.5pt; background: transparent;
-    /* 只保留左边和上边：右边、下边由最后一列/最后一行的 item 边框提供，
-       否则表格外框会和 item 边框贴在一起，出现双线重影 */
-    border: none;
-    border-left: 1px solid #000000;
-    border-top: 1px solid #000000;
-    gridline-color: transparent; color: #1B3A38;
+    border: none; gridline-color: transparent; color: #1B3A38;
 }
 QTableWidget#levelTable::item {
     border-right: 1px solid #000000;
     border-bottom: 1px solid #000000;
+}
+QFrame#tblWrap {
+    border: 1px solid #000000; background: transparent;
 }
 QHeaderView::section {
     font-family: "Microsoft YaHei UI"; font-size: 9.5pt;
@@ -486,12 +484,20 @@ QScrollArea#tableScroll { background: transparent; border: none; }
 
         table = self._make_table()
         table_height = self._fill(table, result)
-        lay.addWidget(table)
+        # 表格外面套一层黑框：外框四边整体绘制，不会再出现"左上角缺一段、
+        # 左下角多一截"这种表格自身边框和 header/item 打架的问题
+        wrap = QFrame()
+        wrap.setObjectName("tblWrap")
+        wrap_lay = QVBoxLayout(wrap)
+        wrap_lay.setContentsMargins(0, 0, 0, 0)
+        wrap_lay.setSpacing(0)
+        wrap_lay.addWidget(table)
+        lay.addWidget(wrap)
         # 卡片高度钉死，否则 QGridLayout 会把卡片拉高，
         # QVBoxLayout 把多出来的高度摊到标题和表格之间
         margins = lay.contentsMargins()
         card.setFixedHeight(margins.top() + head_widget.height() + lay.spacing()
-                            + table_height + margins.bottom())
+                            + table_height + 2 + margins.bottom())
         return card
 
     def _make_table(self) -> QTableWidget:
@@ -525,7 +531,6 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         for row, values in enumerate(matrix[1:]):
             for col, text in enumerate(values):
                 item = QTableWidgetItem(text)
-                item.setToolTip(text)
                 item.setTextAlignment(center)
                 table.setItem(row, col, item)
 
