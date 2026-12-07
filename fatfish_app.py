@@ -355,7 +355,7 @@ class MainWindow(QMainWindow):
         self.about_btn.clicked.connect(self.open_about)
         grid.addWidget(self.about_btn, 1, 0)
 
-        self.insulation_btn = QPushButton("设备绝缘水平 · GB 311.1-2012")
+        self.insulation_btn = QPushButton("设备绝缘水平 · Q/GDW 13001-2025")
         self.insulation_btn.setObjectName("fnBtn")
         self.insulation_btn.setFixedHeight(84)
         self.insulation_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -432,7 +432,7 @@ class MainWindow(QMainWindow):
         if self.whale is not None:
             self.whale.set_zoom(PET_ZOOM_MODULE)
         self.header_hint.setText("设备绝缘水平 · 选电压、调海拔，右侧出表")
-        self.status.showMessage("已打开「设备绝缘水平」 · GB 311.1-2012")
+        self.status.showMessage("已打开「设备绝缘水平」 · Q/GDW 13001-2025")
         self._mood("busy")
 
     def open_about(self) -> None:

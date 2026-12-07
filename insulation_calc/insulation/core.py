@@ -1,47 +1,42 @@
 # -*- coding: utf-8 -*-
-"""设备绝缘水平 + 海拔修正的核心计算。
+"""设备绝缘水平（Q/GDW 13001—2025）核心：按电压等级 + 海拔段查表。
 
-设计目标与净距模块一致：纯标准库、无第三方依赖，可直接被 PyQt 界面 import。
+数据全部在 `tables.py`，本模块只做三件事：
+  1. 按电压等级取「内绝缘」（表 3/4/5 额定值，与海拔无关）
+  2. 按海拔段取「外绝缘」（附录 D 表 D.1/D.2）
+  3. 把 8 列原始数据映射成展示用的 4 列 / 5 列
 
-数据全部来自 `tables.LEVELS`（当前为空，等主人提供）；本模块只负责：
-  * 标称电压 → 设备最高电压 Um
-  * 外绝缘的海拔修正
-  * 把结果整理成表格
-
-海拔修正口径（**待主人确认**，先按与净距模块一致的口径实现）：
-  海拔 ≤ 1000m 不修正；> 1000m 时外绝缘耐受电压每升高 100m 提高 1%，
-  按 5kV 步长向上取整（不低估）。
-  注：GB 311.1-2012 本身走 GB/T 16927.1 的大气校正因子，与"1%/100m"是两套口径，
-  真要按国标走，改 RATE_PER_100M / _factor() 一处即可。
+无数据一律给 "×"：
+  * 该海拔段在导则里不存在（如 500kV 的 4500-5000 段）
+  * 或该段整行都是 "—"（超出该电压等级的海拔上限）
+个别 "—"（如 220kV 操作冲击只有变压器有值）按规范原样保留。
 """
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional
 
 from . import tables as T
 
 __all__ = [
-    "Item",
+    "Row",
     "LevelResult",
     "compute",
+    "bands",
+    "band_label",
     "supported_voltages",
     "um_of",
-    "correct_kv",
     "check",
 ]
 
-ALTITUDE_THRESHOLD = 1000        # m
-RATE_PER_100M = 0.01             # 每 100m 提高 1%
-ROUND_STEP_KV = 5.0              # 修正值向上取整步长（kV）
-MAX_ALTITUDE = 6000
+NO_DATA = "×"
+DASH = "—"
+
+KIND_ORDER = ("雷电", "工频", "操作")
+PART_ORDER = ("内绝缘", "外绝缘")
 
 
-# ---------------------------------------------------------------------------
-# 工具
-# ---------------------------------------------------------------------------
 def _normalize(voltage) -> str:
     """'110kV' / '110J' / 110 / 110.0 → '110'。"""
     if isinstance(voltage, (int, float)):
@@ -55,17 +50,14 @@ def _normalize(voltage) -> str:
             value = float(text)
         except ValueError as exc:
             raise ValueError(f"看不懂的电压等级：{voltage!r}") from exc
-    if value == int(value):
-        return str(int(value))
-    return str(value)
+    return str(int(value)) if value == int(value) else str(value)
 
 
-def _label(voltage: str) -> str:
-    return f"{voltage}kV"
+def supported_voltages() -> List[str]:
+    return sorted(T.UM_KV, key=lambda v: float(v))
 
 
 def um_of(voltage) -> float:
-    """标称电压 → 设备最高电压 Um（kV）。"""
     key = _normalize(voltage)
     if key not in T.UM_KV:
         raise ValueError(f"{key}kV 没有对应的设备最高电压（支持："
@@ -73,168 +65,148 @@ def um_of(voltage) -> float:
     return T.UM_KV[key]
 
 
-def correct_kv(base_kv: Optional[float], altitude_m: int,
-               external: bool = True) -> Optional[float]:
-    """单个耐受电压的海拔修正。内绝缘不修正，空值原样返回。"""
-    if base_kv is None:
-        return None
-    if not external or altitude_m <= ALTITUDE_THRESHOLD:
-        return float(base_kv)
-    factor = 1.0 + RATE_PER_100M * (altitude_m - ALTITUDE_THRESHOLD) / 100.0
-    raw = base_kv * factor
-    return _ceil_to(raw, ROUND_STEP_KV)
+def bands() -> List[str]:
+    """所有可选海拔段，含 ≤1000m 的 base。"""
+    return ["base"] + list(T.BANDS)
 
 
-def _ceil_to(value: float, step: float) -> float:
-    """向上取整到 step 的整数倍，压掉浮点尾差。"""
-    if value <= 0:
-        return 0.0
-    return float(math.ceil(round(value / step, 9)) * step)
+def band_label(band: str) -> str:
+    if band not in T.BAND_LABELS:
+        raise ValueError(f"没有这个海拔段：{band}")
+    return T.BAND_LABELS[band]
 
 
 # ---------------------------------------------------------------------------
-# 结果数据结构
+# 结果
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True)
-class Item:
-    """修正后的一行。"""
+class Row:
+    """一行：电压类型 + 绝缘部位 + 各设备列的值。"""
 
-    key: str
-    device: str
-    insulation: str
-    pf_base: Optional[float]
-    li_base: Optional[float]
-    si_base: Optional[float]
-    pf_kv: Optional[float]
-    li_kv: Optional[float]
-    si_kv: Optional[float]
-    external: bool
-    note: str
-    basis: str
-
-    @property
-    def row_key(self) -> str:
-        return self.key
+    kind: str
+    part: str
+    values: List[str]
 
 
 @dataclass
 class LevelResult:
-    voltage_kv: float
-    voltage_label: str
+    voltage_kv: str
     um_kv: float
-    altitude_m: int
-    indoor: bool
-    standard: str
-    items: List[Item] = field(default_factory=list)
-    warnings: List[str] = field(default_factory=list)
+    band: str
+    columns: List[str]
+    rows: List[Row] = field(default_factory=list)
     notes: List[str] = field(default_factory=list)
 
-    # -- 展示 ---------------------------------------------------------------
     @property
-    def place_cn(self) -> str:
-        return "户内" if self.indoor else "户外"
+    def band_label(self) -> str:
+        return T.BAND_LABELS[self.band]
 
     @property
     def title(self) -> str:
-        return (f"{self.voltage_label}（Um={self.um_kv:g}kV）{self.place_cn}"
-                f"设备绝缘水平（{self.standard}）")
+        return (f"{self.voltage_kv}kV（Um={self.um_kv:g}kV）设备绝缘水平"
+                f"（{self.band_label}）")
 
     @property
-    def headers(self) -> Tuple[str, ...]:
-        return ("设备类型", "绝缘部位", "工频耐受(kV)",
-                "雷电冲击(kV)", "操作冲击(kV)", "依据")
+    def headers(self) -> List[str]:
+        return ["电压类型", "绝缘部位"] + list(self.columns)
 
     def matrix(self) -> List[List[str]]:
-        """含表头的二维表，给 QTableWidget / CSV 用。"""
         rows: List[List[str]] = [list(self.headers)]
-        for it in self.items:
-            rows.append([
-                it.device,
-                it.insulation,
-                _fmt(it.pf_kv),
-                _fmt(it.li_kv),
-                _fmt(it.si_kv),
-                it.basis or it.note,
-            ])
+        for row in self.rows:
+            rows.append([row.kind, row.part] + list(row.values))
         return rows
 
     @property
     def has_data(self) -> bool:
-        return bool(self.items)
+        return any(value != NO_DATA for row in self.rows for value in row.values)
 
 
-def _fmt(value: Optional[float]) -> str:
-    if value is None:
-        return "—"
-    return f"{value:g}"
+# ---------------------------------------------------------------------------
+# 取数
+# ---------------------------------------------------------------------------
+def _columns(voltage: str) -> List[str]:
+    return list(T.COLUMNS_5 if voltage in T.SPLIT_COLUMNS else T.COLUMNS_4)
+
+
+def _column_map(voltage: str) -> List[int]:
+    return list(T.COLUMN_MAP_5 if voltage in T.SPLIT_COLUMNS else T.COLUMN_MAP_4)
+
+
+def _blank(values: Optional[List[str]]) -> bool:
+    return values is None or all(v in (DASH, "", NO_DATA) for v in values)
+
+
+def _values(voltage: str, kind: str, part: str, band: str) -> List[str]:
+    count = len(_columns(voltage))
+    inner = T.INNER.get(voltage, {}).get(kind)
+    if inner is None:
+        return [NO_DATA] * count
+
+    if part == "内绝缘" or band == "base":
+        # ≤1000m 时外绝缘也等于额定值（附录 D 从 1000m 以上才开始给）
+        raw: Optional[List[str]] = inner
+    else:
+        raw = T.OUTER.get(voltage, {}).get(kind, {}).get(band)
+
+    if _blank(raw):
+        return [NO_DATA] * count
+    return [raw[i] for i in _column_map(voltage)]
 
 
 # ---------------------------------------------------------------------------
 # 主计算
 # ---------------------------------------------------------------------------
-def supported_voltages() -> List[str]:
-    """按电压数值升序返回支持的等级。"""
-    return sorted(T.UM_KV, key=lambda v: float(v))
-
-
-def compute(voltage, altitude_m: int = 1000, indoor: bool = False) -> LevelResult:
-    """算一个电压等级、一个场所下的设备绝缘水平表。
-
-    数据缺失时不编造：返回空表 + warnings，由界面明示"待录入"。
-    """
+def compute(voltage, band: str = "base") -> LevelResult:
+    """算一个电压等级、一个海拔段的设备绝缘水平表。"""
     key = _normalize(voltage)
     um = um_of(key)
-    if not isinstance(altitude_m, int):
-        altitude_m = int(altitude_m)
-    if altitude_m < 0 or altitude_m > MAX_ALTITUDE:
-        raise ValueError(f"海拔应在 0~{MAX_ALTITUDE}m，收到 {altitude_m}")
+    if band not in T.BAND_LABELS:
+        raise ValueError(f"没有这个海拔段：{band}")
 
-    result = LevelResult(
-        voltage_kv=float(key),
-        voltage_label=_label(key),
-        um_kv=um,
-        altitude_m=altitude_m,
-        indoor=indoor,
-        standard=T.STANDARD,
-    )
+    result = LevelResult(voltage_kv=key, um_kv=um, band=band,
+                         columns=_columns(key))
 
-    source = T.LEVELS.get(key, [])
-    if not source:
-        result.warnings.append(
-            f"{result.voltage_label} 的绝缘水平数据尚未录入（等主人给表样），本表为空。")
-        result.notes.append(
-            f"{T.STANDARD} · Um={um:g}kV · {result.place_cn}")
-        return result
+    for kind in KIND_ORDER:
+        if kind not in T.INNER.get(key, {}):
+            continue
+        for part in PART_ORDER:
+            result.rows.append(Row(kind, part, _values(key, kind, part, band)))
 
-    for row in source:
-        result.items.append(Item(
-            key=row.key,
-            device=row.device,
-            insulation=row.insulation,
-            pf_base=row.pf_kv,
-            li_base=row.li_kv,
-            si_base=row.si_kv,
-            pf_kv=correct_kv(row.pf_kv, altitude_m, row.external),
-            li_kv=correct_kv(row.li_kv, altitude_m, row.external),
-            si_kv=correct_kv(row.si_kv, altitude_m, row.external),
-            external=row.external,
-            note=row.note,
-            basis=row.basis,
-        ))
-
-    if altitude_m > ALTITUDE_THRESHOLD:
-        result.notes.append(
-            f"海拔 {altitude_m}m > 1000m：外绝缘按每升高 100m 提高 1% 修正，"
-            f"并向上取整到 {ROUND_STEP_KV:g}kV；内绝缘不修正。")
+    if band == "base":
+        result.notes.append("≤1000m：内、外绝缘均取表 3/表 4/表 5 额定值。")
     else:
-        result.notes.append(f"海拔 {altitude_m}m ≤ 1000m，取基准值。")
-
-    result.notes.append(
-        f"范围 I（≤220kV）只给工频 + 雷电冲击；范围 II（≥330kV）以操作冲击为主。")
-
+        result.notes.append("内绝缘取表 3/表 4/表 5 额定值（不随海拔修正）；"
+                            "外绝缘取附录 D 修正值。")
+    if band == "1000-1500":
+        result.notes.append(
+            "提示：4.1 条规定 1000～2000m 宜统一按 2000m 选取；"
+            "本段是附录 D 细分的 1000＜H≤1500，仅供试验电压参考。")
+    if not result.has_data:
+        result.notes.append("该电压等级在此海拔段无数据（超出导则海拔上限）。")
+    result.notes.append(f"数据依据：{T.STANDARD}。")
     return result
 
 
 def check() -> List[str]:
-    """数据自检，转发到 tables.check_levels()。"""
-    return T.check_levels()
+    """数据自检：每个电压等级的内绝缘、外绝缘段是否齐全。"""
+    problems: List[str] = []
+    for voltage in supported_voltages():
+        inner = T.INNER.get(voltage)
+        if not inner:
+            problems.append(f"{voltage}kV 缺内绝缘数据")
+            continue
+        for kind, values in inner.items():
+            if len(values) != len(T.DEVICES):
+                problems.append(f"{voltage}kV {kind} 内绝缘列数 {len(values)}")
+        for kind in ("工频", "雷电"):
+            if kind not in inner:
+                problems.append(f"{voltage}kV 缺 {kind} 内绝缘")
+        outer = T.OUTER.get(voltage, {})
+        for kind in inner:
+            bands_of_kind = outer.get(kind, {})
+            if not bands_of_kind:
+                problems.append(f"{voltage}kV {kind} 缺外绝缘数据")
+            for band, values in bands_of_kind.items():
+                if len(values) != len(T.DEVICES):
+                    problems.append(f"{voltage}kV {kind} {band} 列数 {len(values)}")
+    return problems

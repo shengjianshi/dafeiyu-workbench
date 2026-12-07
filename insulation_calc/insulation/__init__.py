@@ -1,40 +1,53 @@
 # -*- coding: utf-8 -*-
-"""设备绝缘水平 + 海拔修正（GB 311.1-2012）。
+"""设备绝缘水平 + 海拔修正（Q/GDW 13001-2025）。
 
 用法：
 
-    from insulation import compute, supported_voltages
+    from insulation import compute, bands, supported_voltages
 
-    r = compute("110", altitude_m=3000)
+    r = compute("110", "2500-3000")
     print(r.title)
     for row in r.matrix():
         print(row)
 
-数据在 `insulation.tables.LEVELS`，当前为空（等表样），
-`compute()` 遇到空数据会返回空表并在 warnings 里说明，不会编数值。
+数据在 `insulation.tables`：内绝缘取表 3/4/5 额定值，
+外绝缘取附录 D 表 D.1/D.2，按海拔段查。
 """
 
 from .core import (
-    Item,
+    Row,
     LevelResult,
+    band_label,
+    bands,
     check,
     compute,
-    correct_kv,
     supported_voltages,
     um_of,
 )
-from .tables import STANDARD, LevelRow
+from .tables import (
+    BAND_LABELS,
+    BANDS,
+    COLUMNS_4,
+    COLUMNS_5,
+    DEVICES,
+    STANDARD,
+)
 
 __all__ = [
-    "Item",
+    "Row",
     "LevelResult",
-    "LevelRow",
+    "BAND_LABELS",
+    "BANDS",
+    "COLUMNS_4",
+    "COLUMNS_5",
+    "DEVICES",
     "STANDARD",
+    "band_label",
+    "bands",
     "check",
     "compute",
-    "correct_kv",
     "supported_voltages",
     "um_of",
 ]
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
