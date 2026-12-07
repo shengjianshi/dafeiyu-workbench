@@ -246,9 +246,9 @@ QHeaderView::section {
     background: #EAF4F3; border: none; padding: 5px; color: #32625F;
 }
 QFrame#tblWrap {
-    border: 1px solid #000000; background: transparent;
+    border: none; background: transparent;
 }
-QHeaderView::section:first { border-left: 1px solid #000000; }
+QHeaderView::section:first { border: none; }
 QFrame#insCard {
     background: #FFFFFF; border: 2px solid #B7D6D1; border-radius: 12px;
 }
@@ -538,14 +538,17 @@ QScrollArea#tableScroll { background: transparent; border: none; }
             row += 2
 
         header = table.horizontalHeader()
-        # 行头固定，数值列均分剩余宽度：表格铺满卡片，右侧不留白
+        # 行头固定，"支柱绝缘子（湿）"最后一列固定够宽（表头 8 个字），
+        # 中间数值列均分剩余：7 列时如果全部 Stretch，最后一列会被压到 66px，表头字被裁
+        last = len(matrix[0]) - 1
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
         table.setColumnWidth(0, 78)
         table.setColumnWidth(1, 78)
-        for col in range(2, len(matrix[0])):
+        header.setSectionResizeMode(last, QHeaderView.ResizeMode.Fixed)
+        table.setColumnWidth(last, 112)
+        for col in range(2, last):
             header.setSectionResizeMode(col, QHeaderView.ResizeMode.Stretch)
-        # 列宽全部由 Stretch 均分；再开 StretchLastSection 会覆盖最后一列的模式，导致总宽溢出、末列被裁
         header.setStretchLastSection(False)
         # 行高按内容自适应（约 23px，紧凑），再留 12px 余量：
         # Qt 的 viewport 会比表格矮几个像素，算得太紧就会溢出、能上下滚
