@@ -25,7 +25,7 @@ import time
 from pathlib import Path
 
 from PyQt6.QtCore import (
-    QAbstractAnimation, QEasingCurve, QEvent, QObject, QParallelAnimationGroup,
+    QAbstractAnimation, QEasingCurve, QObject, QParallelAnimationGroup,
     QPointF, QPropertyAnimation, QRect, QRectF, QSize, Qt, QTimer, pyqtSignal,
 )
 from PyQt6.QtGui import (
@@ -630,40 +630,22 @@ def _make_splash(app: QApplication) -> QSplashScreen | None:
 
 
 class _SplashCloser(QObject):
-    """加载期间主窗缩在启动页下；等它画好 → 最大化 + 撤图（同一轮事件，不闪）。"""
+    """主窗已经整屏显示后，稍等一拍再撤启动页。"""
 
-    min_size: tuple[int, int] = (1100, 720)
-
-    def __init__(self, app: QApplication, splash: QSplashScreen | None, window) -> None:
+    def __init__(self, splash: QSplashScreen | None, window) -> None:
         super().__init__(window)
-        self._app = app
         self._splash = splash
-        self._window = window
-        self._done = False
-        # 小窗已经 show 出来了，等它画完这一帧（150ms 足够）再切最大化
-        QTimer.singleShot(150, self._finish)
+        QTimer.singleShot(140, self._close)
 
-    def _finish(self) -> None:
-        if self._done:
-            return
-        self._done = True
-        try:
-            self._window.showMaximized()
-            mw, mh = _SplashCloser.min_size
-            if mw > 1 or mh > 1:
-                self._window.setMinimumSize(mw, mh)   # 恢复正常最小尺寸
-            if self._splash is not None:
-                self._splash.close()
-                self._splash.deleteLater()
-        except RuntimeError:   # 对象已被销毁
-            pass
+    def _close(self) -> None:
+        splash = self._splash
         self._splash = None
-
-    def eventFilter(self, obj: QObject, ev: QEvent) -> bool:  # noqa: N802
-        if not self._done and ev.type() == QEvent.Type.Paint:
-            # 首帧正在画：再等两帧让窗口系统把内容真正贴到屏幕上，然后才关启动页
-            QTimer.singleShot(80, self._close_splash)
-        return False
+        if splash is not None:
+            try:
+                splash.close()
+                splash.deleteLater()
+            except RuntimeError:   # 对象已被销毁
+                pass
 
 
 def main() -> None:
@@ -672,29 +654,30 @@ def main() -> None:
     app.setStyleSheet(STYLE)
     app.setFont(QFont(UI_FONT, 10))
 
-    # 先出启动页：构建主窗期间屏幕上只有立绘
+    # ① 先出启动页：后续所有耗时都发生在这张图底下
     splash = _make_splash(app)
 
-    # 主窗先不显示；等它构建完，再以「和启动页一样大」的尺寸放到启动页正下方
     try:
-        window = MainWindow()
+        window = MainWindow()          # ② 构建主窗（不显示）
     except Exception:
         if splash is not None:
             splash.close()
         raise
 
+    # ③ 隐藏状态下先渲染一遍：39 张分件解码、布局都在这里做完，
+    #    这样主窗真正 show 的时候是「已经有画面」的，不会闪白
+    window.grab()
+
     def _reveal() -> None:
-        """加载期把主窗缩到启动页里面（连标题栏都盖住），加载完再最大化。"""
+        """④ 直接以最大化状态出现，然后撤掉启动页。"""
+        screen = app.primaryScreen()
+        if screen is not None:
+            window.setGeometry(screen.availableGeometry())   # 先铺满，避免出现「小窗再跳大」
+        window.setWindowState(Qt.WindowState.WindowMaximized)
+        window.show()
         if splash is not None:
-            # 主窗默认最小尺寸 1100×720，比启动页还高，所以临时放开限制；
-            # Qt 的 setGeometry 设的是客户区，窗框画在外面 → 客户区再往里缩 40~70px。
-            _SplashCloser.min_size = (window.minimumWidth(), window.minimumHeight())
-            window.setMinimumSize(1, 1)
-            window.setGeometry(splash.geometry().adjusted(40, 70, -40, -40))
-        window.show()               # 小窗，连同标题栏都被启动页盖住
-        if splash is not None:
-            splash.raise_()         # 确保启动页压在小窗上面
-        _SplashCloser(app, splash, window)
+            splash.raise_()
+        _SplashCloser(splash, window)
 
     QTimer.singleShot(0, _reveal)
 
