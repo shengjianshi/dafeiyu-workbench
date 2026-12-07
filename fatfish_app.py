@@ -225,9 +225,8 @@ class MainWindow(QMainWindow):
         self._calc_prefix = f"算完了，{tables} 张表。"
         self._mood("ok")
 
-    def _on_level_done(self, rows: int) -> None:
-        # 绝缘水平表按「行」报，别串成「N 张表」
-        self._calc_prefix = f"算完了，{rows} 行。"
+    def _on_level_done(self, tables: int) -> None:
+        self._calc_prefix = f"算完了，{tables} 张表。"
         self._mood("ok")
 
     def _on_calc_failed(self, reason: str) -> None:

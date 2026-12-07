@@ -6,24 +6,27 @@
     page = InsulationPage()
     page.closed.connect(main_window.close_module)
 
-界面：顶部选海拔段，左侧单选电压等级，右侧出表。
+界面：顶部选海拔段，左侧多选电压等级，右侧按「两列表格卡片」出表
+（从左往右、从上往下，电压等级从高到低）。
+每张表上方有自己的「复制」按钮；「导出 Word」把当前所有表写进一个文档。
+
 数据来自 Q/GDW 13001-2025：内绝缘取表 3/4/5 额定值，外绝缘取附录 D。
 """
 
 from __future__ import annotations
 
-import csv
 import sys
+import zipfile
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Sequence, Tuple
 
 from PyQt6.QtCore import QMimeData, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QBrush, QColor, QFont, QFontMetrics
+from PyQt6.QtGui import QFont, QFontMetrics
 from PyQt6.QtWidgets import (
     QAbstractItemView, QApplication, QComboBox, QFileDialog, QFrame,
-    QHBoxLayout, QHeaderView, QLabel, QListWidget, QListWidgetItem,
-    QPlainTextEdit, QPushButton, QScrollArea, QTableWidget, QTableWidgetItem,
-    QVBoxLayout, QWidget,
+    QGridLayout, QHBoxLayout, QHeaderView, QLabel, QListWidget, QListWidgetItem,
+    QPushButton, QScrollArea, QSizePolicy, QSpacerItem,
+    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 # 平台字体：Windows 雅黑 / macOS 苹方 / Linux 思源黑体
@@ -56,46 +59,173 @@ except Exception as exc:                      # pragma: no cover
     band_label = bands = supported_voltages = None
     _IMPORT_ERROR = str(exc)
 
-# 常用电压（升序），左边列表就按这个顺序
+# 常用电压（升序排好，展示时再倒序）
 MAIN_VOLTAGES = ["10", "35", "66", "110", "220", "330", "500"]
 OTHER_VOLTAGES = ["6", "20", "750", "1000"]
 DEFAULT_VOLTAGE = "110"
 DEFAULT_BAND = "base"
+COLUMNS = 2                     # 右侧两列
+TABLE_WIDTH_HINT = 520          # 半宽参考值（用于估列宽）
+
+
+# ---------------------------------------------------------------------------
+# 最小 docx 生成（纯标准库：zipfile + OOXML，不依赖 python-docx）
+# ---------------------------------------------------------------------------
+def _xml_escape(text: str) -> str:
+    return (str(text).replace("&", "&amp;").replace("<", "&lt;")
+            .replace(">", "&gt;").replace('"', "&quot;"))
+
+
+def _docx_paragraph(text: str, bold: bool = False, size: int = 21) -> str:
+    run = (f'<w:r><w:rPr><w:rFonts w:eastAsia="宋体"/><w:sz w:val="{size}"/>'
+           f'{"<w:b/>" if bold else ""}</w:rPr><w:t xml:space="preserve">'
+           f'{_xml_escape(text)}</w:t></w:r>')
+    return f'<w:p><w:pPr><w:jc w:val="center"/></w:pPr>{run}</w:p>'
+
+
+def _docx_cell(text: str, width: int = 1200, vmerge: Optional[str] = None) -> str:
+    merge = ""
+    if vmerge == "restart":
+        merge = '<w:vMerge w:val="restart"/>'
+    elif vmerge == "continue":
+        merge = "<w:vMerge/>"
+    run = (f'<w:r><w:rPr><w:rFonts w:eastAsia="宋体"/><w:sz w:val="21"/></w:rPr>'
+           f'<w:t xml:space="preserve">{_xml_escape(text)}</w:t></w:r>')
+    return (f'<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/>'
+            f'<w:vAlign w:val="center"/>{merge}</w:tcPr>'
+            f'<w:p><w:pPr><w:jc w:val="center"/></w:pPr>{run}</w:p></w:tc>')
+
+
+def _docx_table(matrix: Sequence[Sequence[str]]) -> str:
+    """matrix 第一行是表头；第 0 列按两行合并（电压类型）。"""
+    borders = "".join(
+        f'<w:{side} w:val="single" w:sz="4" w:space="0" w:color="000000"/>'
+        for side in ("top", "left", "bottom", "right", "insideH", "insideV"))
+    # A4 正文宽约 9638 twips，按列数均分
+    ncols = len(matrix[0])
+    col_w = max(900, 9638 // ncols)
+    grid = "".join(f'<w:gridCol w:w="{col_w}"/>' for _ in range(ncols))
+    parts = [f'<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/>'
+             f'<w:tblBorders>{borders}</w:tblBorders>'
+             f'<w:jc w:val="center"/></w:tblPr>'
+             f'<w:tblGrid>{grid}</w:tblGrid>']
+
+    rows = list(matrix)
+    row = 0
+    while row < len(rows):
+        cells = []
+        if row == 0:
+            cells = [_docx_cell(text, width=col_w) for text in rows[0]]
+        else:
+            # 第 0 列：每两行合并（内绝缘 / 外绝缘）
+            is_first_of_pair = (row - 1) % 2 == 0
+            cells.append(_docx_cell(rows[row][0], width=col_w,
+                                    vmerge="restart" if is_first_of_pair
+                                    else "continue"))
+            cells.extend(_docx_cell(text, width=col_w) for text in rows[row][1:])
+        parts.append("<w:tr>" + "".join(cells) + "</w:tr>")
+        row += 1
+    parts.append("</w:tbl>")
+    return "".join(parts)
+
+
+def build_docx(tables: Sequence[Tuple[str, Sequence[Sequence[str]]]],
+               path: str) -> None:
+    """把若干张表写成 docx。tables = [(标题, matrix), ...]。"""
+    body: List[str] = []
+    for index, (title, matrix) in enumerate(tables, start=1):
+        body.append(f'<w:p><w:pPr><w:spacing w:before="240" w:after="120"/>'
+                    f'<w:jc w:val="center"/></w:pPr>'
+                    f'<w:r><w:rPr><w:rFonts w:eastAsia="宋体"/><w:b/>'
+                    f'<w:sz w:val="21"/></w:rPr>'
+                    f'<w:t xml:space="preserve">表 {index}  {_xml_escape(title)}'
+                    f'</w:t></w:r></w:p>')
+        body.append(_docx_table(matrix))
+        body.append('<w:p><w:pPr><w:spacing w:after="160"/></w:pPr></w:p>')
+
+    document = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/'
+        'wordprocessingml/2006/main"><w:body>'
+        + "".join(body)
+        + '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>'
+          '<w:pgMar w:top="1134" w:right="1134" w:bottom="1134" '
+          'w:left="1134"/></w:sectPr>'
+          '</w:body></w:document>')
+
+    content_types = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/'
+        'content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-'
+        'package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.'
+        'openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+        '</Types>')
+
+    rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/'
+        'relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/'
+        'officeDocument/2006/relationships/officeDocument" '
+        'Target="word/document.xml"/>'
+        '</Relationships>')
+
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("[Content_Types].xml", content_types)
+        archive.writestr("_rels/.rels", rels)
+        archive.writestr("word/document.xml", document)
+
+
+class _VoltageList(QListWidget):
+    """整行任意位置点击都能勾选。"""
+
+    def mousePressEvent(self, event) -> None:      # noqa: N802 (Qt 命名)
+        if event.button() == Qt.MouseButton.LeftButton:
+            item = self.itemAt(event.position().toPoint())
+            if item is not None and item.flags() & Qt.ItemFlag.ItemIsUserCheckable:
+                item.setCheckState(
+                    Qt.CheckState.Unchecked
+                    if item.checkState() == Qt.CheckState.Checked
+                    else Qt.CheckState.Checked)
+                event.accept()
+                return
+        super().mousePressEvent(event)
 
 
 class InsulationPage(QWidget):
     closed = pyqtSignal()
     spoke = pyqtSignal(str)
     working = pyqtSignal()          # 开始重算（桌宠「思考」）
-    computed = pyqtSignal(int)      # 出表成功，参数是行数
+    computed = pyqtSignal(int)      # 出表成功，参数是表数量
     failed = pyqtSignal(str)        # 真算不出来的错误
 
-    # 字号与净距页一致（1080p 下 9pt 偏小）
     PAGE_QSS = """
 QLabel#panelTitle { font-size: 15pt; }
 QLabel#panelSub { font-size: 11pt; }
 QPushButton#backBtn { font-size: 11pt; }
 QListWidget#voltList { font-size: 11pt; }
-QTableWidget#levelTable { font-size: 11pt; }
-QHeaderView::section { font-family: "Microsoft YaHei UI"; font-size: 10pt; }
+QTableWidget#levelTable { font-size: 10.5pt; }
+QHeaderView::section { font-family: "Microsoft YaHei UI"; font-size: 9.5pt; }
 QLabel#tableCaption { font-size: 11pt; }
+QLabel#bandHint { font-size: 10pt; color: #B4746F; }
 QPushButton#toolBtn { font-size: 11pt; }
+QPushButton#copyBtn { font-size: 9.5pt; }
 QComboBox#bandCombo { font-size: 11pt; }
-QPlainTextEdit#notes { font-size: 10.5pt; }
 """
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
-        self._result = None
+        self._results = []
         self._build()
         self.setStyleSheet(self.PAGE_QSS.replace("Microsoft YaHei UI", _UI_FONT))
         if _IMPORT_ERROR:
-            self.caption.setText(f"绝缘水平模块加载失败：{_IMPORT_ERROR}")
             self.failed.emit(f"绝缘水平模块加载失败：{_IMPORT_ERROR}")
             for widget in (self.list, self.band_combo):
                 widget.setEnabled(False)
         else:
-            self._select_initial()
             self._rebuild()
 
     # ------------------------------------------------------------ 搭界面
@@ -132,69 +262,55 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
         if bands is not None:
             for key in bands():
                 self.band_combo.addItem(band_label(key), key)
-        self.band_combo.currentIndexChanged.connect(self._rebuild)
+        self.band_combo.currentIndexChanged.connect(self._on_band_changed)
+
+        # 1000＜H≤1500 的提示直接写在选海拔的右边
+        self.band_hint = QLabel("")
+        self.band_hint.setObjectName("bandHint")
+        self.band_hint.setVisible(False)
 
         self.msg = QLabel("")
         self.msg.setObjectName("panelSub")
-        self.msg.setMaximumWidth(300)
-        self.copy_btn = self._tool("复制表", self._copy)
-        self.csv_btn = self._tool("导出 CSV", self._export_csv)
+        self.msg.setMaximumWidth(260)
+        self.word_btn = self._tool("导出 Word", self._export_word)
 
         tools.addWidget(band_title)
         tools.addWidget(self.band_combo)
+        tools.addWidget(self.band_hint)
         tools.addStretch(1)
         tools.addWidget(self.msg)
-        tools.addWidget(self.copy_btn)
-        tools.addWidget(self.csv_btn)
+        tools.addWidget(self.word_btn)
         root.addLayout(tools)
 
         body = QHBoxLayout()
         body.setSpacing(12)
 
-        self.list = QListWidget()
+        self.list = _VoltageList()
         self.list.setObjectName("voltList")
-        self.list.setFixedWidth(126)
+        self.list.setFixedWidth(118)
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.list.currentItemChanged.connect(lambda *_: self._rebuild())
+        self.list.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.list.itemChanged.connect(self._on_item_changed)
         self._populate()
         body.addWidget(self.list)
 
-        self.caption = QLabel("")
-        self.caption.setObjectName("tableCaption")
-        self.table = QTableWidget()
-        self.table.setObjectName("levelTable")
-        self.table.verticalHeader().setVisible(False)
-        self.table.horizontalHeader().setVisible(True)
-        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
-        self.table.setWordWrap(False)
-        self.table.setShowGrid(True)
-
-        self.note = QPlainTextEdit()
-        self.note.setObjectName("notes")
-        self.note.setReadOnly(True)
-        self.note.setFixedHeight(96)
-        self.note.setVisible(False)
-
-        holder = QWidget()
-        holder_lay = QVBoxLayout(holder)
-        holder_lay.setContentsMargins(0, 0, 0, 0)
-        holder_lay.setSpacing(6)
-        holder_lay.addWidget(self.caption)
-        holder_lay.addWidget(self.table)
-        holder_lay.addStretch(1)
+        self.grid_host = QWidget()
+        self.grid = QGridLayout(self.grid_host)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setHorizontalSpacing(10)
+        self.grid.setVerticalSpacing(10)
+        self.grid.setColumnStretch(0, 1)
+        self.grid.setColumnStretch(1, 1)
 
         self.scroll = QScrollArea()
         self.scroll.setObjectName("tableScroll")
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self.scroll.setWidget(holder)
+        self.scroll.setWidget(self.grid_host)
 
         right_col = QVBoxLayout()
         right_col.setSpacing(8)
         right_col.addWidget(self.scroll, 1)
-        right_col.addWidget(self.note)
         body.addLayout(right_col, 1)
         root.addLayout(body, 1)
 
@@ -207,6 +323,7 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
         return btn
 
     def _populate(self) -> None:
+        self._loading = True
         for title, voltages in (("常用", MAIN_VOLTAGES), ("其他", OTHER_VOLTAGES)):
             section = QListWidgetItem(title)
             section.setFlags(Qt.ItemFlag.NoItemFlags)
@@ -217,67 +334,133 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
             for voltage in voltages:
                 item = QListWidgetItem(f"{voltage}kV")
                 item.setData(Qt.ItemDataRole.UserRole, voltage)
+                item.setFlags(Qt.ItemFlag.ItemIsEnabled
+                              | Qt.ItemFlag.ItemIsUserCheckable)
+                item.setCheckState(Qt.CheckState.Checked
+                                   if voltage == DEFAULT_VOLTAGE
+                                   else Qt.CheckState.Unchecked)
                 self.list.addItem(item)
+        self._loading = False
 
-    def _select_initial(self) -> None:
+    def _selected(self) -> List[str]:
+        out: List[str] = []
         for row in range(self.list.count()):
             item = self.list.item(row)
-            if item.data(Qt.ItemDataRole.UserRole) == DEFAULT_VOLTAGE:
-                self.list.setCurrentItem(item)
-                return
-
-    def _current_voltage(self) -> Optional[str]:
-        item = self.list.currentItem()
-        if item is None:
-            return None
-        return item.data(Qt.ItemDataRole.UserRole)
+            if item.checkState() == Qt.CheckState.Checked:
+                out.append(item.data(Qt.ItemDataRole.UserRole))
+        # 电压从高到低
+        return sorted(set(out), key=lambda v: -float(v))
 
     def _current_band(self) -> str:
         return self.band_combo.currentData() or DEFAULT_BAND
+
+    # ------------------------------------------------------------ 交互
+    def _on_item_changed(self, _item) -> None:
+        if not getattr(self, "_loading", False):
+            self._rebuild()
+
+    def _on_band_changed(self, _index: int = 0) -> None:
+        self._update_hint()
+        self._rebuild()
+
+    def _update_hint(self) -> None:
+        band = self._current_band()
+        if band == "1000-1500":
+            self.band_hint.setText(
+                "4.1 条：1000～2000m 宜统一按 2000m 选取，本段仅供试验电压参考")
+            self.band_hint.setVisible(True)
+        else:
+            self.band_hint.setVisible(False)
 
     # ------------------------------------------------------------ 计算
     def _rebuild(self) -> None:
         if compute_levels is None:
             return
-        voltage = self._current_voltage()
-        if voltage is None:
-            self._clear_table()
-            self.caption.setText("左侧选一个电压等级")
-            return
-
+        voltages = self._selected()
         self.working.emit()
-        try:
-            result = compute_levels(voltage, self._current_band())
-        except ValueError as exc:
-            self._result = None
-            self._clear_table()
-            self.caption.setText(f"算不出来：{exc}")
-            self.failed.emit(str(exc))
+        self._clear_grid()
+        self._results = []
+
+        if not voltages:
+            self.spoke.emit("左边至少勾一个电压等级。")
             return
 
-        self._result = result
-        self._fill(result)
-        self.caption.setText(result.title)
+        band = self._current_band()
+        results = []
+        for voltage in voltages:
+            try:
+                results.append(compute_levels(voltage, band))
+            except ValueError as exc:
+                self.failed.emit(str(exc))
+                continue
 
-        if result.has_data:
-            self.computed.emit(len(result.rows))
-            self.spoke.emit(
-                f"{result.voltage_kv}kV 取 {result.band_label} 段"
-                f"（Q/GDW 13001-2025 附录 D）")
-        self.copy_btn.setEnabled(result.has_data)
-        self.csv_btn.setEnabled(result.has_data)
+        self._results = results
+        for index, result in enumerate(results):
+            card = self._make_card(result)
+            # 顶部对齐：否则卡片高度固定后会被单元格垂直居中，上方空一大截
+            self.grid.addWidget(card, index // COLUMNS, index % COLUMNS,
+                                Qt.AlignmentFlag.AlignTop)
 
-        notes = list(result.notes)
-        self.note.setPlainText("\n".join(f"· {n}" for n in notes))
-        self.note.setVisible(bool(notes))
+        # 底部弹性占位：不加的话 QScrollArea 会把网格纵向撑满、行高均分
+        rows = (len(results) + COLUMNS - 1) // COLUMNS
+        self.grid.addItem(
+            QSpacerItem(10, 10, QSizePolicy.Policy.Minimum,
+                        QSizePolicy.Policy.Expanding),
+            rows, 0, 1, COLUMNS)
 
-    def _fill(self, result) -> None:
+        if results:
+            self.computed.emit(len(results))
+
+    def _make_card(self, result) -> QWidget:
+        card = QWidget()
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(0, 0, 0, 6)
+        lay.setSpacing(3)
+
+        head = QHBoxLayout()
+        head.setSpacing(6)
+        head.setContentsMargins(0, 0, 0, 0)
+        title = QLabel(f"{result.voltage_kv}kV（Um={result.um_kv:g}kV）")
+        title.setObjectName("tableCaption")
+        copy = QPushButton("复制表")
+        copy.setObjectName("copyBtn")
+        copy.setFixedHeight(26)
+        copy.setCursor(Qt.CursorShape.PointingHandCursor)
+        copy.clicked.connect(lambda _=False, r=result: self._copy(r))
+        head.addWidget(title, 1)
+        head.addWidget(copy)
+        head_widget = QWidget()
+        head_widget.setLayout(head)
+        head_widget.setFixedHeight(30)
+        lay.addWidget(head_widget)
+
+        table = self._make_table()
+        self._fill(table, result)
+        lay.addWidget(table)
+        # 卡片高度钉死，否则 QGridLayout 会把卡片拉高，
+        # QVBoxLayout 把多出来的高度摊到标题和表格之间
+        card.setFixedHeight(head_widget.height() + lay.spacing() + table.height()
+                            + lay.contentsMargins().bottom())
+        return card
+
+    def _make_table(self) -> QTableWidget:
+        table = QTableWidget()
+        table.setObjectName("levelTable")
+        table.verticalHeader().setVisible(False)
+        table.horizontalHeader().setVisible(True)
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        table.setWordWrap(False)
+        table.setShowGrid(True)
+        return table
+
+    def _fill(self, table: QTableWidget, result) -> None:
         matrix = result.matrix()
-        self.table.clear()
-        self.table.clearSpans()
-        self.table.setRowCount(len(matrix) - 1)
-        self.table.setColumnCount(len(matrix[0]))
-        self.table.setHorizontalHeaderLabels(matrix[0])
+        table.clear()
+        table.clearSpans()
+        table.setRowCount(len(matrix) - 1)
+        table.setColumnCount(len(matrix[0]))
+        table.setHorizontalHeaderLabels(matrix[0])
 
         center = Qt.AlignmentFlag.AlignCenter
         for row, values in enumerate(matrix[1:]):
@@ -285,73 +468,63 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
                 item = QTableWidgetItem(text)
                 item.setToolTip(text)
                 item.setTextAlignment(center)
-                self.table.setItem(row, col, item)
+                table.setItem(row, col, item)
 
         # 电压类型列：每两行（内绝缘 / 外绝缘）合并
         row = 0
-        while row + 1 < self.table.rowCount():
-            self.table.setSpan(row, 0, 2, 1)
+        while row + 1 < table.rowCount():
+            table.setSpan(row, 0, 2, 1)
             row += 2
 
-        header = self.table.horizontalHeader()
+        header = table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
         header.setStretchLastSection(False)
-        metrics = QFontMetrics(header.font())
-        self.table.setColumnWidth(0, max(76, metrics.horizontalAdvance("电压类型") + 16))
-        self.table.setColumnWidth(1, max(74, metrics.horizontalAdvance("绝缘部位") + 16))
+        # QSS 里的字号不会反映到 header.font()，量字宽要自己构造同款 QFont
+        head_font = QFont(_UI_FONT)
+        head_font.setPointSizeF(9.5)
+        metrics = QFontMetrics(head_font)
+        table.setColumnWidth(0, max(66, metrics.horizontalAdvance("电压类型") + 14))
+        table.setColumnWidth(1, max(66, metrics.horizontalAdvance("绝缘部位") + 14))
+        fixed = table.columnWidth(0) + table.columnWidth(1)
+        count = max(1, len(matrix[0]) - 2)
+        rest = max(66, (TABLE_WIDTH_HINT - fixed) // count)
         for col in range(2, len(matrix[0])):
-            need = metrics.horizontalAdvance(matrix[0][col]) + 18
-            self.table.setColumnWidth(col, max(90, need))
-        self.table.verticalHeader().setDefaultSectionSize(36)
-        self.table.resizeRowsToContents()
-        self._fit_height()
-        QTimer.singleShot(0, self._refit)
-
-    def _fit_height(self) -> None:
-        if self.table.rowCount() == 0:
-            return
-        height = self.table.horizontalHeader().height()
-        height += sum(self.table.rowHeight(r) for r in range(self.table.rowCount()))
+            table.setColumnWidth(col, max(rest, metrics.horizontalAdvance(matrix[0][col]) + 16))
+        table.verticalHeader().setDefaultSectionSize(34)
+        table.resizeRowsToContents()
+        height = table.horizontalHeader().height()
+        height += sum(table.rowHeight(r) for r in range(table.rowCount()))
+        # 列宽可能超出半宽卡片，要给横向滚动条留位置，否则最后一行被切
+        height += table.horizontalScrollBar().sizeHint().height()
         height += 4
-        self.table.setFixedHeight(height)
+        table.setFixedHeight(height)
 
-    def resizeEvent(self, event) -> None:      # noqa: N802 (Qt 命名)
-        super().resizeEvent(event)
-        QTimer.singleShot(0, self._refit)
-
-    def _refit(self) -> None:
-        if self.table.rowCount():
-            self.table.resizeRowsToContents()
-            self._fit_height()
-
-    def _clear_table(self) -> None:
-        self.table.clear()
-        self.table.clearSpans()
-        self.table.setRowCount(0)
-        self.table.setColumnCount(0)
+    def _clear_grid(self) -> None:
+        while self.grid.count():
+            item = self.grid.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                # deleteLater() 是延迟删除，不先断开父子关系的话，
+                # 下一次重建时旧卡片还挂在界面上，会叠成一团
+                widget.hide()
+                widget.setParent(None)
+                widget.deleteLater()
 
     # ------------------------------------------------------------ 复制 / 导出
     def _flash(self, text: str) -> None:
         self.msg.setText(text)
         QTimer.singleShot(2600, lambda: self.msg.setText(""))
 
-    def _matrix(self) -> List[List[str]]:
-        if self._result is None or not self._result.has_data:
-            return []
-        return self._result.matrix()
-
-    def _copy(self) -> None:
-        matrix = self._matrix()
-        if not matrix:
-            return
+    def _copy(self, result) -> None:
+        matrix = result.matrix()
         lines = ["\t".join(row) for row in matrix]
         mime = QMimeData()
         mime.setHtml(self._to_html(matrix))
         mime.setText("\n".join(lines))
         QApplication.clipboard().setMimeData(mime)
-        self._flash("已复制（粘到 Word 是表格）")
+        self._flash(f"已复制 {result.voltage_kv}kV 表")
 
-    def _to_html(self, matrix: List[List[str]]) -> str:
+    def _to_html(self, matrix) -> str:
         def esc(text: str) -> str:
             return (str(text).replace("&", "&amp;").replace("<", "&lt;")
                     .replace(">", "&gt;"))
@@ -359,24 +532,21 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
         cells = "".join(
             "<tr>" + "".join(
                 f'<td style="border:1px solid #000;padding:3px;text-align:center;">'
-                f'{esc(c)}</td>'
-                for c in row) + "</tr>"
+                f'{esc(c)}</td>' for c in row) + "</tr>"
             for row in matrix)
         return ('<table cellspacing="0" cellpadding="3" style="border-collapse:'
                 'collapse;">' + cells + "</table>")
 
-    def _export_csv(self) -> None:
-        matrix = self._matrix()
-        if not matrix:
+    def _export_word(self) -> None:
+        if not self._results:
             return
         path, _ = QFileDialog.getSaveFileName(
-            self, "导出绝缘水平", "设备绝缘水平.csv", "CSV 文件 (*.csv)")
+            self, "导出 Word", "设备绝缘水平.docx", "Word 文档 (*.docx)")
         if not path:
             return
         try:
-            with open(path, "w", newline="", encoding="utf-8-sig") as fh:
-                csv.writer(fh).writerows(matrix)
+            build_docx([(r.title, r.matrix()) for r in self._results], path)
         except OSError as exc:
             self._flash(f"写文件失败：{exc}")
             return
-        self._flash(f"已导出：{path}")
+        self._flash(f"已导出 Word：{path}")
