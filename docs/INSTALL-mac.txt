@@ -52,7 +52,7 @@
 【许可与开源】
 
 代码 GPL-3.0。
-形象素材来自 Coopanion（AGPL-3.0-or-later），
-角色原设 澜月（上善无影），DeepSeek 女仆二创 ZipZipPipe。
+形象素材为本项目自有（3072 画布 39 层透明 PNG，AI 依据自绘三视图描摹生成），
+仓库内不含第三方角色素材。早期版本曾使用 Coopanion「澜月（上善无影）」的分件，已整体移除。
 
 源码：https://github.com/shengjianshi/dafeiyu-workbench

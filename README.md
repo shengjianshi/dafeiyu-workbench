@@ -63,9 +63,10 @@ python -m PyInstaller --noconfirm --clean FatFishWorkbench-dir.spec
 ## 许可
 
 - 本仓库代码：**GNU GPL v3**（因使用 GPL v3 的 PyQt6），见 [LICENSE](LICENSE)
-- 形象素材：角色原设来自 [Pal-AI-Lab/Coopanion](https://github.com/Pal-AI-Lab/Coopanion) 的
-  澜月（上善无影），DeepSeek 女仆二创 ZipZipPipe；本版 3072 分件由维护者用 GPT
-  按三视图描摹生成，仅供个人使用，原素材许可为 **AGPL-3.0-or-later**
+- 形象素材：**本项目自有**——3072 画布、39 层透明 PNG，由维护者用 GPT 依据自绘三视图
+  逐件描摹生成，仓库内不含第三方角色素材。早期版本曾使用
+  [Coopanion](https://github.com/Pal-AI-Lab/Coopanion)「澜月（上善无影）」的分件
+  （二创 ZipZipPipe，AGPL-3.0-or-later），该素材已整体移除
 - Qt 6：LGPL v3 / GPL v3
 
 第三方组件与素材的完整说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

@@ -64,6 +64,6 @@ app = BUNDLE(
         'CFBundleVersion': '0.5.1',
         'NSHighResolutionCapable': True,
         'LSMinimumSystemVersion': '10.14',
-        'NSHumanReadableCopyright': 'GPL-3.0. Character assets: Coopanion (AGPL-3.0)',
+        'NSHumanReadableCopyright': 'GPL-3.0. Character assets: original to this project',
     },
 )

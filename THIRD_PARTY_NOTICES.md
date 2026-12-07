@@ -15,14 +15,13 @@
 | 项 | 内容 |
 |---|---|
 | 文件 | `01_身体部件/`（24 张透明分件，含白色蕾丝头饰 bonnet）、`02_表情部件/`（眼睛/闭眼/嘴/红晕等表情层）、`layer_order.json` |
-| 来源 | 由维护者（传说圣剑使）用 GPT 按下述角色设定的三视图描摹生成（3072 画布） |
-| 角色原设 | 澜月（上善无影）· [Pal-AI-Lab/Coopanion](https://github.com/Pal-AI-Lab/Coopanion) 的 `cortico-world-desktop-pet` 分包 |
-| DeepSeek 女仆二创 | ZipZipPipe |
-| 原素材许可 | **AGPL-3.0-or-later** |
+| 来源 | 由维护者（传说圣剑使）用 GPT 依据自绘三视图逐件描摹生成（3072 画布） |
+| 权属 | **本项目自有素材**：仓库内不含任何第三方角色素材文件 |
+| 沿革 | 早期版本曾使用 [Pal-AI-Lab/Coopanion](https://github.com/Pal-AI-Lab/Coopanion) 的「澜月（上善无影）」分件（DeepSeek 女仆二创 ZipZipPipe，AGPL-3.0-or-later），已整体移除 |
 
-说明：本版分件是照着上述二创设定重绘的作品，仅随本程序做个人使用；
-公开分发或商用前，请自行确认与原素材 AGPL-3.0-or-later 条款的关系
-（AGPL 要求分发二进制时提供完整对应源码）。
+说明：现行分件为 AI 生成的再绘制，未复制、未包含原 Coopanion 素材的任何文件或数据，
+因此不继承其 AGPL-3.0-or-later 许可；原 `LICENSE-AGPL-3.0.txt` 已随素材一并删除。
+形象设定在沿革上与该角色有渊源，特此致谢。
 
 ## 不在本仓库中的素材
 
