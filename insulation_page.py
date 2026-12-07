@@ -238,7 +238,12 @@ QListWidget#voltList::item { padding: 6px 4px; }
 QListWidget#voltList::item:hover { background: #F1F9F8; }
 QTableWidget#levelTable {
     font-size: 10.5pt; background: transparent;
-    border: 1px solid #000000; gridline-color: transparent; color: #1B3A38;
+    /* 只保留左边和上边：右边、下边由最后一列/最后一行的 item 边框提供，
+       否则表格外框会和 item 边框贴在一起，出现双线重影 */
+    border: none;
+    border-left: 1px solid #000000;
+    border-top: 1px solid #000000;
+    gridline-color: transparent; color: #1B3A38;
 }
 QTableWidget#levelTable::item {
     border-right: 1px solid #000000;
