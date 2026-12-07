@@ -237,20 +237,16 @@ QListWidget#voltList {
 QListWidget#voltList::item { padding: 6px 4px; }
 QListWidget#voltList::item:hover { background: #F1F9F8; }
 QTableWidget#levelTable {
-    font-size: 10.5pt; background: transparent;
+    font-size: 10.5pt; background: #FFFFFF;
     border: none; gridline-color: transparent; color: #1B3A38;
-}
-QTableWidget#levelTable::item {
-    border-right: 1px solid #000000;
-    border-bottom: 1px solid #000000;
-}
-QFrame#tblWrap {
-    border: 1px solid #000000; background: transparent;
+    alternate-background-color: #F2FAF9;
 }
 QHeaderView::section {
     font-family: "Microsoft YaHei UI"; font-size: 9.5pt;
-    background: #EAF4F3; border: none; border-right: 1px solid #000000;
-    border-bottom: 1px solid #000000; padding: 5px; color: #32625F;
+    background: #EAF4F3; border: none; padding: 5px; color: #32625F;
+}
+QFrame#tblWrap {
+    border: 1px solid #000000; background: transparent;
 }
 QHeaderView::section:first { border-left: 1px solid #000000; }
 QFrame#insCard {
@@ -509,7 +505,8 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         table.setWordWrap(False)
-        table.setShowGrid(True)
+        table.setShowGrid(False)
+        table.setAlternatingRowColors(True)
         # 高度钉死，宽度必须跟着卡片走，否则 Stretch 列不会重算、表格右半边空着
         table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         # 列宽已经自适应铺满，滚动条只会留一条难看的槽
