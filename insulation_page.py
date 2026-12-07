@@ -237,18 +237,24 @@ QListWidget#voltList {
 QListWidget#voltList::item { padding: 6px 4px; }
 QListWidget#voltList::item:hover { background: #F1F9F8; }
 QTableWidget#levelTable {
-    font-size: 10.5pt; background: #FFFFFF; border: 1px solid #D3E7E5;
-    border-radius: 10px; gridline-color: #E6F2F1; color: #1B3A38;
+    font-size: 10.5pt; background: transparent; border: none;
+    gridline-color: #EDF5F4; color: #1B3A38;
 }
 QHeaderView::section {
     font-family: "Microsoft YaHei UI"; font-size: 9.5pt;
-    background: #F3FAF9; border: none; border-bottom: 1px solid #DCEBE9;
-    padding: 4px; color: #32625F;
+    background: #EAF4F3; border: none; border-bottom: 1px solid #D3E7E5;
+    padding: 5px; color: #32625F;
 }
+QFrame#insCard {
+    background: #FFFFFF; border: 1px solid #E3EFEE; border-radius: 12px;
+}
+QWidget#insulationPage { background: #F7FBFA; }
+QScrollArea#tableScroll { background: transparent; border: none; }
 """
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
+        self.setObjectName("insulationPage")
         self._results = []
         self._build()
         self.setStyleSheet(self.PAGE_QSS.replace("Microsoft YaHei UI", _UI_FONT))
@@ -326,10 +332,11 @@ QHeaderView::section {
         body.addWidget(self.list)
 
         self.grid_host = QWidget()
+        self.grid_host.setObjectName("gridHost")
         self.grid = QGridLayout(self.grid_host)
         self.grid.setContentsMargins(0, 0, 0, 0)
-        self.grid.setHorizontalSpacing(10)
-        self.grid.setVerticalSpacing(10)
+        self.grid.setHorizontalSpacing(14)
+        self.grid.setVerticalSpacing(14)
         self.grid.setColumnStretch(0, 1)
         self.grid.setColumnStretch(1, 1)
 
@@ -338,6 +345,7 @@ QHeaderView::section {
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.scroll.setWidget(self.grid_host)
+        self.scroll.viewport().setStyleSheet("background: transparent;")
 
         right_col = QVBoxLayout()
         right_col.setSpacing(8)
@@ -443,9 +451,10 @@ QHeaderView::section {
             self.computed.emit(len(results))
 
     def _make_card(self, result) -> QWidget:
-        card = QWidget()
+        card = QFrame()
+        card.setObjectName("insCard")
         lay = QVBoxLayout(card)
-        lay.setContentsMargins(0, 0, 0, 8)
+        lay.setContentsMargins(12, 10, 12, 12)
         lay.setSpacing(6)
 
         head = QHBoxLayout()
@@ -470,19 +479,26 @@ QHeaderView::section {
         lay.addWidget(table)
         # 卡片高度钉死，否则 QGridLayout 会把卡片拉高，
         # QVBoxLayout 把多出来的高度摊到标题和表格之间
-        card.setFixedHeight(head_widget.height() + lay.spacing() + table.height()
-                            + lay.contentsMargins().bottom())
+        margins = lay.contentsMargins()
+        card.setFixedHeight(margins.top() + head_widget.height() + lay.spacing()
+                            + table.height() + margins.bottom())
         return card
 
     def _make_table(self) -> QTableWidget:
         table = QTableWidget()
         table.setObjectName("levelTable")
+        table.setFrameShape(QFrame.Shape.NoFrame)
         table.verticalHeader().setVisible(False)
         table.horizontalHeader().setVisible(True)
         table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         table.setWordWrap(False)
         table.setShowGrid(True)
+        # 高度钉死，宽度必须跟着卡片走，否则 Stretch 列不会重算、表格右半边空着
+        table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        # 列宽已经自适应铺满，滚动条只会留一条难看的槽
+        table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         return table
 
     def _fill(self, table: QTableWidget, result) -> None:
@@ -520,8 +536,6 @@ QHeaderView::section {
         table.resizeRowsToContents()
         height = table.horizontalHeader().height()
         height += sum(table.rowHeight(r) for r in range(table.rowCount()))
-        # 列宽可能超出半宽卡片，要给横向滚动条留位置，否则最后一行被切
-        height += table.horizontalScrollBar().sizeHint().height()
         height += 4
         table.setFixedHeight(height)
 
