@@ -238,18 +238,19 @@ QListWidget#voltList::item { padding: 6px 4px; }
 QListWidget#voltList::item:hover { background: #F1F9F8; }
 QTableWidget#levelTable {
     font-size: 10.5pt; background: transparent; border: none;
-    gridline-color: #A8CFCA; color: #1B3A38;
+    gridline-color: #000000; color: #1B3A38;
 }
 QTableWidget#levelTable::item {
-    border: 1px solid #A8CFCA;
+    border: 1px solid #000000;
 }
 QHeaderView::section {
     font-family: "Microsoft YaHei UI"; font-size: 9.5pt;
-    background: #E4F1F0; border: none; border-bottom: 1px solid #8FBDB7;
-    padding: 5px; color: #32625F;
+    background: #EAF4F3; border: none; border-right: 1px solid #000000;
+    border-bottom: 1px solid #000000; padding: 5px; color: #32625F;
 }
+QHeaderView::section:first { border-left: 1px solid #000000; }
 QFrame#insCard {
-    background: #FFFFFF; border: 1px solid #CFE3DF; border-radius: 12px;
+    background: #FFFFFF; border: 2px solid #B7D6D1; border-radius: 12px;
 }
 QWidget#insulationPage { background: #F7FBFA; }
 QScrollArea#tableScroll { background: transparent; border: none; }
