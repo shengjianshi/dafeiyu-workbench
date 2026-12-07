@@ -542,9 +542,7 @@ Python 3.12 · PyQt6 6.12（<b>不含 QtWebEngine</b>）<br>
 角色原设：<b>「溟月」（上善无形）</b>　·　DeepSeek 女仆装二创参考：<b>ZipZipPipe</b><br>
 形象出处：<a href="https://github.com/Pal-AI-Lab/Coopanion">Coopanion</a>（Pal-AI-Lab）的
 「DeepSeek 大肥鱼」桌宠形象。围裙上的标志是 <b>DeepSeek 图形商标</b>，
-商标归其所有者，不代表任何背书。<br>
-本版 3072 分件（39 层透明 PNG）由维护者用 GPT 依据自绘三视图逐件描摹生成，
-未包含上游素材文件；上游已将形象素材排除在其 AGPL 授权之外。</p>
+商标归其所有者，不代表任何背书。</p>
 <p><b style="color:#1B3A38;">说 明</b><br>
 本程序仅供私人使用，不对外发布或销售。<br>
 经典雪碧图版已封存（仅本地保留，不进仓库、不进 exe）。<br>

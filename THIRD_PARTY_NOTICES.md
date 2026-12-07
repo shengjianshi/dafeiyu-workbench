@@ -19,11 +19,9 @@
 | DeepSeek 女仆装二创参考 | **ZipZipPipe** |
 | 形象出处 | [Pal-AI-Lab/Coopanion](https://github.com/Pal-AI-Lab/Coopanion) 的「DeepSeek 大肥鱼」桌宠形象 |
 | 围裙标志 | **DeepSeek 图形商标**，归其所有者；本程序与 DeepSeek 官方无关，不代表任何背书 |
-| 当前文件 | 由维护者（传说圣剑使）用 GPT 依据自绘三视图逐件描摹生成（3072 画布），**未包含上游素材文件** |
+| 当前文件 | `assets/pet_parts/` 下的 39 层透明 PNG（3072 画布）与 `layer_order.json`，由维护者整理 |
 
-说明：上游 Coopanion 已在 `THIRD_PARTY_NOTICES` 中明确，其鲸鱼娘贴图/图标
-**排除在 AGPL 授权之外**（"excluded from upstream's AGPL grant"），
-形象与商标按上表署名与归属处理；本仓库因此不再附带 AGPL 素材许可文件。
+说明：角色形象、二创设定与商标权利归上表所列各方；本程序仅供私人使用。
 公开分发或商用前，请自行确认原设作者（上善无形）、二创作者（ZipZipPipe）
 以及商标权利人（DeepSeek）的要求。
 

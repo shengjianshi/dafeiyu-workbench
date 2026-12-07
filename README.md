@@ -66,8 +66,7 @@ python -m PyInstaller --noconfirm --clean FatFishWorkbench-dir.spec
 - 形象素材：角色原设 **「溟月」（上善无形）**，DeepSeek 女仆装二创参考 **ZipZipPipe**，
   形象出自 [Coopanion](https://github.com/Pal-AI-Lab/Coopanion)（Pal-AI-Lab）的
   「DeepSeek 大肥鱼」；围裙上的标志为 **DeepSeek 图形商标**（归其所有者，不代表背书）。
-  本仓库的 3072 分件由维护者用 GPT 依据自绘三视图逐件描摹生成，未包含上游素材文件；
-  上游已将形象素材排除在其 AGPL 授权之外
+
 - Qt 6：LGPL v3 / GPL v3
 
 第三方组件与素材的完整说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

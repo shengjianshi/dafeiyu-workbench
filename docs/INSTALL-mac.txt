@@ -54,6 +54,5 @@
 代码 GPL-3.0。
 形象：角色原设「溟月」（上善无形），DeepSeek 女仆装二创参考 ZipZipPipe，
 出自 Coopanion（Pal-AI-Lab）的「DeepSeek 大肥鱼」；围裙标志为 DeepSeek 图形商标。
-本包分件由维护者依自绘三视图描摹生成，未包含上游素材文件。
 
 源码：https://github.com/shengjianshi/dafeiyu-workbench
