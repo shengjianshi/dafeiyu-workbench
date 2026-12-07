@@ -630,7 +630,9 @@ def _make_splash(app: QApplication) -> QSplashScreen | None:
 
 
 class _SplashCloser(QObject):
-    """加载期间主窗小尺寸藏在启动页下；等它画好 → 最大化 + 撤图（同一批处理，不闪）。"""
+    """加载期间主窗缩在启动页下；等它画好 → 最大化 + 撤图（同一轮事件，不闪）。"""
+
+    min_size: tuple[int, int] = (1100, 720)
 
     def __init__(self, app: QApplication, splash: QSplashScreen | None, window) -> None:
         super().__init__(window)
@@ -645,15 +647,17 @@ class _SplashCloser(QObject):
         if self._done:
             return
         self._done = True
-        if self._splash is not None:
-            try:
-                # 同一轮事件里完成：主窗最大化 + 关启动页，窗口系统只看到最终状态
-                self._window.showMaximized()
+        try:
+            self._window.showMaximized()
+            mw, mh = _SplashCloser.min_size
+            if mw > 1 or mh > 1:
+                self._window.setMinimumSize(mw, mh)   # 恢复正常最小尺寸
+            if self._splash is not None:
                 self._splash.close()
                 self._splash.deleteLater()
-            except RuntimeError:   # 对象已被销毁
-                pass
-            self._splash = None
+        except RuntimeError:   # 对象已被销毁
+            pass
+        self._splash = None
 
     def eventFilter(self, obj: QObject, ev: QEvent) -> bool:  # noqa: N802
         if not self._done and ev.type() == QEvent.Type.Paint:
@@ -680,12 +684,16 @@ def main() -> None:
         raise
 
     def _reveal() -> None:
-        """加载完成：主窗先小尺寸藏在启动页下，画好首帧后最大化 + 撤图。"""
+        """加载期把主窗缩到启动页里面（连标题栏都盖住），加载完再最大化。"""
         if splash is not None:
-            # 内缩 10px，保证窗框完全被启动页盖住，不会在四边露出来
-            geo = splash.geometry().adjusted(10, 10, -10, -10)
-            window.setGeometry(geo)
-        window.show()               # 小尺寸；被置顶的启动页完全挡住
+            # 主窗默认最小尺寸 1100×720，比启动页还高，所以临时放开限制；
+            # Qt 的 setGeometry 设的是客户区，窗框画在外面 → 客户区再往里缩 40~70px。
+            _SplashCloser.min_size = (window.minimumWidth(), window.minimumHeight())
+            window.setMinimumSize(1, 1)
+            window.setGeometry(splash.geometry().adjusted(40, 70, -40, -40))
+        window.show()               # 小窗，连同标题栏都被启动页盖住
+        if splash is not None:
+            splash.raise_()         # 确保启动页压在小窗上面
         _SplashCloser(app, splash, window)
 
     QTimer.singleShot(0, _reveal)
