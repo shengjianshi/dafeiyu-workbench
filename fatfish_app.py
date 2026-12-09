@@ -425,7 +425,7 @@ class MainWindow(QMainWindow):
         box = QTextBrowser()
         box.setObjectName("aboutBox")
         box.setOpenExternalLinks(True)
-        box.setFont(QFont(UI_FONT, 10))
+        box.setFont(QFont(UI_FONT, 11))
         box.document().setDefaultStyleSheet("a { color: #006E6B; text-decoration: none; }")
         box.setHtml(ABOUT_HTML)
         lay.addWidget(box, 1)
@@ -576,48 +576,48 @@ Python 3.12 · PyQt6 6.12（<b>不含 QtWebEngine</b>）<br>
 STYLE = """
 QWidget#central { background: #F0F8F7; }
 QFrame#header { background: #006E6B; }
-QLabel#title { color: #FFFFFF; font-family: "Microsoft YaHei UI"; font-size: 16pt; font-weight: 600; }
-QLabel#version { color: #A9D8D5; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
-QLabel#headerHint { color: #D6EDEB; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QLabel#title { color: #FFFFFF; font-family: "Microsoft YaHei UI"; font-size: 17pt; font-weight: 600; }
+QLabel#version { color: #A9D8D5; font-family: "Microsoft YaHei UI"; font-size: 10pt; }
+QLabel#headerHint { color: #D6EDEB; font-family: "Microsoft YaHei UI"; font-size: 10pt; }
 QFrame#card { background: transparent; border-radius: 14px; }
 QFrame#fnArea { background: transparent; }
-QLabel#panelTitle { color: #1B3A38; font-family: "Microsoft YaHei UI"; font-size: 13pt; font-weight: 600; }
-QLabel#panelSub { color: #6F8F8C; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
-QPushButton#fnBtn { background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 14px; color: #1B3A38; font-family: "Microsoft YaHei UI"; font-size: 11pt; text-align: left; padding-left: 20px; }
+QLabel#panelTitle { color: #1B3A38; font-family: "Microsoft YaHei UI"; font-size: 14pt; font-weight: 600; }
+QLabel#panelSub { color: #6F8F8C; font-family: "Microsoft YaHei UI"; font-size: 10pt; }
+QPushButton#fnBtn { background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 14px; color: #1B3A38; font-family: "Microsoft YaHei UI"; font-size: 12pt; text-align: left; padding-left: 20px; }
 QPushButton#fnBtn:hover { background: #F1F9F8; border-color: #7FC9C5; }
 QPushButton#fnBtn:pressed { background: #E3F4F2; }
-QPushButton#fnBtnDisabled { background: #FAFDFD; border: 1px dashed #E2EFEE; border-radius: 14px; color: #B4CFCC; font-family: "Microsoft YaHei UI"; font-size: 10pt; text-align: left; padding-left: 20px; }
+QPushButton#fnBtnDisabled { background: #FAFDFD; border: 1px dashed #E2EFEE; border-radius: 14px; color: #B4CFCC; font-family: "Microsoft YaHei UI"; font-size: 11pt; text-align: left; padding-left: 20px; }
 QPushButton#fnBtn { text-align: left; padding: 0px; }
-QPushButton#fnBtn QLabel#fnTitle { color: #1B3A38; font-family: "Microsoft YaHei UI"; font-size: 10.5pt; font-weight: 600; background: transparent; }
-QPushButton#fnBtn QLabel#fnSub { color: #6F8F8C; font-family: "Microsoft YaHei UI"; font-size: 8.5pt; background: transparent; }
-QPushButton#fnBtnDisabled QLabel#fnTitle { color: #B4CFCC; font-family: "Microsoft YaHei UI"; font-size: 10.5pt; font-weight: 600; background: transparent; }
-QPushButton#fnBtnDisabled QLabel#fnSub { color: #C6DBD8; font-family: "Microsoft YaHei UI"; font-size: 8.5pt; background: transparent; }
-QPushButton#backBtn { background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 9px; color: #477C79; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QPushButton#fnBtn QLabel#fnTitle { color: #1B3A38; font-family: "Microsoft YaHei UI"; font-size: 11.5pt; font-weight: 600; background: transparent; }
+QPushButton#fnBtn QLabel#fnSub { color: #6F8F8C; font-family: "Microsoft YaHei UI"; font-size: 9.5pt; background: transparent; }
+QPushButton#fnBtnDisabled QLabel#fnTitle { color: #B4CFCC; font-family: "Microsoft YaHei UI"; font-size: 11.5pt; font-weight: 600; background: transparent; }
+QPushButton#fnBtnDisabled QLabel#fnSub { color: #C6DBD8; font-family: "Microsoft YaHei UI"; font-size: 9.5pt; background: transparent; }
+QPushButton#backBtn { background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 9px; color: #477C79; font-family: "Microsoft YaHei UI"; font-size: 10pt; }
 QPushButton#backBtn:hover { background: #F1F9F8; border-color: #7FC9C5; color: #1B3A38; }
 QPushButton#backBtn:pressed { background: #E3F4F2; }
-QTextBrowser#aboutBox { background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 12px; padding: 14px 16px; color: #4F8481; font-family: "Microsoft YaHei UI"; font-size: 9.5pt; selection-background-color: #BEE6E3; selection-color: #1B3A38; }
-QListWidget#voltList { background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 10px; padding: 6px; color: #1B3A38; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QTextBrowser#aboutBox { background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 12px; padding: 14px 16px; color: #4F8481; font-family: "Microsoft YaHei UI"; font-size: 10.5pt; selection-background-color: #BEE6E3; selection-color: #1B3A38; }
+QListWidget#voltList { background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 10px; padding: 6px; color: #1B3A38; font-family: "Microsoft YaHei UI"; font-size: 10pt; }
 QListWidget#voltList::item { padding: 5px 2px; }
 QListWidget#voltList::item:hover { background: #F1F9F8; }
 QListWidget#voltList::item:selected { background: #E5F4F2; color: #1B3A38; }
-QTableWidget#clearTable, QTableWidget#levelTable { background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 10px; gridline-color: #E6F2F1; color: #1B3A38; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
-QComboBox#placeCombo { background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 9px; color: #1B3A38; font-family: "Microsoft YaHei UI"; font-size: 9pt; padding: 4px 8px; }
+QTableWidget#clearTable, QTableWidget#levelTable { background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 10px; gridline-color: #E6F2F1; color: #1B3A38; font-family: "Microsoft YaHei UI"; font-size: 10pt; }
+QComboBox#placeCombo { background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 9px; color: #1B3A38; font-family: "Microsoft YaHei UI"; font-size: 10pt; padding: 4px 8px; }
 QComboBox#placeCombo::drop-down { border: none; width: 18px; }
 QComboBox#placeCombo QAbstractItemView { background: #FFFFFF; border: 1px solid #D3E7E5; selection-background-color: #E5F4F2; selection-color: #1B3A38; }
-QLabel#tableCaption { color: #4F8481; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
-QPushButton#toolBtn { background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 9px; color: #477C79; font-family: "Microsoft YaHei UI"; font-size: 9pt; padding: 0 12px; }
+QLabel#tableCaption { color: #4F8481; font-family: "Microsoft YaHei UI"; font-size: 10pt; }
+QPushButton#toolBtn { background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 9px; color: #477C79; font-family: "Microsoft YaHei UI"; font-size: 10pt; padding: 0 12px; }
 QPushButton#toolBtn:hover { background: #F1F9F8; border-color: #7FC9C5; color: #1B3A38; }
 QPushButton#toolBtn:pressed { background: #E3F4F2; }
 QPushButton#toolBtn:disabled { background: #FAFDFD; border-color: #E9F1F7; color: #B4CFCC; }
-QPushButton#stepBtn { background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 9px; color: #477C79; font-family: "Microsoft YaHei UI"; font-size: 13pt; font-weight: 600; padding-bottom: 2px; }
+QPushButton#stepBtn { background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 9px; color: #477C79; font-family: "Microsoft YaHei UI"; font-size: 14pt; font-weight: 600; padding-bottom: 2px; }
 QPushButton#stepBtn:hover { background: #F1F9F8; border-color: #7FC9C5; color: #1B3A38; }
 QPushButton#stepBtn:pressed { background: #E3F4F2; }
-QSpinBox#altSpin { background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 9px; color: #1B3A38; font-family: "Microsoft YaHei UI"; font-size: 9pt; padding: 4px 6px; selection-background-color: #BEE6E3; selection-color: #1B3A38; }
-QPlainTextEdit#notes { background: #FAFDFD; border: 1px solid #E2EFEE; border-radius: 10px; color: #4F8481; font-family: "Microsoft YaHei UI"; font-size: 8.5pt; }
-QStatusBar { background: #E5F4F2; border-top: 1px solid #DCEBF5; color: #4F8481; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
-QStatusBar QLabel { color: #4F8481; font-family: "Microsoft YaHei UI"; font-size: 9pt; padding-left: 6px; }
+QSpinBox#altSpin { background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 9px; color: #1B3A38; font-family: "Microsoft YaHei UI"; font-size: 10pt; padding: 4px 6px; selection-background-color: #BEE6E3; selection-color: #1B3A38; }
+QPlainTextEdit#notes { background: #FAFDFD; border: 1px solid #E2EFEE; border-radius: 10px; color: #4F8481; font-family: "Microsoft YaHei UI"; font-size: 9.5pt; }
+QStatusBar { background: #E5F4F2; border-top: 1px solid #DCEBF5; color: #4F8481; font-family: "Microsoft YaHei UI"; font-size: 10pt; }
+QStatusBar QLabel { color: #4F8481; font-family: "Microsoft YaHei UI"; font-size: 10pt; padding-left: 6px; }
 QStatusBar::item { border: none; }
-QPushButton#animBtn { background: #F1F9F8; border: 1px solid #7FC9C5; border-radius: 10px; color: #3A6B8C; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QPushButton#animBtn { background: #F1F9F8; border: 1px solid #7FC9C5; border-radius: 10px; color: #3A6B8C; font-family: "Microsoft YaHei UI"; font-size: 10pt; }
 QPushButton#animBtn:hover { background: #E8F6FF; border-color: #6FC7EC; }
 QPushButton#animBtn:pressed { background: #D9EEFF; }
 QPushButton#animBtn:disabled { background: #FAFDFD; border: 1px dashed #E2EFEE; color: #B9CEDA; }
@@ -679,7 +679,7 @@ def main() -> None:
     app = QApplication(sys.argv)
     app.setApplicationName("大肥鱼工作台")
     app.setStyleSheet(STYLE)
-    app.setFont(QFont(UI_FONT, 10))
+    app.setFont(QFont(UI_FONT, 11))
 
     # ① 先出启动页：后续所有耗时都发生在这张图底下
     splash = _make_splash(app)
