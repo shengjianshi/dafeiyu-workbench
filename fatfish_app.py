@@ -355,41 +355,48 @@ class MainWindow(QMainWindow):
         lay.addLayout(head)
 
         grid = QGridLayout()
-        grid.setSpacing(14)
+        grid.setSpacing(12)
+        grid.setContentsMargins(0, 0, 0, 0)
 
-        self.clearance_btn = QPushButton("净距计算 · 配电装置海拔修正")
-        self.clearance_btn.setObjectName("fnBtn")
-        self.clearance_btn.setFixedHeight(84)
-        self.clearance_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.clearance_btn.clicked.connect(self.open_clearance)
-        grid.addWidget(self.clearance_btn, 0, 0)
+        self.clearance_btn = self._fn_card("净距计算", "配电装置海拔修正", self.open_clearance)
+        self.insulation_btn = self._fn_card("绝缘水平", "Q/GDW 13001-2025", self.open_insulation)
+        self.about_btn = self._fn_card("关于", "版本 · 版权 · 制作", self.open_about)
+        more = self._fn_card("更多功能", "待开发", enabled=False)
 
-        self.about_btn = QPushButton("关于 · 版本 / 版权 / 制作")
-        self.about_btn.setObjectName("fnBtn")
-        self.about_btn.setFixedHeight(84)
-        self.about_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.about_btn.clicked.connect(self.open_about)
-        grid.addWidget(self.about_btn, 1, 0)
-
-        self.insulation_btn = QPushButton("设备绝缘水平 · Q/GDW 13001-2025")
-        self.insulation_btn.setObjectName("fnBtn")
-        self.insulation_btn.setFixedHeight(84)
-        self.insulation_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.insulation_btn.clicked.connect(self.open_insulation)
-        grid.addWidget(self.insulation_btn, 0, 1)
-
-        more = QPushButton("更多功能 · 待开发")
-        more.setObjectName("fnBtnDisabled")
-        more.setFixedHeight(84)
-        more.setEnabled(False)
-        grid.addWidget(more, 1, 1)
-
-        grid.setColumnStretch(0, 1)
-        grid.setColumnStretch(1, 1)
+        for col, widget in enumerate((self.clearance_btn, self.insulation_btn,
+                                      self.about_btn, more)):
+            grid.addWidget(widget, 0, col)
+            grid.setColumnStretch(col, 1)
 
         lay.addLayout(grid)
         lay.addStretch(1)
         return page
+
+    def _fn_card(self, title: str, sub: str, slot=None, enabled: bool = True) -> QPushButton:
+        """功能卡：上标题、下说明，居中偏左；点整块都能进。"""
+        btn = QPushButton()
+        btn.setObjectName("fnBtn" if enabled else "fnBtnDisabled")
+        btn.setCursor(Qt.CursorShape.PointingHandCursor if enabled else Qt.CursorShape.ArrowCursor)
+        btn.setEnabled(enabled)
+        btn.setFixedHeight(78)
+        btn.setMinimumWidth(120)
+        btn.setToolTip(f"{title} · {sub}")
+        btn.setAccessibleName(f"{title} {sub}")
+        box = QVBoxLayout(btn)
+        box.setContentsMargins(14, 10, 12, 9)
+        box.setSpacing(3)
+        lab_t = QLabel(title)
+        lab_t.setObjectName("fnTitle")
+        lab_s = QLabel(sub)
+        lab_s.setObjectName("fnSub")
+        for lab in (lab_t, lab_s):
+            lab.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        box.addWidget(lab_t)
+        box.addWidget(lab_s)
+        box.addStretch(1)
+        if enabled and slot is not None:
+            btn.clicked.connect(slot)
+        return btn
 
     def _build_about_page(self) -> QWidget:
         page = QWidget()
@@ -580,6 +587,11 @@ QPushButton#fnBtn { background: #FFFFFF; border: 1px solid #D3E7E5; border-radiu
 QPushButton#fnBtn:hover { background: #F1F9F8; border-color: #7FC9C5; }
 QPushButton#fnBtn:pressed { background: #E3F4F2; }
 QPushButton#fnBtnDisabled { background: #FAFDFD; border: 1px dashed #E2EFEE; border-radius: 14px; color: #B4CFCC; font-family: "Microsoft YaHei UI"; font-size: 10pt; text-align: left; padding-left: 20px; }
+QPushButton#fnBtn { text-align: left; padding: 0px; }
+QPushButton#fnBtn QLabel#fnTitle { color: #1B3A38; font-family: "Microsoft YaHei UI"; font-size: 10.5pt; font-weight: 600; background: transparent; }
+QPushButton#fnBtn QLabel#fnSub { color: #6F8F8C; font-family: "Microsoft YaHei UI"; font-size: 8.5pt; background: transparent; }
+QPushButton#fnBtnDisabled QLabel#fnTitle { color: #B4CFCC; font-family: "Microsoft YaHei UI"; font-size: 10.5pt; font-weight: 600; background: transparent; }
+QPushButton#fnBtnDisabled QLabel#fnSub { color: #C6DBD8; font-family: "Microsoft YaHei UI"; font-size: 8.5pt; background: transparent; }
 QPushButton#backBtn { background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 9px; color: #477C79; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
 QPushButton#backBtn:hover { background: #F1F9F8; border-color: #7FC9C5; color: #1B3A38; }
 QPushButton#backBtn:pressed { background: #E3F4F2; }
