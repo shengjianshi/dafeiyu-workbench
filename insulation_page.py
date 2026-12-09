@@ -21,12 +21,12 @@ from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
 from PyQt6.QtCore import QMimeData, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QBrush, QColor, QFont, QFontMetrics
+from PyQt6.QtGui import QBrush, QColor, QFont, QFontMetrics, QPalette
 from PyQt6.QtWidgets import (
-    QAbstractItemView, QApplication, QComboBox, QFileDialog, QFrame,
-    QGridLayout, QHBoxLayout, QHeaderView, QLabel, QListWidget, QListWidgetItem,
-    QMenu, QPushButton, QScrollArea, QSizePolicy, QSpacerItem, QTableWidget,
-    QTableWidgetItem, QToolButton, QVBoxLayout, QWidget,
+    QAbstractItemView, QApplication, QCheckBox, QComboBox, QFileDialog,
+    QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QListWidget,
+    QListWidgetItem, QPushButton, QScrollArea, QSizePolicy, QSpacerItem,
+    QStyleFactory, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 # 平台字体：Windows 雅黑 / macOS 苹方 / Linux 思源黑体
@@ -69,11 +69,11 @@ COLUMNS = 2                     # 右侧两列
 # 6 类设备列（「高压电器」是「开关设备 + 互感器」的合并列）
 COLUMN_CHOICES = [
     ("变压器", "变压器"),
-    ("高压电器", "高压电器（开关+互感器）"),
+    ("高压电器", "高压电器"),
     ("开关设备", "开关设备"),
     ("互感器", "互感器"),
     ("避雷器", "避雷器"),
-    ("支柱绝缘子（湿）", "支柱绝缘子（湿）"),
+    ("支柱绝缘子（湿）", "支柱"),
 ]
 DEFAULT_COLUMN_KEYS = {"变压器", "高压电器", "避雷器", "支柱绝缘子（湿）"}
 
@@ -231,19 +231,10 @@ QPushButton#copyBtn {
 }
 QPushButton#copyBtn:hover { background: #EAF6F4; border-color: #7FC9C5; color: #1B3A38; }
 QPushButton#copyBtn:pressed { background: #DFF1EE; }
-QToolButton#colBtn {
-    font-size: 11pt; background: #F7FBFA; border: 1px solid #D3E7E5;
-    border-radius: 8px; color: #477C79; padding: 3px 14px;
+QCheckBox#colCheck {
+    font-size: 11pt; color: #477C79; spacing: 5px;
 }
-QToolButton#colBtn:hover { background: #EAF6F4; border-color: #7FC9C5; color: #1B3A38; }
-QToolButton#colBtn::menu-indicator { image: none; }
-QMenu {
-    background: #FFFFFF; border: 1px solid #CFE3DF; border-radius: 8px;
-    padding: 4px; color: #1B3A38; font-size: 11pt;
-}
-QMenu::item { padding: 5px 26px 5px 10px; border-radius: 6px; }
-QMenu::item:selected { background: #DCEFEC; }
-QMenu::indicator { width: 14px; height: 14px; }
+QCheckBox#colCheck:hover { color: #1B3A38; }
 QComboBox#bandCombo {
     font-family: "SimHei"; font-size: 12.5pt; background: #FFFFFF;
     border: 1px solid #D3E7E5; border-radius: 9px; padding: 3px 8px;
@@ -351,33 +342,35 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         self.band_hint.setObjectName("bandHint")
         self.band_hint.setVisible(False)
 
-        # 「列」按钮：6 类设备可勾选，勾了哪类表里才出现哪列
-        self.col_btn = QToolButton()
-        self.col_btn.setObjectName("colBtn")
-        self.col_btn.setText("列")
-        self.col_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self.col_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.col_menu = QMenu(self.col_btn)
-        self._col_actions = {}
+        # 6 类设备列：直接点选的勾选框（和左边电压列表一样的方式）
+        self._col_checks = {}
         self._col_mute = False
-        for key, label in COLUMN_CHOICES:
-            action = self.col_menu.addAction(label)
-            action.setCheckable(True)
-            action.setChecked(key in DEFAULT_COLUMN_KEYS)
-            action.toggled.connect(
-                lambda checked, k=key: self._on_col_toggled(k, checked))
-            self._col_actions[key] = action
-        self.col_btn.setMenu(self.col_menu)
 
         self.msg = QLabel("")
         self.msg.setObjectName("panelSub")
-        self.msg.setMaximumWidth(260)
+        self.msg.setMaximumWidth(220)
         self.word_btn = self._tool("导出 Word", self._export_word)
 
         tools.addWidget(band_title)
         tools.addWidget(self.band_combo)
-        tools.addWidget(self.col_btn)
+        tools.addSpacing(6)
         tools.addWidget(self.band_hint)
+        tools.addSpacing(10)
+        for key, label in COLUMN_CHOICES:
+            check = QCheckBox(label)
+            check.setObjectName("colCheck")
+            check.setStyle(QStyleFactory.create("Fusion"))
+            check.setChecked(key in DEFAULT_COLUMN_KEYS)
+            check.setCursor(Qt.CursorShape.PointingHandCursor)
+            # 勾选框用系统样式，但把高亮色改成本页主题的青绿，别用默认紫粉
+            palette = check.palette()
+            palette.setColor(QPalette.ColorRole.Highlight, QColor("#5AAFA9"))
+            palette.setColor(QPalette.ColorRole.Base, QColor("#FFFFFF"))
+            check.setPalette(palette)
+            check.toggled.connect(
+                lambda checked, k=key: self._on_col_toggled(k, checked))
+            self._col_checks[key] = check
+            tools.addWidget(check)
         tools.addStretch(1)
         tools.addWidget(self.msg)
         tools.addWidget(self.word_btn)
@@ -468,27 +461,27 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         # 「高压电器」与「开关设备 / 互感器」互斥，避免两套列同时出现
         self._col_mute = True
         if checked and key == "高压电器":
-            self._col_actions["开关设备"].setChecked(False)
-            self._col_actions["互感器"].setChecked(False)
+            self._col_checks["开关设备"].setChecked(False)
+            self._col_checks["互感器"].setChecked(False)
         elif checked and key in ("开关设备", "互感器"):
-            self._col_actions["高压电器"].setChecked(False)
+            self._col_checks["高压电器"].setChecked(False)
         self._col_mute = False
         self._rebuild()
 
     def _selected_columns(self) -> List[str]:
         out: List[str] = []
-        if self._col_actions["变压器"].isChecked():
+        if self._col_checks["变压器"].isChecked():
             out.append("变压器")
-        if self._col_actions["高压电器"].isChecked():
+        if self._col_checks["高压电器"].isChecked():
             out.append("高压电器")
         else:
-            if self._col_actions["开关设备"].isChecked():
+            if self._col_checks["开关设备"].isChecked():
                 out.append("开关设备")
-            if self._col_actions["互感器"].isChecked():
+            if self._col_checks["互感器"].isChecked():
                 out.append("互感器")
-        if self._col_actions["避雷器"].isChecked():
+        if self._col_checks["避雷器"].isChecked():
             out.append("避雷器")
-        if self._col_actions["支柱绝缘子（湿）"].isChecked():
+        if self._col_checks["支柱绝缘子（湿）"].isChecked():
             out.append("支柱绝缘子（湿）")
         return out
 
