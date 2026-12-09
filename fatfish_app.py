@@ -86,6 +86,13 @@ LINES = [
     "有活就说话，没活我待机。",
 ]
 
+# 被叫醒时随机说一句
+WAKE_LINES = [
+    "嗯……？我睡着了？主人你怎么不叫我。",
+    "唔……几点了……哦，是主人啊。",
+    "哼，才不是睡迷糊了，我是在闭目养神。",
+]
+
 IDLE_SLEEP_S = 300.0  # 闲置多久打盹（秒）
 IDLE_THINK_S = 30.0   # 闲置多久开始发呆（think 表情）
 PET_ZOOM_HOME = 1.0   # 首页（卡片 460 宽）再小一号
@@ -203,8 +210,8 @@ class MainWindow(QMainWindow):
 
     def _speak(self) -> None:
         if self._asleep:
-            # 睡着时按回车也是先叫醒
-            self._touch()
+            # 睡着时按回车也是先叫醒，顺便听她嘟囔一句
+            self._wake_up()
             return
         line = LINES[self._line_index % len(LINES)]
         self._line_index += 1
@@ -235,8 +242,8 @@ class MainWindow(QMainWindow):
 
     def _on_pet_click(self) -> None:
         if self._asleep:
-            # 睡着时点一下只叫醒，回到待机；这一次不出笑脸
-            self._touch()
+            # 睡着时点一下：叫醒，并嘟囔一句
+            self._wake_up()
             return
         self._touch()
         line = LINES[self._line_index % len(LINES)]
@@ -247,7 +254,7 @@ class MainWindow(QMainWindow):
         self._say(line, word)
 
     def _touch(self) -> None:
-        """记一次互动；睡着的话叫醒。"""
+        """记一次互动；睡着的话叫醒（醒来先打哈欠，不说话）。"""
         self._last_interact = time.monotonic()
         self._next_think_at = IDLE_THINK_S
         if self._asleep:
@@ -255,6 +262,17 @@ class MainWindow(QMainWindow):
             if self.whale is not None and getattr(self.whale, "ok", False):
                 self.whale.do("yawn")   # 醒来先打个哈欠，再回待机
             self.status.showMessage("她醒了")
+
+    def _wake_up(self) -> None:
+        """被叫醒：打哈欠 + 随机嘟囔一句。"""
+        was_asleep = self._asleep
+        self._touch()
+        if not was_asleep:
+            return
+        line = random.choice(WAKE_LINES)
+        if self.whale is not None and getattr(self.whale, "ok", False):
+            self.whale.say(line)
+        self._on_spoke(line)
 
     def _check_idle(self) -> None:
         """闲置：先发呆（think），久了再打盹；点一下或按回车醒。"""
@@ -275,8 +293,7 @@ class MainWindow(QMainWindow):
         if self.whale is None or not getattr(self.whale, "ok", False):
             return
         if self._asleep:
-            self._asleep = False
-            self.whale.do("yawn")
+            self._wake_up()
             self.status.showMessage("调试：她醒了")
         else:
             self._asleep = True
