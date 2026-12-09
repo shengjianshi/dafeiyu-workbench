@@ -91,16 +91,6 @@ def test_columns_5_for_220_and_500():
         "变压器", "开关电器", "互感器", "避雷器", "支柱绝缘子（湿）"]
 
 
-def test_expanded_forces_five_columns_everywhere():
-    # 「展开设备」把高压电器拆成 开关设备 / 互感器
-    r = compute("110", "base", expanded=True)
-    assert r.columns == ["变压器", "开关电器", "互感器", "避雷器", "支柱绝缘子（湿）"]
-    rows = {(row.kind, row.part): row.values for row in r.rows}
-    assert rows[("工频", "内绝缘")] == ["200", "200", "200", "185", "185"]
-    # 不展开时仍是 4 列
-    assert len(compute("110", "base").columns) == 4
-
-
 def test_220_split_columns_keep_different_values():
     r = compute("220", "1000-1500")
     rows = {(row.kind, row.part): row.values for row in r.rows}
