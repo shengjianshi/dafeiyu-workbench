@@ -36,6 +36,18 @@ DASH = "—"
 KIND_ORDER = ("雷电", "工频", "操作")
 PART_ORDER = ("内绝缘", "外绝缘")
 
+# 展示列名 → 原始 8 列的下标
+# 「高压电器」= 开关设备 + 互感器的合并列，故与「开关设备」同取 GIS 那一列
+COLUMN_INDEX: Dict[str, int] = {
+    "变压器": 0,
+    "高压电器": 1,
+    "开关设备": 1,
+    "开关电器": 1,
+    "互感器": 2,
+    "避雷器": 6,
+    "支柱绝缘子（湿）": 7,
+}
+
 
 def _normalize(voltage) -> str:
     """'110kV' / '110J' / 110 / 110.0 → '110'。"""
@@ -136,8 +148,12 @@ def _blank(values: Optional[List[str]]) -> bool:
     return values is None or all(v in (DASH, "", NO_DATA) for v in values)
 
 
-def _values(voltage: str, kind: str, part: str, band: str) -> List[str]:
-    count = len(_columns(voltage))
+def _values(voltage: str, kind: str, part: str, band: str,
+            mapping: Optional[List[int]] = None) -> List[str]:
+    """mapping 为 None 时按默认 4/5 列取；否则按给定下标取。"""
+    if mapping is None:
+        mapping = _column_map(voltage)
+    count = len(mapping)
     inner = T.INNER.get(voltage, {}).get(kind)
     if inner is None:
         return [NO_DATA] * count
@@ -150,27 +166,47 @@ def _values(voltage: str, kind: str, part: str, band: str) -> List[str]:
 
     if _blank(raw):
         return [NO_DATA] * count
-    return [raw[i] for i in _column_map(voltage)]
+    return [raw[i] for i in mapping]
 
 
 # ---------------------------------------------------------------------------
 # 主计算
 # ---------------------------------------------------------------------------
-def compute(voltage, band: str = "base") -> LevelResult:
-    """算一个电压等级、一个海拔段的设备绝缘水平表。"""
+def compute(voltage, band: str = "base",
+            columns: Optional[List[str]] = None) -> LevelResult:
+    """算一个电压等级、一个海拔段的设备绝缘水平表。
+
+    columns 为展示列名列表（如 ["变压器", "避雷器"]）；None 表示默认 4/5 列。
+    """
     key = _normalize(voltage)
     um = um_of(key)
     if band not in T.BAND_LABELS:
         raise ValueError(f"没有这个海拔段：{band}")
 
-    result = LevelResult(voltage_kv=key, um_kv=um, band=band,
-                         columns=_columns(key))
+    if columns is None:
+        cols = _columns(key)
+        mapping = _column_map(key)
+    else:
+        # 220/500 的「高压电器」必须拆开：开关设备与互感器的值不同，
+        # 合成一列会丢数据（如 220kV 雷电 1050 vs 950）
+        cols = []
+        for name in columns:
+            if name == "高压电器" and key in T.SPLIT_COLUMNS:
+                cols.extend(["开关设备", "互感器"])
+            elif name in COLUMN_INDEX:
+                cols.append(name)
+        if not cols:
+            raise ValueError("没有选择任何设备列")
+        mapping = [COLUMN_INDEX[name] for name in cols]
+
+    result = LevelResult(voltage_kv=key, um_kv=um, band=band, columns=cols)
 
     for kind in KIND_ORDER:
         if kind not in T.INNER.get(key, {}):
             continue
         for part in PART_ORDER:
-            result.rows.append(Row(kind, part, _values(key, kind, part, band)))
+            result.rows.append(
+                Row(kind, part, _values(key, kind, part, band, mapping)))
 
     if band == "base":
         result.notes.append("≤1000m：内、外绝缘均取表 3/表 4/表 5 额定值。")

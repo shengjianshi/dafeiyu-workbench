@@ -99,6 +99,34 @@ def test_220_split_columns_keep_different_values():
 
 
 # ---------------------------------------------------------------------------
+# 自定义列（页面上的「列」勾选）
+# ---------------------------------------------------------------------------
+def test_custom_columns_subset():
+    r = compute("110", "base", columns=["变压器", "避雷器"])
+    assert r.columns == ["变压器", "避雷器"]
+    rows = {(row.kind, row.part): row.values for row in r.rows}
+    assert rows[("工频", "内绝缘")] == ["200", "185"]
+
+
+def test_custom_high_voltage_splits_on_220():
+    # 220/500 的「高压电器」必须拆开，否则开关/互感器的差异会被吞掉
+    r = compute("220", "1000-1500", columns=["变压器", "高压电器"])
+    assert r.columns == ["变压器", "开关设备", "互感器"]
+    rows = {(row.kind, row.part): row.values for row in r.rows}
+    assert rows[("雷电", "外绝缘")] == ["1010", "1116", "1010"]
+
+
+def test_custom_high_voltage_kept_on_110():
+    r = compute("110", "base", columns=["变压器", "高压电器"])
+    assert r.columns == ["变压器", "高压电器"]
+
+
+def test_empty_columns_rejected():
+    with pytest.raises(ValueError):
+        compute("110", "base", columns=[])
+
+
+# ---------------------------------------------------------------------------
 # 无数据处理
 # ---------------------------------------------------------------------------
 def test_over_altitude_limit_outer_is_cross():

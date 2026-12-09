@@ -25,8 +25,8 @@ from PyQt6.QtGui import QBrush, QColor, QFont, QFontMetrics
 from PyQt6.QtWidgets import (
     QAbstractItemView, QApplication, QComboBox, QFileDialog, QFrame,
     QGridLayout, QHBoxLayout, QHeaderView, QLabel, QListWidget, QListWidgetItem,
-    QPushButton, QScrollArea, QSizePolicy, QSpacerItem,
-    QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QMenu, QPushButton, QScrollArea, QSizePolicy, QSpacerItem, QTableWidget,
+    QTableWidgetItem, QToolButton, QVBoxLayout, QWidget,
 )
 
 # 平台字体：Windows 雅黑 / macOS 苹方 / Linux 思源黑体
@@ -65,6 +65,17 @@ OTHER_VOLTAGES = ["6", "20", "220", "500", "1000"]
 DEFAULT_VOLTAGE = "110"
 DEFAULT_BAND = "base"
 COLUMNS = 2                     # 右侧两列
+
+# 6 类设备列（「高压电器」是「开关设备 + 互感器」的合并列）
+COLUMN_CHOICES = [
+    ("变压器", "变压器"),
+    ("高压电器", "高压电器（开关+互感器）"),
+    ("开关设备", "开关设备"),
+    ("互感器", "互感器"),
+    ("避雷器", "避雷器"),
+    ("支柱绝缘子（湿）", "支柱绝缘子（湿）"),
+]
+DEFAULT_COLUMN_KEYS = {"变压器", "高压电器", "避雷器", "支柱绝缘子（湿）"}
 
 
 # ---------------------------------------------------------------------------
@@ -220,6 +231,19 @@ QPushButton#copyBtn {
 }
 QPushButton#copyBtn:hover { background: #EAF6F4; border-color: #7FC9C5; color: #1B3A38; }
 QPushButton#copyBtn:pressed { background: #DFF1EE; }
+QToolButton#colBtn {
+    font-size: 11pt; background: #F7FBFA; border: 1px solid #D3E7E5;
+    border-radius: 8px; color: #477C79; padding: 3px 14px;
+}
+QToolButton#colBtn:hover { background: #EAF6F4; border-color: #7FC9C5; color: #1B3A38; }
+QToolButton#colBtn::menu-indicator { image: none; }
+QMenu {
+    background: #FFFFFF; border: 1px solid #CFE3DF; border-radius: 8px;
+    padding: 4px; color: #1B3A38; font-size: 11pt;
+}
+QMenu::item { padding: 5px 26px 5px 10px; border-radius: 6px; }
+QMenu::item:selected { background: #DCEFEC; }
+QMenu::indicator { width: 14px; height: 14px; }
 QComboBox#bandCombo {
     font-family: "SimHei"; font-size: 12.5pt; background: #FFFFFF;
     border: 1px solid #D3E7E5; border-radius: 9px; padding: 3px 8px;
@@ -327,6 +351,24 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         self.band_hint.setObjectName("bandHint")
         self.band_hint.setVisible(False)
 
+        # 「列」按钮：6 类设备可勾选，勾了哪类表里才出现哪列
+        self.col_btn = QToolButton()
+        self.col_btn.setObjectName("colBtn")
+        self.col_btn.setText("列")
+        self.col_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.col_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.col_menu = QMenu(self.col_btn)
+        self._col_actions = {}
+        self._col_mute = False
+        for key, label in COLUMN_CHOICES:
+            action = self.col_menu.addAction(label)
+            action.setCheckable(True)
+            action.setChecked(key in DEFAULT_COLUMN_KEYS)
+            action.toggled.connect(
+                lambda checked, k=key: self._on_col_toggled(k, checked))
+            self._col_actions[key] = action
+        self.col_btn.setMenu(self.col_menu)
+
         self.msg = QLabel("")
         self.msg.setObjectName("panelSub")
         self.msg.setMaximumWidth(260)
@@ -334,6 +376,7 @@ QScrollArea#tableScroll { background: transparent; border: none; }
 
         tools.addWidget(band_title)
         tools.addWidget(self.band_combo)
+        tools.addWidget(self.col_btn)
         tools.addWidget(self.band_hint)
         tools.addStretch(1)
         tools.addWidget(self.msg)
@@ -419,6 +462,36 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         if not getattr(self, "_loading", False):
             self._rebuild()
 
+    def _on_col_toggled(self, key: str, checked: bool) -> None:
+        if self._col_mute:
+            return
+        # 「高压电器」与「开关设备 / 互感器」互斥，避免两套列同时出现
+        self._col_mute = True
+        if checked and key == "高压电器":
+            self._col_actions["开关设备"].setChecked(False)
+            self._col_actions["互感器"].setChecked(False)
+        elif checked and key in ("开关设备", "互感器"):
+            self._col_actions["高压电器"].setChecked(False)
+        self._col_mute = False
+        self._rebuild()
+
+    def _selected_columns(self) -> List[str]:
+        out: List[str] = []
+        if self._col_actions["变压器"].isChecked():
+            out.append("变压器")
+        if self._col_actions["高压电器"].isChecked():
+            out.append("高压电器")
+        else:
+            if self._col_actions["开关设备"].isChecked():
+                out.append("开关设备")
+            if self._col_actions["互感器"].isChecked():
+                out.append("互感器")
+        if self._col_actions["避雷器"].isChecked():
+            out.append("避雷器")
+        if self._col_actions["支柱绝缘子（湿）"].isChecked():
+            out.append("支柱绝缘子（湿）")
+        return out
+
     def _on_band_changed(self, _index: int = 0) -> None:
         self._update_hint()
         self._rebuild()
@@ -446,10 +519,14 @@ QScrollArea#tableScroll { background: transparent; border: none; }
             return
 
         band = self._current_band()
+        columns = self._selected_columns()
+        if not columns:
+            self.spoke.emit("至少勾选一列设备。")
+            return
         results = []
         for voltage in voltages:
             try:
-                results.append(compute_levels(voltage, band))
+                results.append(compute_levels(voltage, band, columns=columns))
             except ValueError as exc:
                 self.failed.emit(str(exc))
                 continue
