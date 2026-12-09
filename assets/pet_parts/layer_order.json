@@ -406,10 +406,10 @@
   "sleep_mouth": {
    "file": "02_表情部件/sleep_mouth.png",
    "bounds": [
-    871,
-    605,
-    895,
-    613
+    864,
+    595,
+    901,
+    621
    ]
   },
   "yawn_mouth": {
