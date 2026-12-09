@@ -66,12 +66,10 @@ DEFAULT_VOLTAGE = "110"
 DEFAULT_BAND = "base"
 COLUMNS = 2                     # 右侧两列
 
-# 6 类设备列（「高压电器」是「开关设备 + 互感器」的合并列）
+# 设备列勾选项（「高压电器」在 220/500 会自动拆成开关设备 + 互感器）
 COLUMN_CHOICES = [
     ("变压器", "变压器"),
     ("高压电器", "高压电器"),
-    ("开关设备", "开关设备"),
-    ("互感器", "互感器"),
     ("避雷器", "避雷器"),
     ("支柱绝缘子（湿）", "支柱"),
 ]
@@ -235,6 +233,9 @@ QCheckBox#colCheck {
     font-size: 11pt; color: #477C79; spacing: 5px;
 }
 QCheckBox#colCheck:hover { color: #1B3A38; }
+QFrame#colCard {
+    background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 10px;
+}
 QComboBox#bandCombo {
     font-family: "SimHei"; font-size: 12.5pt; background: #FFFFFF;
     border: 1px solid #D3E7E5; border-radius: 9px; padding: 3px 8px;
@@ -342,27 +343,20 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         self.band_hint.setObjectName("bandHint")
         self.band_hint.setVisible(False)
 
-        # 6 类设备列：直接点选的勾选框（和左边电压列表一样的方式）
+        # 设备列勾选：用卡片框起来，放在提示右侧的固定位置，
+        # 提示出现/消失时由中间的 stretch 吸收长度变化，卡片不会左右乱动
         self._col_checks = {}
-        self._col_mute = False
-
-        self.msg = QLabel("")
-        self.msg.setObjectName("panelSub")
-        self.msg.setMaximumWidth(220)
-        self.word_btn = self._tool("导出 Word", self._export_word)
-
-        tools.addWidget(band_title)
-        tools.addWidget(self.band_combo)
-        tools.addSpacing(6)
-        tools.addWidget(self.band_hint)
-        tools.addSpacing(10)
+        col_card = QFrame()
+        col_card.setObjectName("colCard")
+        col_lay = QHBoxLayout(col_card)
+        col_lay.setContentsMargins(12, 4, 14, 4)
+        col_lay.setSpacing(12)
         for key, label in COLUMN_CHOICES:
             check = QCheckBox(label)
             check.setObjectName("colCheck")
             check.setStyle(QStyleFactory.create("Fusion"))
             check.setChecked(key in DEFAULT_COLUMN_KEYS)
             check.setCursor(Qt.CursorShape.PointingHandCursor)
-            # 勾选框用系统样式，但把高亮色改成本页主题的青绿，别用默认紫粉
             palette = check.palette()
             palette.setColor(QPalette.ColorRole.Highlight, QColor("#5AAFA9"))
             palette.setColor(QPalette.ColorRole.Base, QColor("#FFFFFF"))
@@ -370,8 +364,20 @@ QScrollArea#tableScroll { background: transparent; border: none; }
             check.toggled.connect(
                 lambda checked, k=key: self._on_col_toggled(k, checked))
             self._col_checks[key] = check
-            tools.addWidget(check)
+            col_lay.addWidget(check)
+
+        self.msg = QLabel("")
+        self.msg.setObjectName("panelSub")
+        self.msg.setMaximumWidth(200)
+        self.word_btn = self._tool("导出 Word", self._export_word)
+
+        tools.addWidget(band_title)
+        tools.addWidget(self.band_combo)
+        tools.addSpacing(6)
+        tools.addWidget(self.band_hint)
         tools.addStretch(1)
+        tools.addWidget(col_card)
+        tools.addSpacing(8)
         tools.addWidget(self.msg)
         tools.addWidget(self.word_btn)
         root.addLayout(tools)
@@ -455,35 +461,12 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         if not getattr(self, "_loading", False):
             self._rebuild()
 
-    def _on_col_toggled(self, key: str, checked: bool) -> None:
-        if self._col_mute:
-            return
-        # 「高压电器」与「开关设备 / 互感器」互斥，避免两套列同时出现
-        self._col_mute = True
-        if checked and key == "高压电器":
-            self._col_checks["开关设备"].setChecked(False)
-            self._col_checks["互感器"].setChecked(False)
-        elif checked and key in ("开关设备", "互感器"):
-            self._col_checks["高压电器"].setChecked(False)
-        self._col_mute = False
+    def _on_col_toggled(self, _key: str, _checked: bool) -> None:
         self._rebuild()
 
     def _selected_columns(self) -> List[str]:
-        out: List[str] = []
-        if self._col_checks["变压器"].isChecked():
-            out.append("变压器")
-        if self._col_checks["高压电器"].isChecked():
-            out.append("高压电器")
-        else:
-            if self._col_checks["开关设备"].isChecked():
-                out.append("开关设备")
-            if self._col_checks["互感器"].isChecked():
-                out.append("互感器")
-        if self._col_checks["避雷器"].isChecked():
-            out.append("避雷器")
-        if self._col_checks["支柱绝缘子（湿）"].isChecked():
-            out.append("支柱绝缘子（湿）")
-        return out
+        return [key for key, _label in COLUMN_CHOICES
+                if self._col_checks[key].isChecked()]
 
     def _on_band_changed(self, _index: int = 0) -> None:
         self._update_hint()
