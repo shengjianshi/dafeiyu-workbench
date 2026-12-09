@@ -124,11 +124,16 @@ class LevelResult:
 # ---------------------------------------------------------------------------
 # 取数
 # ---------------------------------------------------------------------------
-def _columns(voltage: str) -> List[str]:
+def _columns(voltage: str, expanded: bool = False) -> List[str]:
+    """expanded=True 时全部用 5 列（开关设备、互感器分开）。"""
+    if expanded:
+        return list(T.COLUMNS_5)
     return list(T.COLUMNS_5 if voltage in T.SPLIT_COLUMNS else T.COLUMNS_4)
 
 
-def _column_map(voltage: str) -> List[int]:
+def _column_map(voltage: str, expanded: bool = False) -> List[int]:
+    if expanded:
+        return list(T.COLUMN_MAP_5)
     return list(T.COLUMN_MAP_5 if voltage in T.SPLIT_COLUMNS else T.COLUMN_MAP_4)
 
 
@@ -136,8 +141,9 @@ def _blank(values: Optional[List[str]]) -> bool:
     return values is None or all(v in (DASH, "", NO_DATA) for v in values)
 
 
-def _values(voltage: str, kind: str, part: str, band: str) -> List[str]:
-    count = len(_columns(voltage))
+def _values(voltage: str, kind: str, part: str, band: str,
+            expanded: bool = False) -> List[str]:
+    count = len(_columns(voltage, expanded))
     inner = T.INNER.get(voltage, {}).get(kind)
     if inner is None:
         return [NO_DATA] * count
@@ -150,27 +156,32 @@ def _values(voltage: str, kind: str, part: str, band: str) -> List[str]:
 
     if _blank(raw):
         return [NO_DATA] * count
-    return [raw[i] for i in _column_map(voltage)]
+    return [raw[i] for i in _column_map(voltage, expanded)]
 
 
 # ---------------------------------------------------------------------------
 # 主计算
 # ---------------------------------------------------------------------------
-def compute(voltage, band: str = "base") -> LevelResult:
-    """算一个电压等级、一个海拔段的设备绝缘水平表。"""
+def compute(voltage, band: str = "base", expanded: bool = False) -> LevelResult:
+    """算一个电压等级、一个海拔段的设备绝缘水平表。
+
+    expanded=True：全部拆成 5 列（开关设备 / 互感器分开），
+    相当于把「高压电器」这 6 类里的合并项展开。
+    """
     key = _normalize(voltage)
     um = um_of(key)
     if band not in T.BAND_LABELS:
         raise ValueError(f"没有这个海拔段：{band}")
 
     result = LevelResult(voltage_kv=key, um_kv=um, band=band,
-                         columns=_columns(key))
+                         columns=_columns(key, expanded))
 
     for kind in KIND_ORDER:
         if kind not in T.INNER.get(key, {}):
             continue
         for part in PART_ORDER:
-            result.rows.append(Row(kind, part, _values(key, kind, part, band)))
+            result.rows.append(
+                Row(kind, part, _values(key, kind, part, band, expanded)))
 
     if band == "base":
         result.notes.append("≤1000m：内、外绝缘均取表 3/表 4/表 5 额定值。")

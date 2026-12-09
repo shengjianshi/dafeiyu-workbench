@@ -220,6 +220,14 @@ QPushButton#copyBtn {
 }
 QPushButton#copyBtn:hover { background: #EAF6F4; border-color: #7FC9C5; color: #1B3A38; }
 QPushButton#copyBtn:pressed { background: #DFF1EE; }
+QPushButton#expandBtn {
+    font-size: 11pt; background: #F7FBFA; border: 1px solid #D3E7E5;
+    border-radius: 8px; color: #477C79; padding: 0 12px;
+}
+QPushButton#expandBtn:hover { background: #EAF6F4; border-color: #7FC9C5; color: #1B3A38; }
+QPushButton#expandBtn:checked {
+    background: #DCEFEC; border-color: #6FBFBA; color: #1B3A38;
+}
 QComboBox#bandCombo {
     font-family: "SimHei"; font-size: 12.5pt; background: #FFFFFF;
     border: 1px solid #D3E7E5; border-radius: 9px; padding: 3px 8px;
@@ -327,6 +335,14 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         self.band_hint.setObjectName("bandHint")
         self.band_hint.setVisible(False)
 
+        # 「展开设备」：把 6 类设备里的合并项（高压电器 = 开关设备 + 互感器）拆成全 5 列
+        self.expand_btn = QPushButton("展开设备")
+        self.expand_btn.setObjectName("expandBtn")
+        self.expand_btn.setCheckable(True)
+        self.expand_btn.setFixedHeight(30)
+        self.expand_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.expand_btn.toggled.connect(self._on_expand_toggled)
+
         self.msg = QLabel("")
         self.msg.setObjectName("panelSub")
         self.msg.setMaximumWidth(260)
@@ -334,6 +350,7 @@ QScrollArea#tableScroll { background: transparent; border: none; }
 
         tools.addWidget(band_title)
         tools.addWidget(self.band_combo)
+        tools.addWidget(self.expand_btn)
         tools.addWidget(self.band_hint)
         tools.addStretch(1)
         tools.addWidget(self.msg)
@@ -419,6 +436,10 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         if not getattr(self, "_loading", False):
             self._rebuild()
 
+    def _on_expand_toggled(self, checked: bool) -> None:
+        self.expand_btn.setText("收起设备" if checked else "展开设备")
+        self._rebuild()
+
     def _on_band_changed(self, _index: int = 0) -> None:
         self._update_hint()
         self._rebuild()
@@ -446,10 +467,11 @@ QScrollArea#tableScroll { background: transparent; border: none; }
             return
 
         band = self._current_band()
+        expanded = self.expand_btn.isChecked()
         results = []
         for voltage in voltages:
             try:
-                results.append(compute_levels(voltage, band))
+                results.append(compute_levels(voltage, band, expanded=expanded))
             except ValueError as exc:
                 self.failed.emit(str(exc))
                 continue
