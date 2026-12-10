@@ -3,7 +3,7 @@
 
 和 Windows 的 dir spec 区别：
   1. 最后 CALLECT 出 .app（BUNDLE），而不是裸目录
-  2. 版本钉在 PyQt6 6.11.0 系列 —— 6.12 起要求 macOS 14+，6.11 是 10.14+
+  2. 用 PyQt5 5.15.11（macOS 11+ 的 arm64/x86_64 轮子），与 Windows 端同一套代码
   3. 信息写入 Info.plist（最低系统、高分屏）
 不签名；分发时用户需右键 → 打开，或系统设置里放行。
 """
