@@ -6,9 +6,9 @@
 
 | 组件 | 许可 | 说明 |
 |---|---|---|
-| PyQt6 | GPL v3 / 商业许可 | 本程序选择 GPL v3，因此整体以 GPL-3.0 发布 |
-| Qt 6 | LGPL v3 / GPL v3 | 随 PyQt6 wheel 分发（不再使用 QtWebEngine） |
-| Python 3.12 | PSF License | |
+| PyQt5 5.15 | GPL v3 / 商业许可 | 本程序选择 GPL v3，因此整体以 GPL-3.0 发布 |
+| Qt 5.15 | LGPL v3 / GPL v3 | 随 PyQt5 wheel 分发（不含 QtWebEngine） |
+| Python 3.8 | PSF License | 用 3.8 构建，Win7 也能跑 |
 
 ## 形象素材 `assets/pet_parts/`
 

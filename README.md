@@ -20,7 +20,7 @@
 
 | 平台 | 文件 | 说明 |
 |---|---|---|
-| Windows 10/11 x64 | `FatFishWorkbench-win64.zip` | 解压即用；先右键 exe → 属性 → 勾「解除锁定」 |
+| Windows 7 SP1 / 8 / 10 / 11 x64 | `FatFishWorkbench-win64.zip` | 解压即用；先右键 exe → 属性 → 勾「解除锁定」 |
 | macOS（Apple Silicon） | `DaFeiYuWorkbench-mac-arm64.dmg` | 双击挂载，拖进「应用程序」；首次需右键 → 打开 |
 
 两个平台都未做代码签名，首次启动会被系统拦一次，属正常现象。
@@ -28,10 +28,10 @@ Intel Mac 暂不支持（arm64 构建无法在 Intel 上运行）。
 
 ## 运行
 
-需要 Windows 10/11 x64 和 Python 3.12。
+需要 Windows 7 SP1 及以上、Python 3.8+。
 
 ```bash
-pip install PyQt6
+pip install PyQt5==5.15.11
 python fatfish_app.py
 ```
 
@@ -62,7 +62,7 @@ python -m PyInstaller --noconfirm --clean FatFishWorkbench-dir.spec
 
 ## 许可
 
-- 本仓库代码：**GNU GPL v3**（因使用 GPL v3 的 PyQt6），见 [LICENSE](LICENSE)
+- 本仓库代码：**GNU GPL v3**（因使用 GPL v3 的 PyQt5），见 [LICENSE](LICENSE)
 - 形象素材：角色原设 **「溟月」（上善无形）**，DeepSeek 女仆装二创参考 **ZipZipPipe**，
   形象出自 [Coopanion](https://github.com/Pal-AI-Lab/Coopanion)（Pal-AI-Lab）的
   「DeepSeek 大肥鱼」；围裙上的标志为 **DeepSeek 图形商标**（归其所有者，不代表背书）。

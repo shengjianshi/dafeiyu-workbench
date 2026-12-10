@@ -18,9 +18,9 @@ import time
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-from PyQt6.QtCore import QByteArray, QMimeData, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QBrush, QColor, QFont
-from PyQt6.QtWidgets import (
+from PyQt5.QtCore import QByteArray, QMimeData, Qt, QTimer, pyqtSignal
+from PyQt5.QtGui import QBrush, QColor, QFont
+from PyQt5.QtWidgets import (
     QAbstractItemView, QAbstractSpinBox, QApplication, QFileDialog, QFrame,
     QHBoxLayout,
     QHeaderView, QLabel, QListWidget, QListWidgetItem, QPlainTextEdit,
@@ -109,13 +109,13 @@ class _VoltageList(QListWidget):
     """整行任意位置点击都能勾选，不必非点在勾选框上。"""
 
     def mousePressEvent(self, event) -> None:      # noqa: N802 (Qt 命名)
-        if event.button() == Qt.MouseButton.LeftButton:
-            item = self.itemAt(event.position().toPoint())
-            if item is not None and item.flags() & Qt.ItemFlag.ItemIsUserCheckable:
+        if event.button() == Qt.LeftButton:
+            item = self.itemAt(event.pos())
+            if item is not None and item.flags() & Qt.ItemIsUserCheckable:
                 item.setCheckState(
-                    Qt.CheckState.Unchecked
-                    if item.checkState() == Qt.CheckState.Checked
-                    else Qt.CheckState.Checked)
+                    Qt.Unchecked
+                    if item.checkState() == Qt.Checked
+                    else Qt.Checked)
                 event.accept()
                 return
         super().mousePressEvent(event)
@@ -182,7 +182,7 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
         back = QPushButton("退出")
         back.setObjectName("backBtn")
         back.setFixedSize(86, 32)
-        back.setCursor(Qt.CursorShape.PointingHandCursor)
+        back.setCursor(Qt.PointingHandCursor)
         back.clicked.connect(self.closed.emit)
         head.addWidget(title)
         head.addWidget(sub)
@@ -201,9 +201,9 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
         self.spin.setSuffix(" m")
         self.spin.setValue(3000)
         self.spin.setFixedWidth(104)
-        self.spin.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
+        self.spin.setButtonSymbols(QAbstractSpinBox.NoButtons)
         # 只有点进输入框才拿焦点，否则一启动整段数字会被全选、看着像坏掉
-        self.spin.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        self.spin.setFocusPolicy(Qt.ClickFocus)
         self.spin.valueChanged.connect(self._clear_selection)
         self.spin.valueChanged.connect(self._rebuild)
         self.minus_btn = self._step("−", self.spin.stepDown)
@@ -239,8 +239,8 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
         self.list = _VoltageList()
         self.list.setObjectName("voltList")
         self.list.setFixedWidth(214)
-        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.list.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.list.setSelectionMode(QAbstractItemView.NoSelection)
         self.list.itemChanged.connect(self._on_item_changed)
         self._populate()
         body.addWidget(self.list)
@@ -282,7 +282,7 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
         self.scroll = QScrollArea()
         self.scroll.setObjectName("tableScroll")
         self.scroll.setWidgetResizable(True)
-        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll.setFrameShape(QFrame.NoFrame)
         self.scroll.setWidget(holder)
 
         self.note = QPlainTextEdit()
@@ -308,9 +308,9 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
     def _step(self, text: str, slot) -> QPushButton:
         btn = QPushButton(text)
         btn.setObjectName("stepBtn")
-        btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        btn.setFocusPolicy(Qt.NoFocus)
         btn.setFixedSize(32, 34)
-        btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn.setCursor(Qt.PointingHandCursor)
         btn.clicked.connect(lambda: (slot(), self._clear_selection()))
         return btn
 
@@ -318,7 +318,7 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
         btn = QPushButton(text)
         btn.setObjectName("toolBtn")
         btn.setFixedHeight(34)
-        btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn.setCursor(Qt.PointingHandCursor)
         btn.clicked.connect(slot)
         return btn
 
@@ -327,9 +327,9 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
         table.setObjectName("clearTable")
         table.verticalHeader().setVisible(False)
         table.horizontalHeader().setVisible(False)
-        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
-        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.Fixed)
+        table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        table.setSelectionMode(QAbstractItemView.NoSelection)
         table.setWordWrap(True)
         table.setShowGrid(True)
         return table
@@ -352,7 +352,7 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
 
     def _section(self, text: str) -> QListWidgetItem:
         item = QListWidgetItem(text)
-        item.setFlags(Qt.ItemFlag.NoItemFlags)
+        item.setFlags(Qt.NoItemFlags)
         font = item.font()
         font.setBold(True)
         item.setFont(font)
@@ -361,11 +361,11 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
     def _add_item(self, voltage: str, is_indoor: bool) -> None:
         item = QListWidgetItem(
             f"{_vtext(voltage)} · {'户内' if is_indoor else '户外'}")
-        item.setData(Qt.ItemDataRole.UserRole, (voltage, is_indoor))
-        item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
+        item.setData(Qt.UserRole, (voltage, is_indoor))
+        item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsUserCheckable)
         checked = (voltage, is_indoor) in DEFAULT_COLUMNS
-        item.setCheckState(Qt.CheckState.Checked if checked
-                           else Qt.CheckState.Unchecked)
+        item.setCheckState(Qt.Checked if checked
+                           else Qt.Unchecked)
         self.list.addItem(item)
 
     # ------------------------------------------------------------ 交互
@@ -376,10 +376,10 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
 
     def _set_all(self, checked: bool) -> None:
         self._loading = True
-        state = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
+        state = Qt.Checked if checked else Qt.Unchecked
         for i in range(self.list.count()):
             item = self.list.item(i)
-            if item.flags() & Qt.ItemFlag.ItemIsUserCheckable:
+            if item.flags() & Qt.ItemIsUserCheckable:
                 item.setCheckState(state)
         self._loading = False
         self._rebuild()
@@ -394,8 +394,8 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
         out: List[Tuple[str, bool]] = []
         for i in range(self.list.count()):
             item = self.list.item(i)
-            if item.checkState() == Qt.CheckState.Checked:
-                out.append(item.data(Qt.ItemDataRole.UserRole))
+            if item.checkState() == Qt.Checked:
+                out.append(item.data(Qt.UserRole))
         return out
 
     # ------------------------------------------------------------ 计算
@@ -495,8 +495,8 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
         bold = QFont(table.font())
         bold.setBold(True)
         head_bg = QBrush(QColor("#F3FAF9"))
-        center = Qt.AlignmentFlag.AlignCenter
-        left = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        center = Qt.AlignCenter
+        left = Qt.AlignLeft | Qt.AlignVCenter
 
         for row_index, row in enumerate(matrix):
             for col_index, text in enumerate(row):
@@ -516,7 +516,7 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
             table.setColumnWidth(col, 62)
         # 适用范围列吃掉剩余宽度，避免整表被挤到横向滚动
         table.horizontalHeader().setSectionResizeMode(
-            1, QHeaderView.ResizeMode.Stretch)
+            1, QHeaderView.Stretch)
         table.resizeRowsToContents()
         self._fit_height(table)
         # 布局（列宽、横向滚动条）落定后再量一次高，否则最后一行会被切掉
@@ -532,7 +532,7 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
             height += bar.sizeHint().height()
         height += 4
         table.setFixedHeight(height)
-        table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        table.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
 
     def resizeEvent(self, event) -> None:      # noqa: N802 (Qt 命名)
         super().resizeEvent(event)

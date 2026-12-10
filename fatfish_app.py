@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""大肥鱼工作台 v0.6.1（PyQt6 版）
+"""大肥鱼工作台 v0.6.1（PyQt5 版）
 
 布局：
     左栏  女仆区：大肥鱼（Qt 原生分层合成，呼吸/晃头/摆尾/表情）+ 头顶气泡说话
@@ -19,23 +19,24 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import random
 import sys
 import time
 from pathlib import Path
 
-from PyQt6.QtCore import (
+from PyQt5.QtCore import (
     QAbstractAnimation, QEasingCurve, QObject, QParallelAnimationGroup,
     QPointF, QPropertyAnimation, QRect, QRectF, QSize, Qt, QTimer, pyqtSignal,
 )
-from PyQt6.QtGui import (
+from PyQt5.QtGui import (
     QColor, QCursor, QFont, QFontMetrics, QIcon, QKeySequence, QLinearGradient,
-    QPainter, QPainterPath, QPen, QPixmap, QRadialGradient, QShortcut,
+    QPainter, QPainterPath, QPen, QPixmap, QRadialGradient,
 )
-from PyQt6.QtWidgets import (
+from PyQt5.QtWidgets import (
     QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QMainWindow,
     QPushButton, QSizePolicy, QSplashScreen, QStackedWidget, QStatusBar, QTextBrowser,
-    QVBoxLayout, QWidget, QMenu,
+    QVBoxLayout, QWidget, QMenu, QShortcut,
 )
 
 from clearance_page import ClearancePage
@@ -160,7 +161,7 @@ class MainWindow(QMainWindow):
 
         title = QLabel("大肥鱼 · 工作台")
         title.setObjectName("title")
-        version = QLabel("赛博女仆 v0.6.1 · PyQt6")
+        version = QLabel("赛博女仆 v0.6.1 · PyQt5")
         version.setObjectName("version")
         version.setContentsMargins(0, 8, 0, 0)
         self.header_hint = QLabel("点左边的女仆说话 · 右侧选功能")
@@ -188,13 +189,13 @@ class MainWindow(QMainWindow):
         if live_ok:
             lay.addWidget(self.whale, 1)
             self.whale.clicked.connect(self._on_pet_click)
-            self.whale.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            self.whale.setContextMenuPolicy(Qt.CustomContextMenu)
             self.whale.customContextMenuRequested.connect(self._pet_menu)
             self.whale.set_zoom(PET_ZOOM_HOME)
             self.whale.start()
         else:
             hint = QLabel("形象不可用\n缺少 assets/pet_parts 分件")
-            hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            hint.setAlignment(Qt.AlignCenter)
             hint.setStyleSheet(f"color:#6F8F8C; font:13px '{UI_FONT}';")
             lay.addWidget(hint, 1)
         return card
@@ -376,7 +377,7 @@ class MainWindow(QMainWindow):
         """功能卡：上标题、下说明，居中偏左；点整块都能进。"""
         btn = QPushButton()
         btn.setObjectName("fnBtn" if enabled else "fnBtnDisabled")
-        btn.setCursor(Qt.CursorShape.PointingHandCursor if enabled else Qt.CursorShape.ArrowCursor)
+        btn.setCursor(Qt.PointingHandCursor if enabled else Qt.ArrowCursor)
         btn.setEnabled(enabled)
         btn.setFixedHeight(78)
         btn.setMinimumWidth(120)
@@ -390,7 +391,7 @@ class MainWindow(QMainWindow):
         lab_s = QLabel(sub)
         lab_s.setObjectName("fnSub")
         for lab in (lab_t, lab_s):
-            lab.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+            lab.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         box.addWidget(lab_t)
         box.addWidget(lab_s)
         box.addStretch(1)
@@ -414,7 +415,7 @@ class MainWindow(QMainWindow):
         back = QPushButton("退出")
         back.setObjectName("backBtn")
         back.setFixedSize(86, 32)
-        back.setCursor(Qt.CursorShape.PointingHandCursor)
+        back.setCursor(Qt.PointingHandCursor)
         back.clicked.connect(self.close_module)
         head.addWidget(title)
         head.addWidget(sub)
@@ -500,9 +501,9 @@ class MainWindow(QMainWindow):
             anim.setDuration(260)
             anim.setStartValue(self.card.width())
             anim.setEndValue(target)
-            anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+            anim.setEasingCurve(QEasingCurve.OutCubic)
             group.addAnimation(anim)
-        group.start(QAbstractAnimation.DeletionPolicy.DeleteWhenStopped)
+        group.start(QAbstractAnimation.DeleteWhenStopped)
         group.finished.connect(lambda: self.card.setFixedWidth(target))
         self._card_anim = group
 
@@ -552,7 +553,7 @@ ABOUT_HTML = """
 <span style="color:#477C79;">大肥鱼（AI 赛博女仆）</span> — 代码、界面、形象接入<br>
 <span style="color:#477C79;">传说圣剑使</span> — 需求、方向与验收（主人）</p>
 <p><b style="color:#1B3A38;">技术栈</b><br>
-Python 3.12 · PyQt6 6.12（<b>不含 QtWebEngine</b>）<br>
+Python 3.8+ · PyQt5 5.15（<b>不含 QtWebEngine</b>，Win7 及以上都能跑）<br>
 形象是 <b>Qt 原生分层合成</b>：3072 画布的 24 张身体件 + 表情层按 layer_order.json 叠成整图，
 表情切换、呼吸、晃头、摆尾都在程序里算，<code>assets/pet_parts/</code> 可整包替换</p>
 <p><b style="color:#1B3A38;">本版功能</b><br>
@@ -645,10 +646,10 @@ def _make_splash(app: QApplication) -> QSplashScreen | None:
     screen = app.primaryScreen()
     avail = screen.availableGeometry() if screen is not None else QRect(0, 0, 1600, 900)
     target_w = max(560, min(1100, int(avail.width() * 0.62)))
-    pm = src.scaledToWidth(target_w, Qt.TransformationMode.SmoothTransformation)
+    pm = src.scaledToWidth(target_w, Qt.SmoothTransformation)
 
     splash = QSplashScreen(
-        pm, Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.FramelessWindowHint
+        pm, Qt.WindowStaysOnTopHint | Qt.FramelessWindowHint
     )
     splash.move(avail.center() - splash.rect().center())
     splash.show()
@@ -675,7 +676,29 @@ class _SplashCloser(QObject):
                 pass
 
 
+def _ensure_qt_plugins() -> None:
+    """Qt5 在「含中文的安装路径」下找不到 platform 插件，窗口直接起不来。
+
+    实测：C:\\Users\\<中文名>\\... 下的 PyQt5，QLibraryInfo.PluginsPath 返回错误路径；
+    ASCII 路径正常。用 QT_PLUGIN_PATH 显式指定即可（os.environ 走宽字符，中文没问题）。
+    打包后 PyQt5.__file__ 指向 _internal 里，这段同样生效。
+    """
+    if os.environ.get("QT_PLUGIN_PATH"):
+        return
+    try:
+        import PyQt5
+        plug = Path(PyQt5.__file__).resolve().parent / "Qt5" / "plugins"
+        if plug.is_dir():
+            os.environ["QT_PLUGIN_PATH"] = str(plug)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def main() -> None:
+    _ensure_qt_plugins()
+    # PyQt5 不会自动开高 DPI；必须在 QApplication 之前设，否则 Win7/10 上字会糊
+    QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
+    QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
     app = QApplication(sys.argv)
     app.setApplicationName("大肥鱼工作台")
     app.setStyleSheet(STYLE)
@@ -700,7 +723,7 @@ def main() -> None:
         screen = app.primaryScreen()
         if screen is not None:
             window.setGeometry(screen.availableGeometry())   # 先铺满，避免出现「小窗再跳大」
-        window.setWindowState(Qt.WindowState.WindowMaximized)
+        window.setWindowState(Qt.WindowMaximized)
         window.show()
         if splash is not None:
             splash.raise_()
@@ -711,7 +734,7 @@ def main() -> None:
     if "--demo" in sys.argv:
         QTimer.singleShot(1500, window._speak)
 
-    sys.exit(app.exec())
+    sys.exit(app.exec_())
 
 
 if __name__ == "__main__":

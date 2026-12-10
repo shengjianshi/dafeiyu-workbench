@@ -20,11 +20,11 @@ import random
 import time
 from pathlib import Path
 
-from PyQt6.QtCore import QPointF, QRect, QRectF, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import (
+from PyQt5.QtCore import QPointF, QRect, QRectF, Qt, QTimer, pyqtSignal
+from PyQt5.QtGui import (
     QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient,
 )
-from PyQt6.QtWidgets import QWidget
+from PyQt5.QtWidgets import QWidget
 
 WORD_TO_EXPR = {
     "stand": "neutral",
@@ -360,7 +360,7 @@ class WhalePetWidget(QWidget):
             pm = QPixmap(int(x1 - x0 + 1), int(y1 - y0 + 1))
             pm.fill(Qt.GlobalColor.transparent)
             painter = QPainter(pm)
-            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            painter.setRenderHint(QPainter.SmoothPixmapTransform)
             for lid in ids:
                 item = self._layer(lid)
                 if item is None:
@@ -389,8 +389,8 @@ class WhalePetWidget(QWidget):
             pm, mx, my = item
             w = max(1, int(pm.width() * scale))
             h = max(1, int(pm.height() * scale))
-            big = pm.scaled(w, h, Qt.AspectRatioMode.IgnoreAspectRatio,
-                            Qt.TransformationMode.SmoothTransformation)
+            big = pm.scaled(w, h, Qt.IgnoreAspectRatio,
+                            Qt.SmoothTransformation)
             item = (big, mx - (w - pm.width()) / 2.0, my - (h - pm.height()) / 2.0)
         self._mouth_cache[name] = item  # type: ignore[assignment]
         return item
@@ -462,7 +462,7 @@ class WhalePetWidget(QWidget):
         now = time.monotonic()
         p = QPainter(self)
         p.setRenderHints(
-            QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform
+            QPainter.Antialiasing | QPainter.SmoothPixmapTransform
         )
         p.save()
 
@@ -534,7 +534,7 @@ class WhalePetWidget(QWidget):
             p.translate(self._neck)
             p.rotate(head_a)
             p.translate(-self._neck.x(), -self._neck.y())
-            p.setPen(Qt.PenStyle.NoPen)
+            p.setPen(Qt.NoPen)
             cs = self._cs
             ry = float(self._blush_r[1])
             rx = float(self._blush_r[0])
@@ -623,7 +623,7 @@ class WhalePetWidget(QWidget):
 
         max_w = max(120.0, min(self.width() - 16.0, 320.0))
         measure = fm.boundingRect(
-            QRect(0, 0, int(max_w - 24), 2000), Qt.TextFlag.TextWordWrap, text
+            QRect(0, 0, int(max_w - 24), 2000), Qt.TextWordWrap, text
         )
         w = min(max_w, max(90.0, measure.width() + 26.0))
         h = measure.height() + 22.0
@@ -647,13 +647,13 @@ class WhalePetWidget(QWidget):
         p.setPen(QColor(BUBBLE_INK))
         p.drawText(
             QRectF(x + 12.0, y + 11.0, w - 24.0, h - 22.0),
-            int(Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignLeft),
+            int(Qt.TextWordWrap | Qt.AlignLeft),
             shown,
         )
         p.restore()
 
     # ------------------------------------------------------------ 交互
     def mousePressEvent(self, event) -> None:  # noqa: N802
-        if event.button() == Qt.MouseButton.LeftButton:
+        if event.button() == Qt.LeftButton:
             self.clicked.emit()
         super().mousePressEvent(event)

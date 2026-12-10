@@ -20,9 +20,9 @@ import zipfile
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
-from PyQt6.QtCore import QMimeData, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QBrush, QColor, QFont, QFontMetrics, QPalette
-from PyQt6.QtWidgets import (
+from PyQt5.QtCore import QMimeData, Qt, QTimer, pyqtSignal
+from PyQt5.QtGui import QBrush, QColor, QFont, QFontMetrics, QPalette
+from PyQt5.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QFileDialog,
     QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QListWidget,
     QListWidgetItem, QPushButton, QScrollArea, QSizePolicy, QSpacerItem,
@@ -197,13 +197,13 @@ class _VoltageList(QListWidget):
     """整行任意位置点击都能勾选。"""
 
     def mousePressEvent(self, event) -> None:      # noqa: N802 (Qt 命名)
-        if event.button() == Qt.MouseButton.LeftButton:
-            item = self.itemAt(event.position().toPoint())
-            if item is not None and item.flags() & Qt.ItemFlag.ItemIsUserCheckable:
+        if event.button() == Qt.LeftButton:
+            item = self.itemAt(event.pos())
+            if item is not None and item.flags() & Qt.ItemIsUserCheckable:
                 item.setCheckState(
-                    Qt.CheckState.Unchecked
-                    if item.checkState() == Qt.CheckState.Checked
-                    else Qt.CheckState.Checked)
+                    Qt.Unchecked
+                    if item.checkState() == Qt.Checked
+                    else Qt.Checked)
                 event.accept()
                 return
         super().mousePressEvent(event)
@@ -309,7 +309,7 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         back = QPushButton("退出")
         back.setObjectName("backBtn")
         back.setFixedSize(86, 32)
-        back.setCursor(Qt.CursorShape.PointingHandCursor)
+        back.setCursor(Qt.PointingHandCursor)
         back.clicked.connect(self.closed.emit)
         head.addWidget(title)
         head.addWidget(sub)
@@ -356,10 +356,10 @@ QScrollArea#tableScroll { background: transparent; border: none; }
             check.setObjectName("colCheck")
             check.setStyle(QStyleFactory.create("Fusion"))
             check.setChecked(key in DEFAULT_COLUMN_KEYS)
-            check.setCursor(Qt.CursorShape.PointingHandCursor)
+            check.setCursor(Qt.PointingHandCursor)
             palette = check.palette()
-            palette.setColor(QPalette.ColorRole.Highlight, QColor("#5AAFA9"))
-            palette.setColor(QPalette.ColorRole.Base, QColor("#FFFFFF"))
+            palette.setColor(QPalette.Highlight, QColor("#5AAFA9"))
+            palette.setColor(QPalette.Base, QColor("#FFFFFF"))
             check.setPalette(palette)
             check.toggled.connect(
                 lambda checked, k=key: self._on_col_toggled(k, checked))
@@ -388,8 +388,8 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         self.list = _VoltageList()
         self.list.setObjectName("voltList")
         self.list.setFixedWidth(118)
-        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.list.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.list.setSelectionMode(QAbstractItemView.NoSelection)
         self.list.itemChanged.connect(self._on_item_changed)
         self._populate()
         body.addWidget(self.list)
@@ -406,7 +406,7 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         self.scroll = QScrollArea()
         self.scroll.setObjectName("tableScroll")
         self.scroll.setWidgetResizable(True)
-        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll.setFrameShape(QFrame.NoFrame)
         self.scroll.setWidget(self.grid_host)
         self.scroll.viewport().setStyleSheet("background: transparent;")
 
@@ -420,7 +420,7 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         btn = QPushButton(text)
         btn.setObjectName("toolBtn")
         btn.setFixedHeight(34)
-        btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn.setCursor(Qt.PointingHandCursor)
         btn.clicked.connect(slot)
         return btn
 
@@ -428,19 +428,19 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         self._loading = True
         for title, voltages in (("常用", MAIN_VOLTAGES), ("其他", OTHER_VOLTAGES)):
             section = QListWidgetItem(title)
-            section.setFlags(Qt.ItemFlag.NoItemFlags)
+            section.setFlags(Qt.NoItemFlags)
             font = section.font()
             font.setBold(True)
             section.setFont(font)
             self.list.addItem(section)
             for voltage in voltages:
                 item = QListWidgetItem(f"{voltage}kV")
-                item.setData(Qt.ItemDataRole.UserRole, voltage)
-                item.setFlags(Qt.ItemFlag.ItemIsEnabled
-                              | Qt.ItemFlag.ItemIsUserCheckable)
-                item.setCheckState(Qt.CheckState.Checked
+                item.setData(Qt.UserRole, voltage)
+                item.setFlags(Qt.ItemIsEnabled
+                              | Qt.ItemIsUserCheckable)
+                item.setCheckState(Qt.Checked
                                    if voltage == DEFAULT_VOLTAGE
-                                   else Qt.CheckState.Unchecked)
+                                   else Qt.Unchecked)
                 self.list.addItem(item)
         self._loading = False
 
@@ -448,8 +448,8 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         out: List[str] = []
         for row in range(self.list.count()):
             item = self.list.item(row)
-            if item.checkState() == Qt.CheckState.Checked:
-                out.append(item.data(Qt.ItemDataRole.UserRole))
+            if item.checkState() == Qt.Checked:
+                out.append(item.data(Qt.UserRole))
         # 电压从高到低
         return sorted(set(out), key=lambda v: -float(v))
 
@@ -512,13 +512,13 @@ QScrollArea#tableScroll { background: transparent; border: none; }
             card = self._make_card(result)
             # 顶部对齐：否则卡片高度固定后会被单元格垂直居中，上方空一大截
             self.grid.addWidget(card, index // COLUMNS, index % COLUMNS,
-                                Qt.AlignmentFlag.AlignTop)
+                                Qt.AlignTop)
 
         # 底部弹性占位：不加的话 QScrollArea 会把网格纵向撑满、行高均分
         rows = (len(results) + COLUMNS - 1) // COLUMNS
         self.grid.addItem(
-            QSpacerItem(10, 10, QSizePolicy.Policy.Minimum,
-                        QSizePolicy.Policy.Expanding),
+            QSpacerItem(10, 10, QSizePolicy.Minimum,
+                        QSizePolicy.Expanding),
             rows, 0, 1, COLUMNS)
 
         if results:
@@ -539,7 +539,7 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         copy = QPushButton("复制表")
         copy.setObjectName("copyBtn")
         copy.setFixedHeight(28)
-        copy.setCursor(Qt.CursorShape.PointingHandCursor)
+        copy.setCursor(Qt.PointingHandCursor)
         copy.clicked.connect(lambda _=False, r=result: self._copy(r))
         head.addWidget(title, 1)
         head.addWidget(copy)
@@ -569,21 +569,21 @@ QScrollArea#tableScroll { background: transparent; border: none; }
     def _make_table(self) -> QTableWidget:
         table = QTableWidget()
         table.setObjectName("levelTable")
-        table.setFrameShape(QFrame.Shape.NoFrame)
+        table.setFrameShape(QFrame.NoFrame)
         table.verticalHeader().setVisible(False)
         table.horizontalHeader().setVisible(True)
-        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        table.setSelectionMode(QAbstractItemView.NoSelection)
         table.setWordWrap(False)
         table.setShowGrid(False)
         table.setAlternatingRowColors(True)
         # 高度钉死，宽度必须跟着卡片走，否则 Stretch 列不会重算、表格右半边空着
-        table.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        table.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         # 列宽已经自适应铺满，滚动条只会留一条难看的槽
-        table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        table.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        table.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         # 去掉焦点框，否则合并单元格左上角会冒一个小黑点
-        table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        table.setFocusPolicy(Qt.NoFocus)
         return table
 
     def _fill(self, table: QTableWidget, result) -> int:
@@ -594,7 +594,7 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         table.setColumnCount(len(matrix[0]))
         table.setHorizontalHeaderLabels(matrix[0])
 
-        center = Qt.AlignmentFlag.AlignCenter
+        center = Qt.AlignCenter
         stripe = QBrush(QColor("#F2FAF9"))
         for row, values in enumerate(matrix[1:]):
             for col, text in enumerate(values):
@@ -616,14 +616,14 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         # 行头固定，"支柱绝缘子（湿）"最后一列固定够宽（表头 8 个字），
         # 中间数值列均分剩余：7 列时如果全部 Stretch，最后一列会被压到 66px，表头字被裁
         last = len(matrix[0]) - 1
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
+        header.setSectionResizeMode(0, QHeaderView.Fixed)
+        header.setSectionResizeMode(1, QHeaderView.Fixed)
         table.setColumnWidth(0, 78)
         table.setColumnWidth(1, 78)
-        header.setSectionResizeMode(last, QHeaderView.ResizeMode.Fixed)
+        header.setSectionResizeMode(last, QHeaderView.Fixed)
         table.setColumnWidth(last, 124)
         for col in range(2, last):
-            header.setSectionResizeMode(col, QHeaderView.ResizeMode.Stretch)
+            header.setSectionResizeMode(col, QHeaderView.Stretch)
         header.setStretchLastSection(False)
         # 行高按内容自适应（约 23px，紧凑），再留 12px 余量：
         # Qt 的 viewport 会比表格矮几个像素，算得太紧就会溢出、能上下滚
