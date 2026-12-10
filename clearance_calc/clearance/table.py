@@ -295,169 +295,34 @@ class Table:
         return "".join(parts)
 
     def to_html(self, notes: Optional[Sequence[str]] = None) -> str:
-        """HTML 表格：粘进 Word 是真表格、小四号、首行不缩进。"""
-        n = len(self.header_rows[0])
-        rows_html: List[str] = []
+        """HTML 表格：粘进 Word 是真表格、小四号、首行不缩进。
 
-        for row_index in (0, 1):
-            cells, col = [], 0
-            while col < n:
-                hit = next((sp for sp in self.spans
-                            if sp[0] == row_index and sp[1] == col), None)
-                if hit:
-                    _r, _c, row_span, col_span = hit
-                    cells.append(
-                        f'<th rowspan="{row_span}" colspan="{col_span}">'
-                        f'<p {_TC}>{self.header_rows[row_index][col]}</p></th>')
-                    col += col_span
-                    continue
-                covered = any(sp[0] < row_index
-                              and sp[1] <= col < sp[1] + sp[3]
-                              and row_index < sp[0] + sp[2] for sp in self.spans)
-                if not covered:
-                    cells.append(f'<th><p {_TC}>'
-                                 f'{self.header_rows[row_index][col]}</p></th>')
-                col += 1
-            rows_html.append("<tr>" + "".join(cells) + "</tr>")
+        实现只有一份，在 docfmt.render_html。
+        """
+        from .docfmt import render_html
 
-        for row in self.body_matrix():
-            cells = []
-            for index, text in enumerate(row):
-                para = _TC_LEFT if index == 1 else _TC
-                cells.append(f'<td><p {para}>{text or "&nbsp;"}</p></td>')
-            rows_html.append("<tr>" + "".join(cells) + "</tr>")
+        return render_html(self._sheet(notes))
 
-        parts = [
-            '<html><head><meta charset="utf-8">', _HEAD_STYLE, "</head><body>",
-            f'<p {_TT_BOLD}>{self.title}</p>',
-            _TABLE_TAG,
-            *rows_html,
-            "</table>",
-        ]
-        if notes:
-            parts.append(f'<p {_TT}>')
-            parts.extend(f"备注：{note}<br/>" for note in notes)
-            parts.append("</p>")
-        parts.append("</body></html>")
-        return "".join(parts)
 
     def to_docx(self, path: str, notes: Optional[Sequence[str]] = None) -> None:
-        """写一个真正的 .docx：小四(12pt)、首行不缩进、带合并表头的表格。
+        """写一个真正的 .docx：小四(12pt)、首行不缩进、带合并表头。
 
-        Word 粘贴 HTML/RTF 时会套用目标文档"正文"样式的首行缩进，从剪贴板压不住；
-        生成 docx 则是直接写死段落属性，打开/复制都不会变形。
+        实现只有一份，在 docfmt.write_docx。
         """
-        import zipfile
+        from .docfmt import write_docx
 
-        def run(text: str, bold: bool = False, size: int = 24) -> str:
-            b = "<w:b/>" if bold else ""
-            return ('<w:r><w:rPr>' + b +
-                    f'<w:sz w:val="{size}"/><w:szCs w:val="{size}"/></w:rPr>'
-                    f'<w:t xml:space="preserve">{_xml_escape(text)}</w:t></w:r>')
+        write_docx(path, [self._sheet(notes)])
 
-        def para(text: str, align: str = "center", bold: bool = False) -> str:
-            return ('<w:p><w:pPr>'
-                    '<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/>'
-                    '<w:ind w:left="0" w:firstLine="0"/>'
-                    f'<w:jc w:val="{align}"/></w:pPr>' + run(text, bold) + '</w:p>')
+    def _sheet(self, notes: Optional[Sequence[str]] = None) -> dict:
+        """把本表描述成 docfmt 认识的结构。"""
+        return {
+            "title": self.title,
+            "header_rows": [list(row) for row in self.header_rows],
+            "spans": [tuple(span) for span in self.spans],
+            "body": [list(row) for row in self.body_matrix()],
+            "notes": list(notes) if notes else [],
+        }
 
-        n = len(self.header_rows[0])
-
-        def span_at(row: int, col: int):
-            for sp in self.spans:
-                if sp[0] == row and sp[1] == col:
-                    return sp
-            return None
-
-        def v_covered(row: int, col: int) -> bool:
-            return any(sp[0] < row and sp[1] <= col < sp[1] + sp[3]
-                       and row < sp[0] + sp[2] for sp in self.spans)
-
-        specs: List[List[dict]] = []
-        for row_index in (0, 1):
-            cells, col = [], 0
-            while col < n:
-                sp = span_at(row_index, col)
-                if sp:
-                    _r, _c, row_span, col_span = sp
-                    cells.append(dict(text=self.header_rows[row_index][col],
-                                      cs=col_span, v_first=row_span > 1,
-                                      v_cont=False, align="center", bold=True))
-                    col += col_span
-                    continue
-                cells.append(dict(text="" if v_covered(row_index, col)
-                                  else self.header_rows[row_index][col],
-                                  cs=1, v_first=False,
-                                  v_cont=v_covered(row_index, col),
-                                  align="center", bold=True))
-                col += 1
-            specs.append(cells)
-
-        for body in self.body_matrix():
-            specs.append([dict(text=body[i], cs=1, v_first=False, v_cont=False,
-                               align="left" if i == 1 else "center", bold=False)
-                          for i in range(n)])
-
-        rows_xml = []
-        for cells in specs:
-            cells_xml = []
-            for cell in cells:
-                props = ['<w:tcW w:w="0" w:type="auto"/>',
-                         '<w:vAlign w:val="center"/>']
-                if cell["cs"] > 1:
-                    props.append(f'<w:gridSpan w:val="{cell["cs"]}"/>')
-                if cell["v_first"]:
-                    props.append('<w:vMerge w:val="restart"/>')
-                elif cell["v_cont"]:
-                    props.append('<w:vMerge/>')
-                text = "" if cell["v_cont"] else (cell["text"] or "")
-                cells_xml.append('<w:tc><w:tcPr>' + "".join(props) + '</w:tcPr>'
-                                 + para(text, cell["align"], cell["bold"]) + '</w:tc>')
-            rows_xml.append('<w:tr><w:trPr><w:cantSplit/></w:trPr>'
-                            + "".join(cells_xml) + '</w:tr>')
-
-        def border(side: str) -> str:
-            return (f'<w:{side} w:val="single" w:sz="4" w:space="0" w:color="000000"/>')
-
-        grid = "".join('<w:gridCol w:w="%d"/>' % (9000 // n) for _ in range(n))
-        table = ('<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>'
-                 + "".join(border(side) for side in ("top", "left", "bottom", "right",
-                                                     "insideH", "insideV"))
-                 + '</w:tblBorders><w:tblCellMar>'
-                 '<w:top w:w="30" w:type="dxa"/><w:left w:w="80" w:type="dxa"/>'
-                 '<w:bottom w:w="30" w:type="dxa"/><w:right w:w="80" w:type="dxa"/>'
-                 '</w:tblCellMar></w:tblPr>'
-                 f'<w:tblGrid>{grid}</w:tblGrid>' + "".join(rows_xml) + '</w:tbl>')
-
-        body_parts = [para(self.title, "left", bold=True), table]
-        for note in (notes or []):
-            body_parts.append(para("备注：" + note, "left"))
-
-        document = (
-            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
-            '<w:body>' + "".join(body_parts) +
-            '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>'
-            '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>'
-            '</w:body></w:document>')
-
-        content_types = (
-            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
-            '<Default Extension="xml" ContentType="application/xml"/>'
-            '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
-            '</Types>')
-        rels = (
-            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-            '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
-            '</Relationships>')
-
-        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
-            zf.writestr("[Content_Types].xml", content_types)
-            zf.writestr("_rels/.rels", rels)
-            zf.writestr("word/document.xml", document)
 
     def markdown(self) -> str:
         lines = ["| " + " | ".join(self.headers) + " |",

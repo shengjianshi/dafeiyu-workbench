@@ -40,8 +40,12 @@ git push origin v0.6.0
 
 ```bash
 python fatfish_app.py                      # 直接跑
-python -m PyInstaller FatFishWorkbench-dir.spec   # 验证打包
+
+# 验证打包：产物必须放到仓库外，别在 gh-repo 里留 dist/ 和 build/
+python -m PyInstaller --noconfirm --clean \
+  --distpath ../artifacts/dist --workpath ../artifacts/build \
+  FatFishWorkbench-dir.spec
 ```
 
-打包产物在 `dist/FatFishWorkbench/`，整个目录一起分发；单文件版
+打包产物在 `artifacts/dist/FatFishWorkbench/`，整个目录一起分发；单文件版
 （`FatFishWorkbench.spec`）启动需解包，仅便携场景使用。

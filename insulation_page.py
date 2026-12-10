@@ -16,7 +16,6 @@
 from __future__ import annotations
 
 import sys
-import zipfile
 from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
@@ -77,120 +76,29 @@ DEFAULT_COLUMN_KEYS = {"变压器", "高压电器", "避雷器", "支柱绝缘�
 
 
 # ---------------------------------------------------------------------------
-# 最小 docx 生成（纯标准库：zipfile + OOXML，不依赖 python-docx）
 # ---------------------------------------------------------------------------
-def _xml_escape(text: str) -> str:
-    return (str(text).replace("&", "&amp;").replace("<", "&lt;")
-            .replace(">", "&gt;").replace('"', "&quot;"))
+# 导出：统一走 clearance_calc.clearance.docfmt（全项目只有一份实现）
+# ---------------------------------------------------------------------------
 
 
-def _run_props(bold: bool = False, size: int = 24) -> str:
-    """小四（12pt = sz 24）：西文 Times New Roman，中文宋体。"""
-    return (f'<w:rPr><w:rFonts w:ascii="Times New Roman" '
-            f'w:hAnsi="Times New Roman" w:eastAsia="宋体"/>'
-            f'<w:sz w:val="{size}"/><w:szCs w:val="{size}"/>'
-            f'{"<w:b/>" if bold else ""}</w:rPr>')
+def _sheet(result) -> dict:
+    """把一次绝缘结果描述成 docfmt 认识的结构。
+
+    matrix 第一行是表头；正文第 0 列每两行合并（内绝缘 / 外绝缘 一组），
+    所以 spans 的行号是「表头算第 0 行」的绝对坐标。
+    """
+    matrix = [list(row) for row in result.matrix()]
+    body = matrix[1:]
+    spans = [(1 + i, 0, 2, 1) for i in range(0, len(body) - 1, 2)]
+    return {
+        "title": result.title,
+        "header_rows": [matrix[0]],
+        "spans": spans,
+        "body": body,
+        "notes": [],
+    }
 
 
-def _docx_paragraph(text: str, bold: bool = False, size: int = 24) -> str:
-    run = (f'<w:r>{_run_props(bold, size)}<w:t xml:space="preserve">'
-           f'{_xml_escape(text)}</w:t></w:r>')
-    return f'<w:p><w:pPr><w:jc w:val="center"/></w:pPr>{run}</w:p>'
-
-
-def _docx_cell(text: str, width: int = 1200, vmerge: Optional[str] = None) -> str:
-    merge = ""
-    if vmerge == "restart":
-        merge = '<w:vMerge w:val="restart"/>'
-    elif vmerge == "continue":
-        merge = "<w:vMerge/>"
-    run = (f'<w:r>{_run_props()}<w:t xml:space="preserve">'
-           f'{_xml_escape(text)}</w:t></w:r>')
-    return (f'<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/>'
-            f'<w:vAlign w:val="center"/>{merge}</w:tcPr>'
-            f'<w:p><w:pPr><w:jc w:val="center"/></w:pPr>{run}</w:p></w:tc>')
-
-
-def _docx_table(matrix: Sequence[Sequence[str]]) -> str:
-    """matrix 第一行是表头；第 0 列按两行合并（电压类型）。"""
-    borders = "".join(
-        f'<w:{side} w:val="single" w:sz="4" w:space="0" w:color="000000"/>'
-        for side in ("top", "left", "bottom", "right", "insideH", "insideV"))
-    # A4 正文宽约 9638 twips，按列数均分
-    ncols = len(matrix[0])
-    col_w = max(900, 9638 // ncols)
-    grid = "".join(f'<w:gridCol w:w="{col_w}"/>' for _ in range(ncols))
-    parts = [f'<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/>'
-             f'<w:tblBorders>{borders}</w:tblBorders>'
-             f'<w:jc w:val="center"/></w:tblPr>'
-             f'<w:tblGrid>{grid}</w:tblGrid>']
-
-    rows = list(matrix)
-    row = 0
-    while row < len(rows):
-        cells = []
-        if row == 0:
-            cells = [_docx_cell(text, width=col_w) for text in rows[0]]
-        else:
-            # 第 0 列：每两行合并（内绝缘 / 外绝缘）
-            is_first_of_pair = (row - 1) % 2 == 0
-            cells.append(_docx_cell(rows[row][0], width=col_w,
-                                    vmerge="restart" if is_first_of_pair
-                                    else "continue"))
-            cells.extend(_docx_cell(text, width=col_w) for text in rows[row][1:])
-        parts.append("<w:tr>" + "".join(cells) + "</w:tr>")
-        row += 1
-    parts.append("</w:tbl>")
-    return "".join(parts)
-
-
-def build_docx(tables: Sequence[Tuple[str, Sequence[Sequence[str]]]],
-               path: str) -> None:
-    """把若干张表写成 docx。tables = [(标题, matrix), ...]。"""
-    body: List[str] = []
-    for index, (title, matrix) in enumerate(tables, start=1):
-        body.append(f'<w:p><w:pPr><w:spacing w:before="240" w:after="120"/>'
-                    f'<w:jc w:val="center"/></w:pPr>'
-                    f'<w:r>{_run_props(True)}'
-                    f'<w:t xml:space="preserve">表 {index}  {_xml_escape(title)}'
-                    f'</w:t></w:r></w:p>')
-        body.append(_docx_table(matrix))
-        body.append('<w:p><w:pPr><w:spacing w:after="160"/></w:pPr></w:p>')
-
-    document = (
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        '<w:document xmlns:w="http://schemas.openxmlformats.org/'
-        'wordprocessingml/2006/main"><w:body>'
-        + "".join(body)
-        + '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>'
-          '<w:pgMar w:top="1134" w:right="1134" w:bottom="1134" '
-          'w:left="1134"/></w:sectPr>'
-          '</w:body></w:document>')
-
-    content_types = (
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/'
-        'content-types">'
-        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-'
-        'package.relationships+xml"/>'
-        '<Default Extension="xml" ContentType="application/xml"/>'
-        '<Override PartName="/word/document.xml" ContentType="application/vnd.'
-        'openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
-        '</Types>')
-
-    rels = (
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/'
-        'relationships">'
-        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/'
-        'officeDocument/2006/relationships/officeDocument" '
-        'Target="word/document.xml"/>'
-        '</Relationships>')
-
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("[Content_Types].xml", content_types)
-        archive.writestr("_rels/.rels", rels)
-        archive.writestr("word/document.xml", document)
 
 
 class _VoltageList(QListWidget):
@@ -660,17 +568,13 @@ QScrollArea#tableScroll { background: transparent; border: none; }
         self._flash(f"已复制 {result.voltage_kv}kV 表")
 
     def _to_html(self, matrix) -> str:
-        def esc(text: str) -> str:
-            return (str(text).replace("&", "&amp;").replace("<", "&lt;")
-                    .replace(">", "&gt;"))
+        from clearance.docfmt import render_html
 
-        cells = "".join(
-            "<tr>" + "".join(
-                f'<td style="border:1px solid #000;padding:3px;text-align:center;">'
-                f'{esc(c)}</td>' for c in row) + "</tr>"
-            for row in matrix)
-        return ('<table cellspacing="0" cellpadding="3" style="border-collapse:'
-                'collapse;">' + cells + "</table>")
+        return render_html({
+            "title": "",
+            "header_rows": [list(matrix[0])],
+            "body": [list(row) for row in matrix[1:]],
+        })
 
     def _export_word(self) -> None:
         if not self._results:
@@ -679,9 +583,12 @@ QScrollArea#tableScroll { background: transparent; border: none; }
             self, "导出 Word", "设备绝缘水平.docx", "Word 文档 (*.docx)")
         if not path:
             return
+        from clearance.docfmt import write_docx
+
         try:
-            build_docx([(r.title, r.matrix()) for r in self._results], path)
+            write_docx(path, [_sheet(r) for r in self._results])
         except OSError as exc:
             self._flash(f"写文件失败：{exc}")
             return
         self._flash(f"已导出 Word：{path}")
+
