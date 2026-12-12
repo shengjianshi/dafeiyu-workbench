@@ -57,7 +57,7 @@ python -m PyInstaller --noconfirm --clean FatFishWorkbench-dir.spec
 | `pet_view.py` | 桌宠（旧版）：42 层分件合成、表情、程序动画、气泡 |
 | `clearance_page.py` | 净距计算页面 |
 | `clearance_calc/` | 计算内核 |
-| `assets/pet_flat/` | 新版形象立绘（8 张，724×974，同一画框） |
+| `assets/pet_flat/` | 新版形象立绘（8 态 + 眨眼帧，724×974，同一画框） |
 | `assets/pet_parts/` | 旧版形象分件（身体 24 张 + 表情层 + layer_order.json） |
 | `FatFishWorkbench-dir.spec` | onedir 打包配置 |
 

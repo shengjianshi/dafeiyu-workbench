@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import math
+import os
 import random
 import time
 from pathlib import Path
@@ -78,6 +79,8 @@ class FlatPetWidget(QWidget):
         self._prev = None
         self._switch_t0 = 0.0
         self._revert_at = 0.0
+        self._blink_until = 0.0
+        self._next_blink = time.monotonic() + random.uniform(2.5, 5.0)
         self._bubble_text = ""
         self._bubble_t0 = 0.0
         self._bubble_dur = 0.0
@@ -88,7 +91,7 @@ class FlatPetWidget(QWidget):
         self._bboxes: dict[str, tuple[float, float, float, float]] = {}
 
         try:
-            for name in ("neutral", "sleep", "pout", "angry", "smile", "bowl", "shy", "sigh"):
+            for name in ("neutral", "sleep", "pout", "angry", "smile", "bowl", "shy", "sigh", "blink"):
                 p = self._pack / f"{name}.png"
                 if not p.exists():
                     continue
@@ -161,6 +164,13 @@ class FlatPetWidget(QWidget):
             self._prev = self._state
             self._switch_t0 = now
             self._state = "neutral"
+        # 眨眼：只在常态时触发，0.13 秒一下（用合成出来的 blink 帧）
+        # 调试：设 FATFISH_BLINK_DEBUG=1 会一直保持闭眼，方便截图核对
+        if os.environ.get("FATFISH_BLINK_DEBUG") == "1":
+            self._blink_until = now + 1.0
+        if self._state == "neutral" and now >= self._next_blink:
+            self._blink_until = now + 0.13
+            self._next_blink = now + random.uniform(2.5, 6.0)
         self.update()
 
     def paintEvent(self, event) -> None:  # noqa: N802
@@ -173,6 +183,9 @@ class FlatPetWidget(QWidget):
         pm = self._states.get(self._state)
         if pm is None:
             pm = next(iter(self._states.values()))
+        # 眨眼：常态下临时用闭眼帧，不做淡化（0.13 秒，淡化反而糊）
+        if self._state == "neutral" and now < self._blink_until and "blink" in self._states:
+            pm = self._states["blink"]
         asleep = self._state == "sleep"
         amp = SLEEP_BREATH_AMPLITUDE if asleep else BREATH_AMPLITUDE
         breath = 1.0 + amp * math.sin(self._breath_phase)
