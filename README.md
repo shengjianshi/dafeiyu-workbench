@@ -1,4 +1,4 @@
-# 大肥鱼工作台
+﻿# 大肥鱼工作台
 
 本地桌面小工具：**配电装置净距 · 海拔修正** 计算 + 一只会动的桌宠。
 
@@ -11,8 +11,9 @@
 
 - **净距计算**：依据 DL/T 5352-2018 / GB 50053-2013 / Q/GDW 13001-2025，
   勾选电压等级（10kV ~ 750kV）与户内/户外，按海拔自动修正，出表可复制、导出 CSV / Word
-- **桌宠**：Qt 原生分层合成形象（呼吸、晃头、摆尾、眨眼/害羞/思考/睡觉等表情），
-  点击互动、说话气泡、闲置发呆与打盹
+- **桌宠**：新版单张立绘形象（常态 / 笑 / 委屈 / 生气 / 端碗 / 睡着 六态切换），
+  呼吸缩放、微摆轻浮、说话气泡、点一下叫醒；闲置久了自己端碗讨投喂
+- 回落：取不到新版素材时，自动用旧的 42 层分件合成（呼吸、晃头、摆尾、眨眼）
 
 ## 下载
 
@@ -52,20 +53,25 @@ python -m PyInstaller --noconfirm --clean FatFishWorkbench-dir.spec
 | 文件 | 作用 |
 |---|---|
 | `fatfish_app.py` | 主窗口、功能面板、台词 |
-| `pet_view.py` | 桌宠：分件合成、表情、程序动画、气泡 |
+| `pet_flat.py` | 桌宠（新版）：单张立绘六态切换、呼吸/微摆、气泡 |
+| `pet_view.py` | 桌宠（旧版）：42 层分件合成、表情、程序动画、气泡 |
 | `clearance_page.py` | 净距计算页面 |
 | `clearance_calc/` | 计算内核 |
-| `assets/pet_parts/` | 形象分件（身体 24 张 + 表情层 + layer_order.json） |
+| `assets/pet_flat/` | 新版形象立绘（6 张，724×974，同一画框） |
+| `assets/pet_parts/` | 旧版形象分件（身体 24 张 + 表情层 + layer_order.json） |
 | `FatFishWorkbench-dir.spec` | onedir 打包配置 |
 
-形象全部本地绘制：按 `layer_order.json` 把透明分件叠成整图，不起本地服务、不联网。
+形象全部本地读取：新版整图直接贴、旧版按 `layer_order.json` 叠分件，不起本地服务、不联网。
 
 ## 许可
 
 - 本仓库代码：**GNU GPL v3**（因使用 GPL v3 的 PyQt5），见 [LICENSE](LICENSE)
-- 形象素材：角色原设 **「溟月」（上善无形）**，DeepSeek 女仆装二创参考 **ZipZipPipe**，
-  形象出自 [Coopanion](https://github.com/Pal-AI-Lab/Coopanion)（Pal-AI-Lab）的
-  「DeepSeek 大肥鱼」；围裙上的标志为 **DeepSeek 图形商标**（归其所有者，不代表背书）。
+- 形象素材（新版，`assets/pet_flat/`）：B 站 UP **「ZipZipPipe」**、**「这个刀子真甜」**；
+  表情差分由 即梦（Seedream 5.5）局部重绘生成
+- 形象素材（旧版分件，`assets/pet_parts/`）：角色原设 **「溟月」（上善无形）**，
+  DeepSeek 女仆装二创参考 **ZipZipPipe**，形象出自
+  [Coopanion](https://github.com/Pal-AI-Lab/Coopanion)（Pal-AI-Lab）的「DeepSeek 大肥鱼」
+- 围裙上的标志为 **DeepSeek 图形商标**（归其所有者，不代表背书）
 
 - Qt 6：LGPL v3 / GPL v3
 

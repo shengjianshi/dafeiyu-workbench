@@ -10,7 +10,20 @@
 | Qt 5.15 | LGPL v3 / GPL v3 | 随 PyQt5 wheel 分发（不含 QtWebEngine） |
 | Python 3.8 | PSF License | 用 3.8 构建，Win7 也能跑 |
 
-## 形象素材 `assets/pet_parts/`
+## 形象素材 `assets/pet_flat/`（当前默认形象）
+
+| 项 | 内容 |
+|---|---|
+| 文件 | `neutral.png` / `sleep.png` / `pout.png` / `angry.png` / `smile.png` / `bowl.png`（724×974 透明 PNG，同一画框） |
+| 形象作者 | B 站 UP **「ZipZipPipe」**、**「这个刀子真甜」** |
+| 表情差分 | 在上述立绘上用 即梦（Seedream 5.5）的「智能改图 / 局部重绘」生成，只重绘眼睛与嘴，其余像素保持原样 |
+| 处理 | 去白底、裁掉平台水印、统一归一化到同一画框 |
+| 围裙标志 | **DeepSeek 图形商标**，归其所有者；本程序与 DeepSeek 官方无关，不代表任何背书 |
+
+说明：新版立绘与表情差分的形象权利归上述两位作者；本程序仅供私人使用。
+公开分发或商用前，请自行确认作者与商标权利人的要求。
+
+## 形象素材 `assets/pet_parts/`（旧版分层分件，仍保留作回退）
 
 | 项 | 内容 |
 |---|---|

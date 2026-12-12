@@ -1,5 +1,5 @@
-# -*- coding: utf-8 -*-
-"""大肥鱼工作台 v0.6.1（PyQt5 版）
+﻿# -*- coding: utf-8 -*-
+"""大肥鱼工作台 v0.7.0（PyQt5 版）
 
 布局：
     左栏  女仆区：大肥鱼（Qt 原生分层合成，呼吸/晃头/摆尾/表情）+ 头顶气泡说话
@@ -46,6 +46,11 @@ try:  # 分层合成「动效版」：纯 Qt 绘制，无需 QtWebEngine
     from pet_view import WhalePetWidget
 except Exception:  # noqa: BLE001
     WhalePetWidget = None
+
+try:  # 单张立绘「新版形象」：assets/pet_flat/<state>.png
+    from pet_flat import FlatPetWidget
+except Exception:  # noqa: BLE001
+    FlatPetWidget = None
 
 if sys.platform == "win32":
     UI_FONT = "Microsoft YaHei UI"
@@ -161,7 +166,7 @@ class MainWindow(QMainWindow):
 
         title = QLabel("大肥鱼 · 工作台")
         title.setObjectName("title")
-        version = QLabel("赛博女仆 v0.6.1 · PyQt5")
+        version = QLabel("赛博女仆 v0.7.0 · PyQt5")
         version.setObjectName("version")
         version.setContentsMargins(0, 8, 0, 0)
         self.header_hint = QLabel("点左边的女仆说话 · 右侧选功能")
@@ -183,8 +188,12 @@ class MainWindow(QMainWindow):
 
         self._apply_icon()
 
-        # 形象：Qt 原生分层合成（assets/pet_parts，见 pet_view.py）
-        self.whale = WhalePetWidget(ASSET_DIR / "pet_parts") if WhalePetWidget else None
+        # 形象：优先用新版单张立绘（assets/pet_flat），没有再回落老分件（assets/pet_parts）
+        flat_dir = ASSET_DIR / "pet_flat"
+        if FlatPetWidget is not None and flat_dir.is_dir():
+            self.whale = FlatPetWidget(flat_dir)
+        else:
+            self.whale = WhalePetWidget(ASSET_DIR / "pet_parts") if WhalePetWidget else None
         live_ok = self.whale is not None and getattr(self.whale, "ok", False)
         if live_ok:
             lay.addWidget(self.whale, 1)
@@ -194,14 +203,14 @@ class MainWindow(QMainWindow):
             self.whale.set_zoom(PET_ZOOM_HOME)
             self.whale.start()
         else:
-            hint = QLabel("形象不可用\n缺少 assets/pet_parts 分件")
+            hint = QLabel("形象不可用\n缺少 assets/pet_flat 或 assets/pet_parts")
             hint.setAlignment(Qt.AlignCenter)
             hint.setStyleSheet(f"color:#6F8F8C; font:13px '{UI_FONT}';")
             lay.addWidget(hint, 1)
         return card
 
     # ------------------------------------------------------------ 说话
-    def _say(self, text: str, word: str = "happy") -> None:
+    def _say(self, text: str, word: str = "smile") -> None:
         """让她做个动作，并在头顶气泡里说一句。"""
         self._touch()
         if self.whale is not None and getattr(self.whale, "ok", False):
@@ -216,11 +225,11 @@ class MainWindow(QMainWindow):
             return
         line = LINES[self._line_index % len(LINES)]
         self._line_index += 1
-        self._say(line, "happy")
+        self._say(line, "smile")
 
     # ------------------------------------------------------------ 情绪 / 闲置
     # 只留三态：算完 happy、算着 thinking、出错 worried
-    MOOD_WORD = {"ok": "happy", "busy": "think", "fail": "worried"}
+    MOOD_WORD = {"ok": "smile", "busy": "neutral", "fail": "angry"}
 
     def _mood(self, kind: str) -> None:
         word = self.MOOD_WORD.get(kind)
@@ -239,7 +248,7 @@ class MainWindow(QMainWindow):
 
     def _on_calc_failed(self, reason: str) -> None:
         self._mood("fail")
-        self._say("这组数算不出来，主人看看输入。", "worried")
+        self._say("这组数算不出来，主人看看输入。", "angry")
 
     def _on_pet_click(self) -> None:
         if self._asleep:
@@ -251,7 +260,7 @@ class MainWindow(QMainWindow):
         self._line_index += 1
         # 偶尔换点花样：眨眼 / 害羞 / 微笑
         roll = random.random()
-        word = "wink" if roll < 0.22 else ("shy" if roll < 0.38 else "happy")
+        word = "bowl" if roll < 0.12 else ("pout" if roll < 0.24 else "smile")
         self._say(line, word)
 
     def _touch(self) -> None:
@@ -261,7 +270,7 @@ class MainWindow(QMainWindow):
         if self._asleep:
             self._asleep = False
             if self.whale is not None and getattr(self.whale, "ok", False):
-                self.whale.do("yawn")   # 醒来先打个哈欠，再回待机
+                self.whale.do("neutral")   # 醒来回到常态（新版没有哈欠帧）
             self.status.showMessage("她醒了")
 
     def _wake_up(self) -> None:
@@ -282,12 +291,20 @@ class MainWindow(QMainWindow):
         idle = time.monotonic() - self._last_interact
         if idle < IDLE_SLEEP_S:
             if idle >= self._next_think_at:
-                self.whale.do("think")
-                self._next_think_at = idle + 90.0
+                # 闲久了端着碗讨投喂，几秒后自己放回去
+                self.whale.do("bowl")
+                QTimer.singleShot(6500, self._back_to_neutral)
+                self._next_think_at = idle + 120.0
             return
         self.whale.do("sleep")
         self._asleep = True
         self.status.showMessage("她睡着了 · 点一下或按回车叫醒")
+
+    def _back_to_neutral(self) -> None:
+        """从端碗之类的临时动作回到常态（睡着时不动）。"""
+        if self._asleep or self.whale is None or not getattr(self.whale, "ok", False):
+            return
+        self.whale.do("neutral")
 
     def _toggle_sleep_debug(self) -> None:
         """调试快捷键 Ctrl+Alt+Y：在「睡着 / 叫醒」之间切换。"""
@@ -547,26 +564,29 @@ class MainWindow(QMainWindow):
 
 ABOUT_HTML = """
 <h2 style="color:#1B3A38; margin-bottom:2px;">大肥鱼工作台</h2>
-<p style="color:#6F8F8C; margin-top:0;">赛博女仆 · 本地桌面小工具　v0.6.1</p>
+<p style="color:#6F8F8C; margin-top:0;">赛博女仆 · 本地桌面小工具　v0.7.0</p>
 <hr style="border:none; border-top:1px solid #D3E7E5;">
 <p><b style="color:#1B3A38;">制 作</b><br>
 <span style="color:#477C79;">大肥鱼（AI 赛博女仆）</span> — 代码、界面、形象接入<br>
 <span style="color:#477C79;">传说圣剑使</span> — 需求、方向与验收（主人）</p>
 <p><b style="color:#1B3A38;">技术栈</b><br>
 Python 3.8+ · PyQt5 5.15（<b>不含 QtWebEngine</b>，Win7 及以上都能跑）<br>
-形象是 <b>Qt 原生分层合成</b>：3072 画布的 24 张身体件 + 表情层按 layer_order.json 叠成整图，
-表情切换、呼吸、晃头、摆尾都在程序里算，<code>assets/pet_parts/</code> 可整包替换</p>
+形象走两套渲染：优先用<b>新版单张立绘</b>（<code>assets/pet_flat/</code>，6 个状态整图切换 +
+呼吸缩放 / 微摆 / 轻浮 / 气泡）；取不到时回落老的<b>分层合成</b>
+（<code>assets/pet_parts/</code>，42 层透明分件）</p>
 <p><b style="color:#1B3A38;">本版功能</b><br>
-· 点击互动 —— 台词 + 随机表情（微笑 / 眨眼 / 害羞）<br>
+· 点击互动 —— 台词 + 随机表情（笑 / 委屈 / 端碗讨投喂）<br>
 · 说话气泡 —— 打字机 + 圆角气泡；算完先报「算完了，N 张表。」<br>
-· 表情系统 —— 平时 / 微笑 / 眨眼 / 害羞 / 思考 / 睡觉 / 打哈欠 / 出错<br>
-· 闲置 —— 30 秒发呆、5 分钟打盹，点一下叫醒（Ctrl+Alt+Y 也能切）<br>
+· 表情系统 —— 常态 / 笑 / 委屈 / 生气 / 端碗 / 睡着，临时表情 3 秒后自己收回常态<br>
+· 闲置 —— 2 分钟端碗讨投喂、5 分钟打盹，点一下叫醒（Ctrl+Alt+Y 也能切）<br>
 · 启动页 —— 打开时先显示立绘，等主界面加载完成后再整体切换到主界面</p>
 <p><b style="color:#1B3A38;">角色素材</b><br>
-角色原设：<b>「溟月」（上善无形）</b>　·　DeepSeek 女仆装二创参考：<b>ZipZipPipe</b><br>
-形象出处：<a href="https://github.com/Pal-AI-Lab/Coopanion">Coopanion</a>（Pal-AI-Lab）的
-「DeepSeek 大肥鱼」桌宠形象。围裙上的标志是 <b>DeepSeek 图形商标</b>，
-商标归其所有者，不代表任何背书。</p>
+新版形象：B 站 UP <b>「ZipZipPipe」</b>、<b>「这个刀子真甜」</b><br>
+表情差分：在新版立绘上用 即梦（Seedream 5.5）做局部重绘生成，只改眼睛与嘴，其余像素保持原样<br>
+旧版分件（<code>assets/pet_parts/</code>）：角色原设 <b>「溟月」（上善无形）</b>，
+DeepSeek 女仆装二创参考 <b>ZipZipPipe</b>，出自
+<a href="https://github.com/Pal-AI-Lab/Coopanion">Coopanion</a>（Pal-AI-Lab）的「DeepSeek 大肥鱼」。
+围裙上的标志是 <b>DeepSeek 图形商标</b>，商标归其所有者，不代表任何背书。</p>
 <p><b style="color:#1B3A38;">说 明</b><br>
 本程序仅供私人使用，不对外发布或销售。<br>
 经典雪碧图版已封存（仅本地保留，不进仓库、不进 exe）。<br>
