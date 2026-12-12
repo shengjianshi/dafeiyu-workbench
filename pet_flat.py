@@ -58,7 +58,8 @@ FLOAT_PIXELS = 4.0
 SLEEP_BREATH_PERIOD = 6.4
 SLEEP_BREATH_AMPLITUDE = 0.012
 
-FADE = 0.18          # 状态切换交叉淡化
+FADE = 0.18          # 只换脸的表情：短淡化
+FADE_POSE = 0.48     # 换姿态（端碗）与进出睡眠：长淡化，避免看起来像"闪现"
 BUBBLE_CPS = 26
 BUBBLE_MIN_S = 2.6
 BUBBLE_FADE = 0.22
@@ -78,6 +79,7 @@ class FlatPetWidget(QWidget):
         self._state = "neutral"
         self._prev = None
         self._switch_t0 = 0.0
+        self._fade = FADE
         self._revert_at = 0.0
         self._blink_until = 0.0
         self._next_blink = time.monotonic() + random.uniform(2.5, 5.0)
@@ -130,6 +132,9 @@ class FlatPetWidget(QWidget):
             return
         self._prev = self._state
         self._switch_t0 = now
+        # 姿态变化（端碗 / 睡着）用更长的淡化，纯换脸用短的
+        pose = {"bowl", "sleep"}
+        self._fade = FADE_POSE if (name in pose or self._state in pose) else FADE
         self._state = name
         self.update()
 
@@ -204,7 +209,7 @@ class FlatPetWidget(QWidget):
         # 交叉淡化
         fade = 1.0
         if self._prev is not None:
-            fade = min(1.0, (now - self._switch_t0) / FADE)
+            fade = min(1.0, (now - self._switch_t0) / max(0.05, self._fade))
             prev_pm = self._states.get(self._prev)
             if prev_pm is not None and fade < 1.0:
                 p.setOpacity(1.0 - fade)
