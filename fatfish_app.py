@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """大肥鱼工作台 v0.7.0（PyQt5 版）
 
 布局：
@@ -260,7 +260,7 @@ class MainWindow(QMainWindow):
         self._line_index += 1
         # 偶尔换点花样：眨眼 / 害羞 / 微笑
         roll = random.random()
-        word = "bowl" if roll < 0.12 else ("pout" if roll < 0.24 else "smile")
+        word = ("bowl" if roll < 0.10 else ("pout" if roll < 0.20 else ("shy" if roll < 0.30 else ("sigh" if roll < 0.38 else "smile"))))
         self._say(line, word)
 
     def _touch(self) -> None:
@@ -575,9 +575,9 @@ Python 3.8+ · PyQt5 5.15（<b>不含 QtWebEngine</b>，Win7 及以上都能跑�
 呼吸缩放 / 微摆 / 轻浮 / 气泡）；取不到时回落老的<b>分层合成</b>
 （<code>assets/pet_parts/</code>，42 层透明分件）</p>
 <p><b style="color:#1B3A38;">本版功能</b><br>
-· 点击互动 —— 台词 + 随机表情（笑 / 委屈 / 端碗讨投喂）<br>
+· 点击互动 —— 台词 + 随机表情（笑 / 委屈 / 害羞 / 无奈 / 端碗讨投喂）<br>
 · 说话气泡 —— 打字机 + 圆角气泡；算完先报「算完了，N 张表。」<br>
-· 表情系统 —— 常态 / 笑 / 委屈 / 生气 / 端碗 / 睡着，临时表情 3 秒后自己收回常态<br>
+· 表情系统 —— 常态 / 笑 / 委屈 / 害羞 / 无奈 / 生气 / 端碗 / 睡着，临时表情 3 秒后自己收回常态<br>
 · 闲置 —— 2 分钟端碗讨投喂、5 分钟打盹，点一下叫醒（Ctrl+Alt+Y 也能切）<br>
 · 启动页 —— 打开时先显示立绘，等主界面加载完成后再整体切换到主界面</p>
 <p><b style="color:#1B3A38;">角色素材</b><br>

@@ -1,4 +1,4 @@
-﻿"""pet_flat.py — 单张立绘版的女仆挂件（替代 42 层分件版）。
+"""pet_flat.py — 单张立绘版的女仆挂件（替代 42 层分件版）。
 
 素材：assets/pet_flat/<state>.png（同一画框、透明底、脚底对齐）
 状态：neutral / sleep / pout / angry / smile / bowl
@@ -42,7 +42,9 @@ WORD_TO_STATE = {
     "sleep": "sleep",
     "yawn": "sleep",
     "wink": "smile",
-    "shy": "pout",
+    "shy": "shy",
+    "sigh": "sigh",
+    "sorry": "sigh",
 }
 
 BREATH_PERIOD = 4.0
@@ -86,7 +88,7 @@ class FlatPetWidget(QWidget):
         self._bboxes: dict[str, tuple[float, float, float, float]] = {}
 
         try:
-            for name in ("neutral", "sleep", "pout", "angry", "smile", "bowl"):
+            for name in ("neutral", "sleep", "pout", "angry", "smile", "bowl", "shy", "sigh"):
                 p = self._pack / f"{name}.png"
                 if not p.exists():
                     continue
