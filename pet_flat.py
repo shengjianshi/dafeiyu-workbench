@@ -46,6 +46,8 @@ WORD_TO_STATE = {
     "shy": "shy",
     "sigh": "sigh",
     "sorry": "sigh",
+    "hide": "hide",
+    "autism": "hide",
 }
 
 BREATH_PERIOD = 4.0
@@ -59,6 +61,7 @@ SLEEP_BREATH_PERIOD = 6.4
 SLEEP_BREATH_AMPLITUDE = 0.012
 
 FADE = 0.18          # 只换脸的表情：短淡化
+CHAR_H = 973         # 画布 724×1140 里人物的实际高度（固定，不随画布缩放）
 FADE_POSE = 0.48     # 换姿态（端碗）与进出睡眠：长淡化，避免看起来像"闪现"
 BUBBLE_CPS = 26
 BUBBLE_MIN_S = 2.6
@@ -93,7 +96,7 @@ class FlatPetWidget(QWidget):
         self._bboxes: dict[str, tuple[float, float, float, float]] = {}
 
         try:
-            for name in ("neutral", "sleep", "pout", "angry", "smile", "bowl", "shy", "sigh", "blink"):
+            for name in ("neutral", "sleep", "pout", "angry", "smile", "bowl", "shy", "sigh", "hide", "blink"):
                 p = self._pack / f"{name}.png"
                 if not p.exists():
                     continue
@@ -199,7 +202,7 @@ class FlatPetWidget(QWidget):
 
         # 与老版一致：最高 480px 高，再按呼吸缩放；宽度不超过卡片
         avail_h = min(self.height() * 0.88, 540.0) * self._zoom
-        k = avail_h / pm.height()
+        k = avail_h / CHAR_H
         max_k = (self.width() - 8) / pm.width()
         k = min(k, max_k) * breath
         w, h = pm.width() * k, pm.height() * k

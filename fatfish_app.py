@@ -114,6 +114,8 @@ class MainWindow(QMainWindow):
         self.resize(1280, 800)
         self.setMinimumSize(1100, 720)
         self._speak_count = 0
+        self._pet_hits = 0
+        self._last_pet_hit = 0.0
         self._line_index = 0
         self._asleep = False
         self._last_interact = time.monotonic()
@@ -258,6 +260,16 @@ class MainWindow(QMainWindow):
         self._touch()
         line = LINES[self._line_index % len(LINES)]
         self._line_index += 1
+        # 连点太多次就扣盆自闭（8 秒内点满 6 下）
+        now = time.monotonic()
+        if now - self._last_pet_hit > 8.0:
+            self._pet_hits = 0
+        self._last_pet_hit = now
+        self._pet_hits += 1
+        if self._pet_hits >= 6:
+            self._pet_hits = 0
+            self._say("……我不听。（扣盆）", "hide")
+            return
         # 偶尔换点花样：眨眼 / 害羞 / 微笑
         roll = random.random()
         word = ("bowl" if roll < 0.10 else ("pout" if roll < 0.20 else ("shy" if roll < 0.30 else ("sigh" if roll < 0.38 else "smile"))))
