@@ -173,6 +173,16 @@ _WIRINGS_BY_COUNT = {
     3: ("YNy0d11", "YNin0d11"),
 }
 
+#: 组合下拉的显示顺序，按首级（最高侧）电压：110 → 330 → 750 → 220；
+#: 没列到的（如 500）垫底。组内保持 _VOLTAGE_SETS 里的原顺序。
+_LEVEL_ORDER = {"110": 0, "330": 1, "750": 2, "220": 3}
+
+
+def _ordered_sets(n: int):
+    items = [(i, combo) for i, (count, combo) in enumerate(_VOLTAGE_SETS) if count == n]
+    items.sort(key=lambda t: (_LEVEL_ORDER.get(t[1].split("-")[0], 99), t[0]))
+    return [combo for _, combo in items]
+
 
 class GroundingPage(QWidget):
     closed = pyqtSignal()
@@ -453,9 +463,8 @@ class GroundingPage(QWidget):
         n = int(self.count_combo.currentData() or 3)
         self.set_combo.blockSignals(True)
         self.set_combo.clear()
-        for count, combo in _VOLTAGE_SETS:
-            if count == n:
-                self.set_combo.addItem(combo.replace("-", " / ") + " kV", combo)
+        for combo in _ordered_sets(n):
+            self.set_combo.addItem(combo.replace("-", " / ") + " kV", combo)
         self.set_combo.blockSignals(False)
         idx = self.set_combo.findData(default) if default else 0
         self.set_combo.setCurrentIndex(max(idx, 0))
