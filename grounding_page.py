@@ -653,10 +653,30 @@ class GroundingPage(QWidget):
         for combo in _ordered_sets(n):
             self.set_combo.addItem(combo.replace("-", " / ") + " kV", combo)
         self.set_combo.blockSignals(False)
+        if not default and n == 3:
+            default = "330-110-35"
         idx = self.set_combo.findData(default) if default else 0
         self.set_combo.setCurrentIndex(max(idx, 0))
+        self._apply_sample_defaults(self.set_combo.currentData())
         self.wiring_key = self._auto_wiring(n)
         self._update_mode_hint()
+
+    #: 切换电压等级时套用的示例数据（330-110-35 主算例）
+    _SAMPLES = {
+        "330-110-35": dict(ik3=24.5624, ik1=21.4254, ik3m=26.6003, ik1m=30.5388,
+                           count=2, capacity=180.0, uk_hm=14.0, uk_hl=23.0, uk_ml=8.0),
+    }
+
+    def _apply_sample_defaults(self, combo) -> None:
+        s = self._SAMPLES.get(str(combo or ""))
+        if not s:
+            return
+        for widget, key in ((self.ik3, "ik3"), (self.ik1, "ik1"),
+                            (self.ik3m, "ik3m"), (self.ik1m, "ik1m"),
+                            (self.count, "count"), (self.capacity, "capacity"),
+                            (self.uk_hm, "uk_hm"), (self.uk_hl, "uk_hl"),
+                            (self.uk_ml, "uk_ml")):
+            widget.setValue(s[key])
 
     def _auto_wiring(self, n: int) -> str:
         """两级 → YNd11；三级按高压侧：≥330 自耦变，220/110 三圈变。"""
@@ -1228,6 +1248,7 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
 
 
 
