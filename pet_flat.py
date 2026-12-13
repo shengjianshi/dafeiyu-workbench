@@ -61,7 +61,7 @@ SLEEP_BREATH_PERIOD = 6.4
 SLEEP_BREATH_AMPLITUDE = 0.012
 
 FADE = 0.18          # 只换脸的表情：短淡化
-CHAR_H = 973         # 画布 724×1140 里人物的实际高度（固定，不随画布缩放）
+CHAR_H = 1039         # 画布 724×1140 里人物的实际高度（固定，不随画布缩放）
 FADE_POSE = 0.48     # 换姿态（端碗）与进出睡眠：长淡化，避免看起来像"闪现"
 BUBBLE_CPS = 26
 BUBBLE_MIN_S = 2.6
