@@ -53,7 +53,8 @@ if str(_PKG_DIR) not in sys.path:
     sys.path.insert(0, str(_PKG_DIR))
 
 try:
-    from grounding import LAYOUTS, VOLTAGE_LEVELS, WIRINGS, Transformer, compute
+    from grounding import (LAYOUTS, VOLTAGE_LEVELS, WIRINGS, Transformer, compute,
+                      ground_current)
     _IMPORT_ERROR = ""
 except Exception as exc:                      # pragma: no cover
     LAYOUTS = (("double_source", "双电源"),)
@@ -151,11 +152,10 @@ QWidget#groundingPage QLabel#gPlaceholder {
 """
 
 #: 结果区细项（一次建好，之后只改数值）；标签用符号，单位放在值里，窄窗也不挤
-_FORMULA_HTML = ("I<sub>n</sub> = I<sub>k1</sub> · X<sub>s0</sub><sup>*</sup> / "
-                 "(X<sub>s0</sub><sup>*</sup> + X<sub>T</sub><sup>*</sup>)")
+_FORMULA_HTML = ("I<sub>G</sub> = D<sub>f</sub>·max[(I<sub>max</sub> − I<sub>n</sub>)·S<sub>f1</sub>, "
+                 "I<sub>n</sub>·S<sub>f2</sub>]，D<sub>f</sub> = 1")
 
-_NEXT_STEP_HTML = ("下一步：I<sub>g</sub> = (I<sub>max</sub> − I<sub>n</sub>)·S<sub>f1</sub>  →  "
-                   "I<sub>G</sub> = D<sub>f</sub>·I<sub>g</sub>")
+_NEXT_STEP_HTML = "下一步：用 I<sub>G</sub> 做接地电阻、跨步/接触电压校核"
 
 _DETAIL_ROWS = (
     ("u_ph", "U<sub>ph</sub>"),
@@ -170,6 +170,10 @@ _DETAIL_ROWS = (
     ("xt0_pu", "X<sub>T</sub><sup>*</sup>（主变零序）"),
     ("xs0_pu", "X<sub>0</sub><sup>*</sup>（系统零序）"),
     ("ib", "I<sub>B</sub>"),
+    ("ig_in", "I<sub>g</sub>(站内)"),
+    ("ig_out", "I<sub>g</sub>(站外)"),
+    ("ig", "I<sub>g</sub>（取大）"),
+    ("iground", "I<sub>G</sub>"),
 )
 
 #: 下拉框里的短标签（完整说明放 ToolTip，避免挤成省略号）
@@ -343,6 +347,27 @@ class GroundingPage(QWidget):
         self.zmanual.setToolTip("填 0 表示按 Uk% 估算；三绕组 / 自耦变建议填厂家零序参数")
         # 中性点小电阻 / 手填零序阻抗暂时不开放（先隐藏，内核字段保留）
 
+        lay.addSpacing(4)
+        lay.addWidget(self._section("入地电流"))
+        self.sf1 = self._spin(0.0, 1.0, 0.9, "", 2)
+        self.sf1.setToolTip(
+            "站内分流系数 S_f1（附录 B.0.1-1）：I_g = (I_max − I_n)·S_f1。\n"
+            "未计站外系统时取偏保守值。"
+        )
+        self.sf2 = self._spin(0.0, 1.0, 0.5, "", 2)
+        self.sf2.setToolTip(
+            "站外分流系数 S_f2（附录 B.0.1-2）：站外故障时 I_g = I_n·S_f2。"
+        )
+        lay.addLayout(self._pair("S<sub>f1</sub> / S<sub>f2</sub>", self.sf1, self.sf2))
+
+        self.export_btn = QPushButton("导出计算书")
+        self.export_btn.setObjectName("gTool")
+        self.export_btn.setCursor(Qt.PointingHandCursor)
+        self.export_btn.clicked.connect(self._export_book)
+        btn_row = QHBoxLayout()
+        btn_row.addWidget(self.export_btn)
+        lay.addLayout(btn_row)
+
         lay.addStretch(1)
         self.msg = QLabel("")
         self.msg.setObjectName("gNote")
@@ -352,7 +377,8 @@ class GroundingPage(QWidget):
         self.count_combo.currentIndexChanged.connect(self._on_count_changed)
         self.set_combo.currentIndexChanged.connect(self._on_set_changed)
         self.wiring.currentIndexChanged.connect(self._queue)
-        for w in (self.ik3, self.ik1, self.capacity, self.uk, self.rn, self.zmanual):
+        for w in (self.ik3, self.ik1, self.capacity, self.uk, self.rn, self.zmanual,
+                  self.sf1, self.sf2):
             w.valueChanged.connect(self._queue)
         self.count.valueChanged.connect(self._queue)
 
@@ -448,15 +474,6 @@ class GroundingPage(QWidget):
         self.next_step.setObjectName("gFormula")
         self.next_step.setWordWrap(True)
         lay.addWidget(self.next_step)
-
-        self.export_btn = QPushButton("导出计算书")
-        self.export_btn.setObjectName("gTool")
-        self.export_btn.setCursor(Qt.PointingHandCursor)
-        self.export_btn.clicked.connect(self._export_book)
-        btn_row = QHBoxLayout()
-        btn_row.addStretch(1)
-        btn_row.addWidget(self.export_btn)
-        lay.addLayout(btn_row)
 
         # 窗口压到最小高度时，结果区也要能滚，不然几行字会叠在一起
         scroll = QScrollArea()
@@ -615,6 +632,8 @@ class GroundingPage(QWidget):
             wiring=self.wiring.currentData() or "YNd11",
             neutral_resistor_ohm=float(self.rn.value()),
             zero_ohm=(float(self.zmanual.value()) if self.zmanual.value() > 0 else None),
+            sf1=float(self.sf1.value()),
+            sf2=float(self.sf2.value()),
         )
 
     def _fault_levels(self):
@@ -669,6 +688,12 @@ class GroundingPage(QWidget):
         self._result = best
         self._last_kw = kw
         self._results = results
+        try:
+            self._ground = ground_current(best, kw["sf1"], kw["sf2"])
+        except ValueError as exc:
+            self._set_diagrams(kw, best)
+            self._show_error("（分流系数）%s" % exc)
+            return
         self._show_result(best, results)
         self._set_diagrams(kw, best)
 
@@ -701,6 +726,8 @@ class GroundingPage(QWidget):
             s_n=kw["capacity_mva"],
             uk=kw["uk_percent"],
             r_n=kw["neutral_resistor_ohm"],
+            sf1=kw["sf1"],
+            sf2=kw["sf2"],
         )
         desk = Path.home() / "Desktop"
         target = desk if desk.is_dir() else Path.cwd()
@@ -798,7 +825,8 @@ class GroundingPage(QWidget):
             self.level_hint.setText("")
 
     def _show_result(self, res, results=()) -> None:
-        shown = res.in_ka
+        g = self._ground
+        shown = g.ig_ground_ka if g is not None else res.in_ka
         self.big.setText("%.2f" % shown)
         self.unit.setVisible(True)
         self.formula.setText(_FORMULA_HTML)
@@ -830,6 +858,11 @@ class GroundingPage(QWidget):
         self._detail["xt0_pu"].setText("∞" if res.xt0_pu is None else "%.5f" % res.xt0_pu)
         self._detail["xs0_pu"].setText("—" if res.xs0_pu is None else "%.5f" % res.xs0_pu)
         self._detail["ib"].setText("%.4f kA" % res.i_base_ka)
+        if g is not None:
+            self._detail["ig_in"].setText("%.4f kA" % g.ig_station)
+            self._detail["ig_out"].setText("%.4f kA" % g.ig_outside)
+            self._detail["ig"].setText("%.4f kA（%s）" % (g.ig_ka, g.mode))
+            self._detail["iground"].setText("%.4f kA" % g.ig_ground_ka)
 
         self.warn.setText("\n".join("！ " + w for w in res.warnings))
         self.note.setText(
@@ -837,7 +870,8 @@ class GroundingPage(QWidget):
             "X<sub>T</sub><sup>*</sup>=(U<sub>k</sub>%%/100)(S<sub>B</sub>/S<sub>N</sub>)(U<sub>N</sub>/U<sub>B</sub>)²；"
             "X<sub>s1</sub><sup>*</sup>=1/I<sub>k3</sub><sup>*</sup>（三相只看高压侧、主变不在正序路径）；"
             "X<sub>0</sub><sup>*</sup>=X<sub>T</sub><sup>*</sup>·X<sup>(0)*</sup>/(X<sub>T</sub><sup>*</sup>−X<sup>(0)*</sup>)（X<sub>T</sub><sup>*</sup>=X<sub>T1</sub><sup>*</sup>/N，随台数变）；"
-            "I<sub>n</sub> = I<sub>k1</sub>·X<sub>s0</sub><sup>*</sup>/(X<sub>s0</sub><sup>*</sup>+X<sub>T</sub><sup>*</sup>)。"
+            "I<sub>n</sub> = I<sub>k1</sub>·X<sub>s0</sub><sup>*</sup>/(X<sub>s0</sub><sup>*</sup>+X<sub>T</sub><sup>*</sup>)；"
+            "I<sub>G</sub> = D<sub>f</sub>·max[(I<sub>max</sub>−I<sub>n</sub>)·S<sub>f1</sub>, I<sub>n</sub>·S<sub>f2</sub>]，D<sub>f</sub>=1（暂不计衰减）。"
             % res.u_base_kv
         )
         self.note.setTextFormat(Qt.RichText)
@@ -853,7 +887,14 @@ class GroundingPage(QWidget):
             self.level_hint.setText("")
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
-        self.msg.setText("已算：I_n = %.3f kA" % shown)
+        self.msg.setText("已算：I_G = %.3f kA" % shown)
+
+
+
+
+
+
+
 
 
 

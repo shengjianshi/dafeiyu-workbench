@@ -1,19 +1,23 @@
-"""接地计算内核（GB/T 50065-2011）。目前只含经接地网入地故障电流的输入侧。"""
+"""接地计算内核（GB/T 50065-2011）：入地电流 I_n → I_g → I_G → 允许接地电阻。"""
 
 from .inflow import (  # noqa: F401
     LAYOUTS,
     VOLTAGE_LEVELS,
     WIRINGS,
+    GroundCurrent,
     InflowResult,
     Transformer,
     compute,
     explain,
+    ground_current,
 )
 
 __all__ = [
     "Transformer",
     "InflowResult",
+    "GroundCurrent",
     "compute",
+    "ground_current",
     "explain",
     "WIRINGS",
     "LAYOUTS",

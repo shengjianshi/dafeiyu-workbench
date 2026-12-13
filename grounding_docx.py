@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """接地计算书导出：纯标准库生成 .docx（OOXML + OMML 公式），不依赖 python-docx。
 
 页面「导出计算书」按钮调用 build_calcbook(res, params, path)；
@@ -194,6 +194,8 @@ def build_calcbook(res, params: dict, path: str) -> str:
         ("单台容量 S_N", "%g MVA" % params["s_n"]),
         ("短路阻抗 U_k", "%g %%" % params["uk"]),
         ("中性点接地电阻 R_n", "%g Ω" % params.get("r_n", 0.0)),
+        ("站内分流系数 S_f1", "%.2f" % float(params.get("sf1", 0.9))),
+        ("站外分流系数 S_f2", "%.2f" % float(params.get("sf2", 0.5))),
         ("基准容量 S_B", "100 MVA"),
     ], (4200, 3800)))
 
@@ -259,14 +261,36 @@ def build_calcbook(res, params: dict, path: str) -> str:
                            + mr(" = %.6f = " % x0par) + msub("X", "0") + mr("//") + msub("X", "T")
                            + mr("  ✔")))
 
+    sf1 = float(params.get("sf1", 0.9))
+    sf2 = float(params.get("sf2", 0.5))
+    if in_ka > 0:
+        ig_in = max(0.0, params["ik1"] - in_ka) * sf1
+        ig_out = in_ka * sf2
+        ig = max(ig_in, ig_out)
+        ig_g = ig
+    else:
+        ig_in = ig_out = ig = ig_g = 0.0
+    parts.append(heading("⑧ 入地电流 I_G（4.2.1-1 判据用）", 3))
+    parts.append(math_line(msub("I", "g") + mr(" = (") + msub("I", "max") + mr(" − ")
+                           + msub("I", "n") + mr(")·") + msub("S", "f1")
+                           + mr(" = (%.4g−%.4f)×%.4f = %.4f kA"
+                                % (params["ik1"], in_ka, sf1, ig_in))))
+    parts.append(math_line(msub("I", "g") + mr(" = ") + msub("I", "n") + mr("·") + msub("S", "f2")
+                           + mr(" = %.4f×%.4f = %.4f kA（站外）" % (in_ka, sf2, ig_out))))
+    parts.append(math_line(msub("I", "G") + mr(" = ") + msub("D", "f") + mr("·")
+                           + msub("I", "g") + mr(" = %.4f kA（站内/站外取大：%s）"
+                                                 % (ig_g, "站内" if ig_in >= ig_out else "站外"))))
+
     # 三、说明
     parts.append(heading("三、说明", 2))
     parts.append(plain_line("1. 标幺值统一按 S_B = 100 MVA、U_B = 平均额定电压计算，X_T1 含 (U_N/U_B)² 换算。"))
     parts.append(plain_line("2. ③ 直接由单相接地基本式 I_B/I_k1 = (2X_I + X0∥XT)/3 解并联总，不引入 Z0/Z1 比值。"))
     parts.append(plain_line("3. ④ 台数先折算：X_T = X_T1/N，后续公式全部用 X_T。"))
     parts.append(plain_line("4. 台数变化时 I_k1 应同步改成新接线下的实测值；否则反推的 X_0 会跟着变。"))
-    parts.append(plain_line("5. 本计算只到 I_n；后续按附录 B：I_g = (I_max − I_n)·S_f1，I_G = D_f·I_g，V = I_G·R。"))
+    parts.append(plain_line("5. ⑧ 的 S_f1、S_f2 由页面输入（默认 0.9 / 0.5）；D_f 暂取 1，"
+                            "未计衰减；接地电阻、跨步/接触电压校核由后续模块用 I_G 完成。"))
 
     return write_docx("".join(parts), path)
+
 
 

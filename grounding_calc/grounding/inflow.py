@@ -1,4 +1,4 @@
-﻿"""经接地网入地故障电流——流经本站设备中性点的电流 I_n。
+"""经接地网入地故障电流——流经本站设备中性点的电流 I_n。
 
 依据：GB/T 50065-2011 附录 B。附录 B 把 I_n 当作**已知输入**：
 
@@ -55,6 +55,8 @@ from typing import List, Optional, Sequence, Tuple
 __all__ = [
     "Transformer",
     "InflowResult",
+    "GroundCurrent",
+    "ground_current",
     "compute",
     "explain",
     "WIRINGS",
@@ -301,6 +303,50 @@ class InflowResult:
         return self.ik1_ka * x0 / (x0 + xt)
 
 
+@dataclass(frozen=True)
+class GroundCurrent:
+    """附录 B 整流链：I_n → I_g → I_G → 允许接地电阻。"""
+
+    sf1: float                 # 站内分流系数
+    sf2: float                 # 站外分流系数
+    df: float                  # 衰减系数（暂取 1）
+    ig_station: float          # 站内：(I_max − I_n)·S_f1（kA）
+    ig_outside: float          # 站外：I_n·S_f2（kA）
+    ig_ka: float               # 取两者较大（kA）
+    ig_ground_ka: float        # I_G = D_f·I_g（kA）
+    r_allow_ohm: Optional[float]   # 2000 / I_G（Ω）
+    mode: str                  # "站内" / "站外"
+
+
+def ground_current(res: "InflowResult", sf1: float = 0.9, sf2: float = 0.5,
+                   df: float = 1.0) -> GroundCurrent:
+    """由 I_n 继续算到 I_G：4.2.1-1 判据用 I_G。
+
+    I_max 取本站单相接地电流 I_k1；站内、站外两种故障取较大者。
+    """
+    for name, value in (("站内分流系数", sf1), ("站外分流系数", sf2)):
+        if not 0.0 <= value <= 1.0:
+            raise ValueError("%s 应在 0~1 之间，收到 %g" % (name, value))
+    if df <= 0.0:
+        raise ValueError("衰减系数 D_f 应大于 0，收到 %g" % df)
+
+    imax = res.ik1_ka
+    ig_station = max(0.0, imax - res.in_ka) * sf1
+    ig_outside = res.in_ka * sf2
+    if ig_station >= ig_outside:
+        ig, mode = ig_station, "站内"
+    else:
+        ig, mode = ig_outside, "站外"
+    ig_ground = df * ig
+    r_allow = (2000.0 / ig_ground) if ig_ground > 0 else None
+    return GroundCurrent(
+        sf1=sf1, sf2=sf2, df=df,
+        ig_station=ig_station, ig_outside=ig_outside,
+        ig_ka=ig, ig_ground_ka=ig_ground,
+        r_allow_ohm=r_allow, mode=mode,
+    )
+
+
 # ---------------------------------------------------------------------------
 # 计算
 # ---------------------------------------------------------------------------
@@ -505,6 +551,7 @@ def explain(res: InflowResult) -> str:
     for w in res.warnings:
         lines.append("! " + w)
     return "\n".join(lines)
+
 
 
 

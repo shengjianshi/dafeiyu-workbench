@@ -14,7 +14,7 @@ I_k3 = 40 kA、I_k1 = 45 kA。手算：
 
 import pytest
 
-from grounding.inflow import Transformer, compute, explain
+from grounding.inflow import Transformer, compute, explain, ground_current
 
 
 def _kv220():
@@ -187,3 +187,29 @@ def test_avg_voltage_table():
 
 
 
+
+def test_ground_current_defaults():
+    """默认 S_f1=0.9、S_f2=0.5：站内占优，I_G = D_f·I_g。"""
+    res = compute(110.0, 25.0, 20.0, [Transformer(capacity_mva=50, uk_percent=8.5, count=2)])
+    g = ground_current(res, 0.9, 0.5)
+    assert g.ig_station == pytest.approx((20.0 - res.in_ka) * 0.9, rel=1e-9)
+    assert g.ig_outside == pytest.approx(res.in_ka * 0.5, rel=1e-9)
+    assert g.ig_ka == pytest.approx(max(g.ig_station, g.ig_outside), rel=1e-12)
+    assert g.ig_ground_ka == pytest.approx(g.ig_ka, rel=1e-12)
+    assert g.mode == "站内"
+
+
+def test_ground_current_outside_mode():
+    """站外系数大时取站外故障，I_g = I_n·S_f2。"""
+    res = compute(110.0, 25.0, 20.0, [Transformer(capacity_mva=50, uk_percent=8.5, count=2)])
+    g = ground_current(res, 0.1, 1.0)
+    assert g.mode == "站外"
+    assert g.ig_ka == pytest.approx(res.in_ka, rel=1e-12)
+
+
+def test_ground_current_rejects_bad_coeff():
+    res = compute(110.0, 25.0, 20.0, [Transformer(capacity_mva=50, uk_percent=8.5, count=2)])
+    with pytest.raises(ValueError):
+        ground_current(res, 1.5, 0.5)
+    with pytest.raises(ValueError):
+        ground_current(res, 0.9, -0.1)
