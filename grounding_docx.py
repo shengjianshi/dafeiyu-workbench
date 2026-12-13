@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import struct
 import zipfile
 from typing import Iterable, List, Optional, Sequence
 from xml.sax.saxutils import escape
@@ -149,15 +150,65 @@ def _document(body: str) -> str:
             ' w:header="851" w:footer="992" w:gutter="0"/></w:sectPr>')
     return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             '<w:document xmlns:w="%s" xmlns:m="%s" xmlns:r="'
-            'http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            'http://schemas.openxmlformats.org/officeDocument/2006/relationships" '
+            'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" '
+            'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+            'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
             "<w:body>%s%s</w:body></w:document>" % (W, M, body, sect))
 
 
+_PIC_SLOTS: List[tuple] = []
+
+
+def draw_picture(parts: List[str], png_path: str, width_cm: float = 15.5) -> None:
+    """把 PNG 排进计算书；实际数据在 write_docx 时写入包内。"""
+    with open(png_path, "rb") as f:
+        blob = f.read()
+    pw, ph = struct.unpack(">II", blob[16:24])
+    cx = int(width_cm * 360000)
+    cy = int(cx * ph / pw)
+    idx = len(_PIC_SLOTS)
+    _PIC_SLOTS.append((blob, cx, cy))
+    parts.append(
+        '<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing>'
+        '<wp:inline distT="0" distB="0" distL="0" distR="0">'
+        '<wp:extent cx="%d" cy="%d"/><wp:docPr id="%d" name="Picture %d"/>'
+        '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+        '<pic:pic><pic:nvPicPr><pic:cNvPr id="%d" name="img%d.png"/><pic:cNvPicPr/></pic:nvPicPr>'
+        '<pic:blipFill><a:blip r:embed="%%IMG%d%%"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+        '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="%d" cy="%d"/></a:xfrm>'
+        '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>'
+        '</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>'
+        % (cx, cy, idx + 1, idx + 1, idx + 1, idx + 1, idx, cx, cy))
+
+
 def write_docx(body: str, path: str) -> str:
+    pics = list(_PIC_SLOTS)
+    _PIC_SLOTS.clear()
+    body2 = body
+    rels_extra = []
+    for idx, (_blob, _cx, _cy) in enumerate(pics):
+        rid = "rId%d" % (10 + idx)
+        body2 = body2.replace("%%IMG%d%%" % idx, rid)
+        rels_extra.append(
+            '<Relationship Id="%s" Type="'
+            'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" '
+            'Target="media/image%d.png"/>' % (rid, idx + 1))
+    rels = _DOC_RELS
+    if rels_extra:
+        rels = rels.replace("</Relationships>", "".join(rels_extra) + "</Relationships>")
+    ctypes = _CONTENT_TYPES
+    if pics:
+        ctypes = ctypes.replace('<Default Extension="xml"',
+                                '<Default Extension="png" ContentType="image/png"/>'
+                                '<Default Extension="xml"')
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("[Content_Types].xml", _CONTENT_TYPES)
+        z.writestr("[Content_Types].xml", ctypes)
         z.writestr("_rels/.rels", _RELS)
-        z.writestr("word/document.xml", _document(body))
+        z.writestr("word/document.xml", _document(body2))
+        z.writestr("word/_rels/document.xml.rels", rels)
+        for idx, (blob, _cx, _cy) in enumerate(pics):
+            z.writestr("word/media/image%d.png" % (idx + 1), blob)
     return path
 
 
