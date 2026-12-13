@@ -294,13 +294,14 @@ class GroundingPage(QWidget):
         self.count_combo = QComboBox()
         self.count_combo.addItem("三个电压等级", 3)
         self.count_combo.addItem("两个电压等级", 2)
+        self.count_combo.setCurrentIndex(self.count_combo.findData(2))
         lay.addLayout(self._row("电压等级个数", self.count_combo))
 
         self.set_combo = QComboBox()
         lay.addLayout(self._row("电压等级组合", self.set_combo))
 
-        self.ik3 = self._spin(0.1, 200.0, 40.0, " kA", 2)
-        self.ik1 = self._spin(0.1, 200.0, 45.0, " kA", 2)
+        self.ik3 = self._spin(0.1, 200.0, 25.0, " kA", 2)
+        self.ik1 = self._spin(0.1, 200.0, 20.0, " kA", 2)
         self.ik1.setToolTip(
             "该接线下的单相接地实测电流。\n"
             "改台数时要一起改，否则反推的系统零序会跟着变。"
@@ -323,9 +324,9 @@ class GroundingPage(QWidget):
         self.wiring = QComboBox()
         lay.addLayout(self._row("变压器接法", self.wiring))
 
-        self.capacity = self._spin(1.0, 2000.0, 180.0, " MVA", 0)
+        self.capacity = self._spin(1.0, 2000.0, 50.0, " MVA", 0)
         self.capacity.setToolTip("单台额定容量")
-        self.uk = self._spin(0.0, 40.0, 14.0, " %", 2)
+        self.uk = self._spin(0.0, 40.0, 8.5, " %", 2)
         self.uk.setToolTip("短路阻抗 Uk%；双绕组 YNd 的零序阻抗取此值")
         lay.addLayout(self._pair("容量 / Uk%", self.capacity, self.uk))
 
@@ -333,7 +334,7 @@ class GroundingPage(QWidget):
         self.rn.setToolTip("中性点经小电阻接地时填 R_n，直接接地填 0")
         self.zmanual = self._spin(0.0, 2000.0, 0.0, " Ω", 3)
         self.zmanual.setToolTip("填 0 表示按 Uk% 估算；三绕组 / 自耦变建议填厂家零序参数")
-        lay.addLayout(self._pair("中性点 R / 零序阻抗", self.rn, self.zmanual))
+        # 中性点小电阻 / 手填零序阻抗暂时不开放（先隐藏，内核字段保留）
 
         lay.addStretch(1)
         self.msg = QLabel("")
@@ -351,7 +352,7 @@ class GroundingPage(QWidget):
         for combo in (self.count_combo, self.set_combo, self.wiring):
             self._style_combo(combo)
 
-        self._fill_sets("220-110-35")
+        self._fill_sets("110-10")
 
         # 窗口压到最小高度时参数区要能滚，不然最下面几行被裁掉
         scroll = QScrollArea()
@@ -786,8 +787,7 @@ class GroundingPage(QWidget):
             "X<sub>T</sub><sup>*</sup>=(U<sub>k</sub>%%/100)(S<sub>B</sub>/S<sub>N</sub>)(U<sub>N</sub>/U<sub>B</sub>)²；"
             "X<sub>s1</sub><sup>*</sup>=1/I<sub>k3</sub><sup>*</sup>（三相只看高压侧、主变不在正序路径）；"
             "X<sub>s0</sub><sup>*</sup>=X<sub>T</sub><sup>*</sup>·X<sup>(0)*</sup>/(X<sub>T</sub><sup>*</sup>−X<sup>(0)*</sup>)（X<sub>T</sub><sup>*</sup>=X<sub>T1</sub><sup>*</sup>/N，随台数变）；"
-            "I<sub>n</sub> = I<sub>k1</sub>·X<sub>s0</sub><sup>*</sup>/(X<sub>s0</sub><sup>*</sup>+X<sub>T</sub><sup>*</sup>)；"
-            "与 110 kV 基准的物理值差约 4.5%%（平均额定电压近似）。"
+            "I<sub>n</sub> = I<sub>k1</sub>·X<sub>s0</sub><sup>*</sup>/(X<sub>s0</sub><sup>*</sup>+X<sub>T</sub><sup>*</sup>)。"
             % res.u_base_kv
         )
         self.note.setTextFormat(Qt.RichText)
@@ -801,7 +801,7 @@ class GroundingPage(QWidget):
             self.level_hint.setText("计算级别：%g kV（该组合只有这一级是有效接地）" % res.voltage_kv)
         else:
             self.level_hint.setText("")
-        self.msg.setText("已算：I_n = %.3f kA（物理校核 %.3f kA）" % (shown, res.in_ka))
+        self.msg.setText("已算：I_n = %.3f kA" % shown)
 
 
 
