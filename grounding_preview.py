@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """接地页预览图：系统简图（单线示意图）。
 
 变压器符号按主人给的 test.dwg 重画：
@@ -294,10 +294,11 @@ class SystemDiagram(QWidget):
             p.setPen(QPen(ACCENT))
             p.setFont(_font(9, True))
             xx = x_neu - 78.0
-            xx += draw_symbol(p, xx, 170.0, "I", "n", "", 9.0, ACCENT, True)
+            xx += draw_symbol(p, xx, 170.0, "I", "G", "", 9.0, ACCENT, True)
             draw_text(p, xx, 170.0, " = %.2f kA" % m["in_"], 9.0, ACCENT, True)
 
         # 接地网：按主人要求先不画
+
 
 
 

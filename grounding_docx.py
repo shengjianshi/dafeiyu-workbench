@@ -179,7 +179,7 @@ def build_calcbook(res, params: dict, path: str) -> str:
     in_pu = in_ka / ib if ib else 0.0
 
     parts: List[str] = []
-    parts.append(heading("接地计算书：站内单相接地入地电流 In", 1))
+    parts.append(heading("接地计算书：站内单相接地入地电流 I_G", 1))
     parts.append(para(run("依据 GB/T 50065-2011 附录 B ｜ 标幺基准 S_B = 100 MVA、U_B 取平均额定电压",
                           size=9), align="center"))
 
@@ -291,6 +291,7 @@ def build_calcbook(res, params: dict, path: str) -> str:
                             "未计衰减；接地电阻、跨步/接触电压校核由后续模块用 I_G 完成。"))
 
     return write_docx("".join(parts), path)
+
 
 
 

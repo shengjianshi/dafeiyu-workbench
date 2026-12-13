@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """接地计算页面：入地电流 I_n（站内单相接地）。
 
 界面分三块：
@@ -132,11 +132,11 @@ QWidget#groundingPage QLabel#gNote {
     color: #8FAFAC; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
 QWidget#groundingPage QLabel#gChip {
     color: #2F6E52; background: #E6F4EC; border: 1px solid #BEDDCB;
-    border-radius: 7px; padding: 2px 8px;
+    border-radius: 7px; padding: 3px 10px;
     font-family: "Microsoft YaHei UI"; font-size: 9pt; }
 QWidget#groundingPage QLabel#gChipWarn {
     color: #A8563C; background: #FBEDE7; border: 1px solid #EFC8B8;
-    border-radius: 7px; padding: 2px 8px;
+    border-radius: 7px; padding: 3px 10px;
     font-family: "Microsoft YaHei UI"; font-size: 9pt; }
 QWidget#groundingPage QTabWidget::pane {
     border: 1px solid #D3E7E5; border-radius: 10px; background: #FFFFFF; top: -1px; }
@@ -266,7 +266,7 @@ class GroundingPage(QWidget):
 
         head = QHBoxLayout()
         head.setSpacing(10)
-        title = QLabel("接地计算 · 入地电流 I<sub>n</sub>")
+        title = QLabel("接地计算 · 入地电流 I<sub>G</sub>")
         title.setTextFormat(Qt.RichText)
         title.setObjectName("panelTitle")
         sub = QLabel("站内单相接地 · GB/T 50065-2011 附录 B")
@@ -423,7 +423,7 @@ class GroundingPage(QWidget):
         self.unit.setContentsMargins(0, 14, 0, 0)
         self.chip = QLabel("")
         self.chip.setObjectName("gChip")
-        self.chip.setContentsMargins(0, 14, 0, 0)
+        self.chip.setAlignment(Qt.AlignCenter)
         big_row.addWidget(self.big)
         big_row.addWidget(self.unit)
         big_row.addSpacing(12)
@@ -700,7 +700,8 @@ class GroundingPage(QWidget):
     def _set_diagrams(self, kw, res) -> None:
         if hasattr(self, "system_diagram"):
             self.system_diagram.set_model(
-                None if res is None else self._diagram_model(kw, res))
+                None if res is None
+                else self._diagram_model(kw, res, getattr(self, "_ground", None)))
         if hasattr(self, "pos_diagram"):
             model = None if res is None else self._seq_model(res)
             self.pos_diagram.set_model(model)
@@ -751,7 +752,7 @@ class GroundingPage(QWidget):
             in_ka=(res.in_pu_ka if res.in_pu_ka is not None else res.in_ka),
         )
 
-    def _diagram_model(self, kw, res) -> dict:
+    def _diagram_model(self, kw, res, ground=None) -> dict:
         key = self.set_combo.currentData() or ""
         levels = tuple(float(v) for v in str(key).split("-") if v)
         wiring = kw["wiring"]
@@ -768,7 +769,7 @@ class GroundingPage(QWidget):
             ground_hv=levels[0] >= 110.0,
             ground_mv=bool(len(levels) >= 3 and levels[1] >= 110.0),
             ik1=kw["ik1_ka"],
-            in_=(None if res is None else (res.in_pu_ka if res.in_pu_ka is not None else res.in_ka)),
+            in_=(None if ground is None else ground.ig_ground_ka),
             trafo="%d×%g MVA" % (kw["count"], kw["capacity_mva"]),
             uk=kw["uk_percent"],
         )
@@ -877,7 +878,7 @@ class GroundingPage(QWidget):
         self.note.setTextFormat(Qt.RichText)
         if len(results) > 1:
             self.level_hint.setText(
-                "各级 I_n："
+                "各级 I_G："
                 + " ｜ ".join("%g kV → %.3f kA" % (r.voltage_kv, r.in_ka) for r in results)
                 + "，取最大（%g kV）" % res.voltage_kv
             )
@@ -888,6 +889,8 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
+
 
 
 
