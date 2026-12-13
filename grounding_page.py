@@ -998,7 +998,7 @@ class GroundingPage(QWidget):
         res = getattr(self, "_result", None)
         kw = getattr(self, "_last_kw", None)
         if kw and kw.get("voltage_count") == 3:
-            QMessageBox.information(self, "导出计算书", "三电压等级的计算书还没接入，先用两电压等级导出。")
+            self._export_three_book()
             return
         if res is None or not kw:
             QMessageBox.information(self, "导出计算书", "先算出结果再导出。")
@@ -1026,6 +1026,60 @@ class GroundingPage(QWidget):
         path = target / name
         try:
             build_calcbook(res, params, str(path))
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "导出失败", "%s" % exc)
+            return
+        self.msg.setText("计算书已导出：%s" % path)
+        QMessageBox.information(self, "导出计算书", "已保存到：\n%s" % path)
+
+    def _export_three_book(self) -> None:
+        """三电压等级（三绕组/自耦变）计算书，带正序、零序图。"""
+        si = getattr(self, "_three_si", None)
+        items = getattr(self, "_three_items", [])
+        kw = getattr(self, "_last_kw", None)
+        if si is None or not items or not kw:
+            QMessageBox.information(self, "导出计算书", "先算出结果再导出。")
+            return
+        try:
+            from grounding_docx_three import build_calcbook_three
+            import tempfile
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "导出计算书", "导出模块未加载：%s" % exc)
+            return
+
+        levels = [float(v) for v in str(kw["voltage_set"]).split("-") if v]
+        u_h, u_m = levels[0], levels[1]
+        u_l = levels[2] if len(levels) > 2 else None
+        ib_h = 100.0 / (3 ** 0.5 * avg_voltage(u_h))
+        ib_m = 100.0 / (3 ** 0.5 * avg_voltage(u_m))
+        params = dict(
+            u_h=u_h, u_m=u_m, u_l=u_l,
+            ik3h=kw["ik3_ka"], ik1h=kw["ik1_ka"],
+            ik3m=(kw["ik3m_ka"] if getattr(self, "_three_mid_grounded", True) else 0.0),
+            ik1m=(kw["ik1m_ka"] if getattr(self, "_three_mid_grounded", True) else 0.0),
+            count=kw["count"], capacity=kw["capacity_mva"],
+            uk_hm=kw["uk_hm"], uk_hl=kw["uk_hl"], uk_ml=kw["uk_ml"],
+            sf1=kw["sf1"], sf2=kw["sf2"],
+            mode=("无源" if (not getattr(self, "_three_mid_grounded", True)
+                            or getattr(self, "_three_mode", "") == "无源") else "有源"),
+            ib_h=ib_h, ib_m=ib_m,
+        )
+
+        tmp = Path(tempfile.mkdtemp(prefix="grounding_book_"))
+        images = []
+        for widget, name in ((getattr(self, "pos_diagram", None), "pos.png"),
+                             (getattr(self, "zero_diagram", None), "zero.png")):
+            if widget is None:
+                continue
+            png = tmp / name
+            widget.grab().save(str(png))
+            images.append(str(png))
+
+        desk = Path.home() / "Desktop"
+        target = desk if desk.is_dir() else Path.cwd()
+        path = target / ("三电压等级接地计算书_%s.docx" % time.strftime("%Y%m%d_%H%M%S"))
+        try:
+            build_calcbook_three(si, items, params, str(path), images=images)
         except Exception as exc:  # noqa: BLE001
             QMessageBox.warning(self, "导出失败", "%s" % exc)
             return
@@ -1184,6 +1238,7 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
 
 
 
