@@ -61,8 +61,11 @@ SLEEP_BREATH_PERIOD = 6.4
 SLEEP_BREATH_AMPLITUDE = 0.012
 
 FADE = 0.18          # 只换脸的表情：短淡化
-CHAR_H = 1039         # 画布 724×1140 里人物的实际高度（固定，不随画布缩放）
-FADE_POSE = 0.48     # 换姿态（端碗）与进出睡眠：长淡化，避免看起来像"闪现"
+CHAR_H = 1039         # 画布 724×1400 里人物主体的实际高度（缩放基准）
+# 各状态内容顶端离画布顶的距离不同（扣盆那张头顶多一只盆），气泡要按各自的内容高度贴
+CONTENT_H = {"hide": 1311}
+CONTENT_H_DEFAULT = 1041
+FADE_POSE = 0.0      # 换姿态（端碗 / 扣盆 / 睡着）直接硬切：两张不同姿势叠在一起会像"重影变大"
 BUBBLE_CPS = 26
 BUBBLE_MIN_S = 2.6
 BUBBLE_FADE = 0.22
@@ -135,9 +138,13 @@ class FlatPetWidget(QWidget):
             return
         self._prev = self._state
         self._switch_t0 = now
-        # 姿态变化（端碗 / 睡着）用更长的淡化，纯换脸用短的
-        pose = {"bowl", "sleep"}
-        self._fade = FADE_POSE if (name in pose or self._state in pose) else FADE
+        # 姿态变化（端碗 / 扣盆 / 睡着）硬切；纯换脸才淡化（身体一样，淡化很自然）
+        pose = {"bowl", "sleep", "hide"}
+        is_pose = name in pose or self._state in pose
+        self._fade = FADE_POSE if is_pose else FADE
+        if is_pose:
+            self._prev = None          # 硬切：不叠上一张
+            self._switch_t0 = 0.0
         self._state = name
         self.update()
 
@@ -225,7 +232,10 @@ class FlatPetWidget(QWidget):
                 self._prev = None
 
         p.drawPixmap(QRectF(x, y, w, h).toRect(), pm)
-        self._draw_bubble(p, y)
+        # 气泡贴人物头顶（不是画布顶）：扣盆那张头顶多只盆，要按它自己的内容高算
+        content_h = CONTENT_H.get(self._state, CONTENT_H_DEFAULT)
+        head_top = y + (pm.height() - content_h) * k
+        self._draw_bubble(p, head_top)
 
     def _draw_bubble(self, p: QPainter, head_top: float) -> None:
         text = self._bubble_text
