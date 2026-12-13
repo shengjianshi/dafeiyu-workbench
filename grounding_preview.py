@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """接地页预览图：系统简图（单线示意图）。
 
 变压器符号按主人给的 test.dwg 重画：
@@ -297,23 +297,7 @@ class SystemDiagram(QWidget):
             xx += draw_symbol(p, xx, 170.0, "I", "n", "", 9.0, ACCENT, True)
             draw_text(p, xx, 170.0, " = %.2f kA" % m["in_"], 9.0, ACCENT, True)
 
-        # 接地网
-        rect = QRectF(60.0, 275.0, 740.0, 30.0)
-        p.setPen(QPen(GRID, 1.0, Qt.DashLine))
-        p.setBrush(Qt.NoBrush)
-        p.drawRect(rect)
-        p.setPen(QPen(GRID, 0.8))
-        x = rect.left() + 74
-        while x < rect.right() - 2:
-            p.drawLine(QPointF(x, rect.top()), QPointF(x, rect.bottom()))
-            x += 74
-        y = rect.top() + 10
-        while y < rect.bottom() - 2:
-            p.drawLine(QPointF(rect.left(), y), QPointF(rect.right(), y))
-            y += 10
-        p.setPen(QPen(MUTED))
-        p.setFont(_font(8.5))
-        p.drawText(QPointF(rect.right() - 42, rect.bottom() - 4), "接地网")
+        # 接地网：按主人要求先不画
 
 
 
