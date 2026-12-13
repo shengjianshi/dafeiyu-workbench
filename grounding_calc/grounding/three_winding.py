@@ -449,7 +449,8 @@ def solve_auto(
         si = solve_system_impedance(
             ik3_h_ka, ik1_h_ka, ik3_m_ka, ik1_m_ka, u_h_kv, u_m_kv, trafo,
             mid_source=True, mid_zero_grounded=mid_zero_grounded)
-        if si.x1_m <= ratio_threshold * si.x1_h:
+        # 4→4 能解出有限的 X1M、X0M 就采用（X1M 大只说明中压系统弱，不是无源）
+        if si.x1_m < 1e8 and si.x0_m < 1e8:
             return si, "有源"
     except ThreeSolveError:
         pass
