@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """接地计算页面：入地电流 I_n（站内单相接地）。
 
 界面分三块：
@@ -242,6 +242,7 @@ _VOLTAGE_SETS = (
     (3, "110-35-10"),
     (2, "110-35"),
     (2, "110-10"),
+    (2, "330-35"),
     (2, "35-10"),
 )
 
@@ -262,6 +263,7 @@ _LEVEL_ORDER = {"110": 0, "330": 1, "750": 2, "220": 3}
 _SET_INFO_TWO = {
     "110-35": {"modes": ("有效接地", "非有效接地"), "wirings": ("YNd11",), "fault": (110.0,)},
     "110-10": {"modes": ("有效接地", "非有效接地"), "wirings": ("YNd11",), "fault": (110.0,)},
+    "330-35": {"modes": ("有效接地", "非有效接地"), "wirings": ("YNd11",), "fault": (330.0,)},
     "35-10": {"modes": ("非有效接地", "非有效接地"), "wirings": ("YNd11", "Yd11"), "fault": ()},
 }
 
@@ -1182,6 +1184,7 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
 
 
 
