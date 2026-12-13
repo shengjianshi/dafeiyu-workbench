@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """入地电流 I_n 内核测试。
 
 算例基准：220 kV、2×180 MVA、Uk=14%、YNd11 双绕组，
@@ -25,14 +25,14 @@ def test_two_unit_220kv():
     res = compute(transformers=[Transformer(capacity_mva=180, uk_percent=14, count=2)], **_kv220())
 
     assert res.u_ph_kv == pytest.approx(127.017, rel=1e-5)
-    assert res.z1_ohm == pytest.approx(3.17543, rel=1e-5)
+    assert res.z1_ohm == pytest.approx(3.31976, rel=1e-4)
     assert res.z0_z1 == pytest.approx(2.0 / 3.0, rel=1e-9)
-    assert res.z0_ohm == pytest.approx(2.11695, rel=1e-5)
+    assert res.z0_ohm == pytest.approx(2.21318, rel=1e-4)
     assert res.zt0_ohm == pytest.approx(18.8222, rel=1e-5)
-    assert res.in_ka == pytest.approx(4.7916, rel=1e-4)
-    assert res.residual_ka == pytest.approx(45.0 - 4.7916, rel=1e-4)
-    assert res.ratio == pytest.approx(0.10648, rel=1e-3)
-    assert res.zs0_ohm == pytest.approx(2.2432, rel=1e-3)
+    assert res.in_ka == pytest.approx(4.9974, rel=1e-4)
+    assert res.residual_ka == pytest.approx(40.0026, rel=1e-4)
+    assert res.ratio == pytest.approx(0.111054, rel=1e-4)
+    assert res.zs0_ohm == pytest.approx(2.35142, rel=1e-3)
     assert res.i0_ka == pytest.approx(15.0, rel=1e-12)
     assert res.effective_grounding is True
 
@@ -45,7 +45,7 @@ def test_single_unit_zt_matches_formula():
         ik1_ka=45.0,
     )
     assert res.zt0_ohm == pytest.approx(37.6444, rel=1e-5)
-    assert res.in_ka == pytest.approx(2.5307, rel=1e-4)
+    assert res.in_ka == pytest.approx(2.6456, rel=1e-4)
 
 
 def test_more_units_increase_in_without_doubling():
@@ -94,7 +94,7 @@ def test_contradiction_raises():
     with pytest.raises(ValueError) as exc:
         compute(220.0, 40.0, 8.0, [Transformer(capacity_mva=180, uk_percent=14, count=1)])
     msg = str(exc.value)
-    assert "Z_T" in msg and "矛盾" in msg
+    assert "X_T1*" in msg and "矛盾" in msg
 
 
 def test_zero_sequence_ratio_non_positive_raises():
@@ -120,14 +120,14 @@ def test_manual_zero_ohm_override():
         [Transformer(capacity_mva=180, uk_percent=14, zero_ohm=10.0)],
     )
     assert res.zt0_ohm == pytest.approx(10.0)
-    assert res.in_ka == pytest.approx(9.529, rel=1e-3)
+    assert res.in_ka == pytest.approx(9.9593, rel=1e-3)
 
 
 def test_explain_mentions_numbers():
     res = compute(transformers=[Transformer(capacity_mva=180, uk_percent=14, count=2)], **_kv220())
     text = explain(res)
     assert "I_n = I_k1·Z_s0/(Z_s0 + Z_T)" in text
-    assert "3.1754" in text
+    assert "3.3198" in text
     assert "S_f1" in text
 
 
@@ -171,10 +171,10 @@ def test_per_unit_system_impedances():
     assert res.x1_pu == pytest.approx(0.012551, rel=1e-4)
     assert res.x0_pu == pytest.approx(0.0083674, rel=1e-4)
     assert res.xt0_pu == pytest.approx(0.035578, rel=1e-4)
-    assert res.xs0_pu == pytest.approx(0.009018, rel=1e-3)
+    assert res.xs0_pu == pytest.approx(0.009482, rel=1e-3)
     # 标幺分流式与有名值同基准，结果一致
-    assert res.in_pu_ka == pytest.approx(9.099, rel=1e-3)
-    assert res.in_ka == pytest.approx(9.097, rel=1e-3)
+    assert res.in_pu_ka == pytest.approx(9.4691, rel=1e-4)
+    assert res.in_ka == pytest.approx(9.4691, rel=1e-4)
     assert res.in_pu_ka == pytest.approx(res.in_ka, rel=1e-3)
 
 
@@ -185,5 +185,6 @@ def test_avg_voltage_table():
     assert avg_voltage(35.0) == 37.0
     assert avg_voltage(10.0) == 10.5
     assert avg_voltage(999.0) == 999.0
+
 
 

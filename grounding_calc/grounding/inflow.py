@@ -1,4 +1,4 @@
-"""经接地网入地故障电流——流经本站设备中性点的电流 I_n。
+﻿"""经接地网入地故障电流——流经本站设备中性点的电流 I_n。
 
 依据：GB/T 50065-2011 附录 B。附录 B 把 I_n 当作**已知输入**：
 
@@ -340,48 +340,64 @@ def compute(
     ik1 = _positive("单相短路电流 I_k1", ik1_ka)
 
     u_ph = u / sqrt(3.0)
-    z1 = u_ph / ik3
 
-    # 由 I_k3、I_k1 反推零序阻抗比：I_k1 = 3U/(2Z1+Z0)
-    ratio = 3.0 * ik3 / ik1 - 2.0
+    # 基准（教材口径：S_B=100MVA，U_B=平均额定电压）
+    u_base = avg_voltage(u)
+    i_base = S_BASE_MVA / (sqrt(3.0) * u_base)
+    z_base = u_base * u_base / S_BASE_MVA
+
+    # 全部电抗用标幺值：X* = Z / Z_B
+    x1_pu = i_base / ik3                     # 系统正序 = 1/I_k3*
+    ratio = 3.0 * ik3 / ik1 - 2.0            # Z0/Z1
     if ratio <= _TOL:
         raise ValueError(
             "零序阻抗比 Z0/Z1 = 3·I_k3/I_k1 − 2 = %.4g ≤ 0，数据不合理：\n"
             "单相接地电流不可能大于三相短路电流的 1.5 倍，请核对三相 / 单相两个电流。"
             % ratio
         )
-    z0 = ratio * z1
+    x0_pu = ratio * x1_pu                    # 零序并联总（标幺）
 
-    # ── ① 台数先折算：单台 X_T1 → N 台并联的 X_T并（后续所有公式都用 X_T并）──
-    branches_unit: List[Optional[float]] = []
-    branches: List[Optional[float]] = []
+    # ── ① 台数先折算：单台 X_T1* → N 台并联的 X_T并*（后续所有公式都用 X_T并*）──
+    xt1_list: List[Optional[float]] = []
+    xt_list: List[Optional[float]] = []
     for t in transformers:
-        x = t.unit_reactance_ohm(u)
-        branches_unit.append(x)                                   # 单台
-        branches.append(None if x is None else x / float(t.count))  # 并联合并
-    zt1 = _parallel(branches_unit)   # 单台等效
-    zt0 = _parallel(branches)        # X_T并
+        x_ohm = t.unit_reactance_ohm(u)      # 单台（Ω，含 3R_n）
+        if x_ohm is None:
+            xt1_list.append(None)
+            xt_list.append(None)
+        else:
+            x_pu = x_ohm / z_base
+            xt1_list.append(x_pu)
+            xt_list.append(x_pu / float(t.count))
+    xt1 = _parallel(xt1_list)                # 单台等效标幺
+    xt = _parallel(xt_list)                  # X_T并*
 
-    if zt1 is not None and zt1 < z0 * (1.0 - 1e-9):
+    if xt1 is not None and xt1 < x0_pu * (1.0 - 1e-9):
         raise ValueError(
-            "主变中性点支路零序阻抗 Z_T = %.4g Ω ≤ 系统等效零序阻抗 Z0 = %.4g Ω，"
-            "两者矛盾：\n"
+            "主变中性点支路零序电抗 X_T1* = %.5f ≤ 零序并联总 X⁰* = %.5f，两者矛盾：\n"
             "（并联等效必然小于任一分支）请核对——\n"
             "  1) 单相短路电流是否偏小，或三相短路电流是否偏大；\n"
-            "  2) 主变容量 / Uk%% 是否填错（容量偏大会把 Z_T 压小）；\n"
+            "  2) 主变容量 / Uk%% 是否填错（容量偏大会把 X_T 压小）；\n"
             "  3) 是否漏了其他中性点接地设备（站用变、接地变、发电机等）。"
-            % (zt1, z0)
+            % (xt1, x0_pu)
         )
 
-    # ── ② 系统零序：用单台 X_T1 反推（X_s0 是系统参数，不随台数变）──
-    #     若改用 X_T并 反推，X_s0 会随台数变，I_n 就会成倍增长（见说明）
-    zs0 = None
-    if zt1 is not None and (zt1 - z0) > z0 * 1e-9:
-        zs0 = z0 * zt1 / (zt1 - z0)
+    # ── ② 系统零序：用单台 X_T1* 反推（X_s0 是系统参数，不随台数变）──
+    xs0 = None
+    if xt1 is not None and (xt1 - x0_pu) > x0_pu * 1e-9:
+        xs0 = x0_pu * xt1 / (xt1 - x0_pu)
 
-    # ── ③ 入地电流：用 X_T并 分流 ──
-    in_ka = 0.0 if (zs0 is None or zt0 is None) else ik1 * zs0 / (zs0 + zt0)
+    # ── ③ 入地电流：I_n* = I_k1*·X_s0*/(X_s0*+X_T并*)，再乘 I_B ──
+    in_pu = 0.0
+    if xs0 is not None and xt is not None:
+        in_pu = (ik1 / i_base) * xs0 / (xs0 + xt)
+    in_ka = in_pu * i_base
     residual = ik1 - in_ka
+
+    z1 = x1_pu * z_base
+    z0 = x0_pu * z_base
+    zt0 = None if xt is None else xt * z_base
+    zs0 = None if xs0 is None else xs0 * z_base
 
     notes: List[str] = [
         "依据 GB/T 50065-2011 附录 B：(B.0.1-1) I_g = (I_max − I_n)·S_f1，"
@@ -447,7 +463,7 @@ def compute(
         i0_ka=ik1 / 3.0,
         in_ka=in_ka,
         residual_ka=residual,
-        unit_ohm=tuple(branches),
+        unit_ohm=tuple(xt_list),
         layout=layout,
         effective_grounding=ratio <= 3.0,
         u_base_kv=u_base,
@@ -489,6 +505,7 @@ def explain(res: InflowResult) -> str:
     for w in res.warnings:
         lines.append("! " + w)
     return "\n".join(lines)
+
 
 
 

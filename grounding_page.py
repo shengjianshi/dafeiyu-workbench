@@ -148,7 +148,6 @@ _DETAIL_ROWS = (
     ("i0", "I<sub>0</sub>"),
     ("rest", "I<sub>max</sub> − I<sub>n</sub>"),
     ("share", "I<sub>n</sub> / I<sub>k1</sub>"),
-    ("in_phys", "I<sub>n</sub> 物理校核"),
     ("ik3_pu", "I<sub>k3</sub><sup>*</sup>"),
     ("ik1_pu", "I<sub>k1</sub><sup>*</sup>"),
     ("x1_pu", "X<sub>s1</sub><sup>*</sup>（系统正序）"),
@@ -693,7 +692,7 @@ class GroundingPage(QWidget):
             self.level_hint.setText("")
 
     def _show_result(self, res, results=()) -> None:
-        shown = res.in_pu_ka if res.in_pu_ka is not None else res.in_ka
+        shown = res.in_ka
         self.big.setText("%.2f" % shown)
         if res.effective_grounding:
             self.chip.setObjectName("gChip")
@@ -715,7 +714,6 @@ class GroundingPage(QWidget):
         self._detail["i0"].setText("%.4f kA" % res.i0_ka)
         self._detail["rest"].setText("%.4f kA" % res.residual_ka)
         self._detail["share"].setText("%.1f %%" % (100.0 * res.ratio))
-        self._detail["in_phys"].setText("%.4f kA" % res.in_ka)
         self._detail["ik3_pu"].setText("—" if res.ik3_pu is None else "%.2f" % res.ik3_pu)
         self._detail["ik1_pu"].setText("—" if res.ik1_pu is None else "%.2f" % res.ik1_pu)
         self._detail["x1_pu"].setText("—" if res.x1_pu is None else "%.5f" % res.x1_pu)
@@ -746,6 +744,7 @@ class GroundingPage(QWidget):
         else:
             self.level_hint.setText("")
         self.msg.setText("已算：I_n = %.3f kA（物理校核 %.3f kA）" % (shown, res.in_ka))
+
 
 
 
