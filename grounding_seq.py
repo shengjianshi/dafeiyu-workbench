@@ -109,7 +109,7 @@ class SequenceDiagram(QWidget):
         p.setPen(QPen(INK, 1.6))
         p.setBrush(WHITE)
         p.drawEllipse(src, r, r)
-        p.setFont(_font(12, True))
+        p.setFont(_font(10, True))
         p.drawText(QPointF(src.x() - 7, y + 7), "E")
         p.setFont(_font(8.5))
         p.setPen(QPen(MUTED))
@@ -200,9 +200,9 @@ class SequenceDiagram(QWidget):
         p.setPen(QPen(INK))
         xx = 475.0
         xx += draw_symbol(p, xx, y + 52.0, "I", "K", "(0)", 8.5)
-        xx += draw_text(p, xx, y + 52.0, " = ", 8.5)
-        xx += draw_symbol(p, xx, y + 52.0, "I", "k1", "", 8.5)
-        draw_text(p, xx, y + 52.0, "/3", 8.5)
+        xx += draw_text(p, xx, y + 52.0, " = ", 9.0)
+        xx += draw_symbol(p, xx, y + 52.0, "I", "k1", "", 9.0)
+        draw_text(p, xx, y + 52.0, "/3", 9.0)
 
         # I_n（主变支路电流 ×3）
         if m.get("in_ka") is not None:
@@ -213,7 +213,7 @@ class SequenceDiagram(QWidget):
             draw_text(p, xx, y - 44.0, " = %.2f kA" % m["in_ka"], 9.0, FAULT, True)
 
         # 底部：按标准推导写四步公式（2×2，上下标排版）
-        def draw_eq(parts, x, yy, size=9.0, color=INK) -> float:
+        def draw_eq(parts, x, yy, size=8.5, color=MUTED) -> float:
             for base, sub, sup, text in parts:
                 if sub or sup:
                     x += draw_symbol(p, x, yy, base, sub, sup, size, color)
@@ -236,6 +236,8 @@ class SequenceDiagram(QWidget):
                  ("", "", "", "·"), ("X", "0", "*", ""),
                  ("", "", "", "/("), ("X", "0", "*", ""), ("", "", "", " + "),
                  ("X", "T", "*", ""), ("", "", "", ")")], 470.0, 258.0)
+
+
 
 
 

@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """接地页预览图：系统简图（单线示意图）。
 
 变压器符号按主人给的 test.dwg 重画：
@@ -134,7 +134,7 @@ class SystemDiagram(QWidget):
         p.drawLine(QPointF(110.0, y_hv), QPointF(650.0, y_hv))
         p.drawLine(QPointF(src.x() + 12, y_hv), QPointF(110.0, y_hv))
         p.setPen(QPen(ACCENT))
-        p.setFont(_font(10, True))
+        p.setFont(_font(9, True))
         p.drawText(QPointF(110.0, y_hv - 10), "%g kV 母线" % levels[0])
 
         # 故障点
@@ -188,7 +188,7 @@ class SystemDiagram(QWidget):
             p.drawLine(QPointF(bl.x(), bl.y() + TR), QPointF(bl.x(), y_bus))
             p.drawLine(QPointF(br.x(), br.y() + TR), QPointF(br.x(), y_bus))
             p.setPen(QPen(ACCENT))
-            p.setFont(_font(10, True))
+            p.setFont(_font(9, True))
             p.drawText(QPointF(120.0, y_bus - 9), "%g kV 母线" % levels[1])
             p.drawText(QPointF(cx + TR, y_bus - 9), "%g kV 母线" % levels[-1])
             # 中性点
@@ -235,7 +235,7 @@ class SystemDiagram(QWidget):
             p.drawLine(QPointF(cx + TR, y_mv), QPointF(760.0, y_mv))
             p.drawLine(QPointF(cx + TR, y_mv), QPointF(cx + TR, y_mv))
             p.setPen(QPen(ACCENT))
-            p.setFont(_font(10, True))
+            p.setFont(_font(9, True))
             p.drawText(QPointF(440.0, y_mv + 16), "%g kV 母线" % levels[1])
             # 低压母线
             y_lv = 252.0
@@ -243,7 +243,7 @@ class SystemDiagram(QWidget):
             p.drawLine(QPointF(150.0, y_lv), QPointF(780.0, y_lv))
             p.drawLine(QPointF(cx, bot.y() + TR), QPointF(cx, y_lv))
             p.setPen(QPen(ACCENT))
-            p.setFont(_font(10, True))
+            p.setFont(_font(9, True))
             p.drawText(QPointF(150.0, y_lv - 9), "%g kV 母线" % levels[-1])
             # 中性点（高压）
             if has_neutral and ground_hv:
@@ -265,7 +265,7 @@ class SystemDiagram(QWidget):
             p.drawLine(QPointF(150.0, y_lv), QPointF(780.0, y_lv))
             p.drawLine(QPointF(cx, bot.y() + TR), QPointF(cx, y_lv))
             p.setPen(QPen(ACCENT))
-            p.setFont(_font(10, True))
+            p.setFont(_font(9, True))
             p.drawText(QPointF(150.0, y_lv - 9), "%g kV 母线" % levels[-1])
             # 中性点
             if has_neutral:
@@ -276,7 +276,7 @@ class SystemDiagram(QWidget):
                     self._earth(p, x_neu, y_earth)
                 else:
                     # 中性点引出但不接地
-                    p.setFont(_font(8))
+                    p.setFont(_font(8.5))
                     p.setPen(QPen(MUTED))
                     p.drawText(QPointF(x_neu - 38, y_top + 16), "不接地")
 
@@ -314,6 +314,7 @@ class SystemDiagram(QWidget):
         p.setPen(QPen(MUTED))
         p.setFont(_font(8.5))
         p.drawText(QPointF(rect.right() - 42, rect.bottom() - 4), "接地网")
+
 
 
 
