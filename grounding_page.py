@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """接地计算页面：入地电流 I_n（站内单相接地）。
 
 界面分三块：
@@ -62,6 +62,7 @@ except Exception as exc:                      # pragma: no cover
     _IMPORT_ERROR = str(exc)
 
 from grounding_preview import SystemDiagram  # noqa: E402
+from grounding_seq import SequenceDiagram  # noqa: E402
 
 
 _STYLE = """
@@ -441,11 +442,10 @@ class GroundingPage(QWidget):
         self.preview.setMinimumHeight(190)
         self.system_diagram = SystemDiagram()
         self.preview.addTab(self.system_diagram, "系统简图")
-        for name in ("正序等效图", "零序等效图"):
-            page = QLabel("%s · 待接入绘图\n（下一步按主人要求逐张画）" % name)
-            page.setObjectName("gPlaceholder")
-            page.setAlignment(Qt.AlignCenter)
-            self.preview.addTab(page, name)
+        self.pos_diagram = SequenceDiagram("positive")
+        self.preview.addTab(self.pos_diagram, "正序等效图")
+        self.zero_diagram = SequenceDiagram("zero")
+        self.preview.addTab(self.zero_diagram, "零序等效图")
         return self.preview
 
     # ------------------------------------------------------------------
@@ -610,8 +610,7 @@ class GroundingPage(QWidget):
         kw = self.inputs()
         levels = self._fault_levels()
         if not levels:
-            if hasattr(self, "system_diagram"):
-                self.system_diagram.set_model(self._diagram_model(kw, None))
+            self._set_diagrams(kw, None)
             self._show_error(
                 "该组合没有有效接地系统（35/10 kV 两级都非有效），不按 4.2.1-1 的 I_n 计算；"
                 "应改按 4.2.1-2：R ≤ 120/I_g 且 ≤4Ω。",
@@ -624,8 +623,7 @@ class GroundingPage(QWidget):
             try:
                 res = compute(v, kw["ik3_ka"], kw["ik1_ka"], self._transformers(kw))
             except ValueError as exc:
-                if hasattr(self, "system_diagram"):
-                    self.system_diagram.set_model(self._diagram_model(kw, None))
+                self._set_diagrams(kw, None)
                 self._show_error("（%g kV 级）%s" % (v, str(exc)))
                 return
             results.append(res)
@@ -633,8 +631,26 @@ class GroundingPage(QWidget):
         self._result = best
         self._results = results
         self._show_result(best, results)
+        self._set_diagrams(kw, best)
+
+    def _set_diagrams(self, kw, res) -> None:
         if hasattr(self, "system_diagram"):
-            self.system_diagram.set_model(self._diagram_model(kw, best))
+            self.system_diagram.set_model(
+                None if res is None else self._diagram_model(kw, res))
+        if hasattr(self, "pos_diagram"):
+            model = None if res is None else self._seq_model(res)
+            self.pos_diagram.set_model(model)
+            self.zero_diagram.set_model(model)
+
+    def _seq_model(self, res) -> dict:
+        return dict(
+            u_ph=res.u_ph_kv,
+            x1_pu=res.x1_pu,
+            xs0_pu=res.xs0_pu,
+            xt0_pu=res.xt0_pu,
+            ik3_pu=res.ik3_pu,
+            in_ka=(res.in_pu_ka if res.in_pu_ka is not None else res.in_ka),
+        )
 
     def _diagram_model(self, kw, res) -> dict:
         key = self.set_combo.currentData() or ""
@@ -721,6 +737,8 @@ class GroundingPage(QWidget):
         else:
             self.level_hint.setText("")
         self.msg.setText("已算：I_n = %.3f kA（物理校核 %.3f kA）" % (shown, res.in_ka))
+
+
 
 
 

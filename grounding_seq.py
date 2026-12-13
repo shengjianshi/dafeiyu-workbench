@@ -1,0 +1,194 @@
+# -*- coding: utf-8 -*-
+"""接地页预览图：正序 / 零序等效图。
+
+零序等效图按主人草稿：故障点节点，左支路 X_s0（系统零序）到地、
+右支路 X_T（主变零序）到地，节点下方零序电流源 I_K⁽⁰⁾ 注入；
+分流到主变支路的电流 ×3 就是 I_n。
+"""
+
+from __future__ import annotations
+
+from typing import Optional
+
+from PyQt5.QtCore import QPointF, QRectF, Qt
+from PyQt5.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
+from PyQt5.QtWidgets import QWidget
+
+INK = QColor("#1B3A38")
+MUTED = QColor("#8FAFAC")
+ACCENT = QColor("#006E6B")
+FAULT = QColor("#A8563C")
+WHITE = QColor("#FFFFFF")
+
+LW2, LH2 = 900.0, 280.0
+
+
+def _font(size: float = 9.0, bold: bool = False) -> QFont:
+    f = QFont("Microsoft YaHei UI")
+    f.setPointSizeF(size)
+    f.setBold(bold)
+    return f
+
+
+def _earth(p: QPainter, x: float, y: float) -> None:
+    """三条递减横线（y 是第一条的高度）。"""
+    p.setPen(QPen(INK, 1.6))
+    for i, half in enumerate((16.0, 10.0, 5.0)):
+        yy = y + i * 8.0
+        p.drawLine(QPointF(x - half, yy), QPointF(x + half, yy))
+
+
+class SequenceDiagram(QWidget):
+    """正序 / 零序等效图。kind = 'positive' | 'zero'。"""
+
+    def __init__(self, kind: str, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("seqDiagram")
+        self.setMinimumHeight(170)
+        self._kind = kind
+        self._model = None
+
+    def set_model(self, model: Optional[dict]) -> None:
+        self._model = model
+        self.update()
+
+    # ------------------------------------------------------------------
+    def paintEvent(self, _event) -> None:      # noqa: N802 (Qt 命名)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing, True)
+        p.fillRect(self.rect(), WHITE)
+        m = self._model
+        if not m:
+            p.setPen(QPen(MUTED))
+            p.setFont(_font(10))
+            p.drawText(self.rect(), Qt.AlignCenter, "算完就在这里画等效图")
+            p.end()
+            return
+        try:
+            w = float(self.width())
+            h = float(self.height())
+            s = min(w / LW2, h / LH2, 1.4)
+            p.translate((w - LW2 * s) / 2.0, (h - LH2 * s) / 2.0)
+            p.scale(s, s)
+            if self._kind == "positive":
+                self._positive(p, m)
+            else:
+                self._zero(p, m)
+        finally:
+            p.end()
+
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _block(p: QPainter, x: float, y: float, w: float, h: float, label: str) -> None:
+        rect = QRectF(x, y - h / 2.0, w, h)
+        p.setPen(QPen(INK, 1.6))
+        p.setBrush(WHITE)
+        p.drawRect(rect)
+        p.setFont(_font(8.5))
+        p.setPen(QPen(INK))
+        p.drawText(rect, Qt.AlignCenter, label)
+
+    # ------------------------------------------------------------------
+    def _positive(self, p: QPainter, m: dict) -> None:
+        y = 130.0
+        src = QPointF(110.0, y)
+        r = 24.0
+        p.setPen(QPen(INK, 1.6))
+        p.setBrush(WHITE)
+        p.drawEllipse(src, r, r)
+        p.setFont(_font(12, True))
+        p.drawText(QPointF(src.x() - 7, y + 7), "E")
+        p.setFont(_font(8.5))
+        p.setPen(QPen(MUTED))
+        if m.get("u_ph"):
+            p.drawText(QPointF(src.x() - 40, y + r + 20), "E = U_ph = %.2f kV" % m["u_ph"])
+
+        p.setPen(QPen(INK, 1.6))
+        p.drawLine(QPointF(src.x() + r, y), QPointF(240.0, y))
+        self._block(p, 240.0, y, 120.0, 30.0, "X_s1*")
+        p.setPen(QPen(ACCENT))
+        p.setFont(_font(9, True))
+        if m.get("x1_pu") is not None:
+            p.drawText(QPointF(240.0, y - 24.0), "X_s1* = %.5f" % m["x1_pu"])
+
+        p.setPen(QPen(INK, 1.6))
+        p.drawLine(QPointF(360.0, y), QPointF(520.0, y))
+
+        # 故障点（金属性短路）
+        p.setPen(QPen(FAULT, 2.0))
+        p.setBrush(FAULT)
+        p.drawEllipse(QPointF(520.0, y), 3.0, 3.0)
+        p.setBrush(Qt.NoBrush)
+        p.drawLine(QPointF(520.0, y + 3.0), QPointF(520.0, y + 60.0))
+        p.setFont(_font(9, True))
+        p.drawText(QPointF(528.0, y + 22.0), "k1")
+        if m.get("ik3_pu") is not None:
+            p.setFont(_font(9))
+            p.drawText(QPointF(528.0, y + 38.0), "I_k3* = %.2f" % m["ik3_pu"])
+        _earth(p, 520.0, y + 60.0)
+
+        p.setPen(QPen(MUTED))
+        p.setFont(_font(8.5))
+        p.drawText(QPointF(240.0, 250.0),
+                   "正序：只取系统侧，主变不进正序（低压侧不参与）")
+
+    # ------------------------------------------------------------------
+    def _zero(self, p: QPainter, m: dict) -> None:
+        y = 120.0
+        node = QPointF(450.0, y)
+        p.setPen(QPen(FAULT))
+        p.setFont(_font(8.5))
+        p.drawText(QPointF(450.0, y - 14.0), "k1（故障点）")
+
+        # 左支路：系统零序
+        p.setPen(QPen(INK, 1.6))
+        p.drawLine(QPointF(node.x(), y), QPointF(260.0, y))
+        self._block(p, 140.0, y, 120.0, 28.0, "X_s0*")
+        p.drawLine(QPointF(140.0, y), QPointF(80.0, y))
+        p.drawLine(QPointF(80.0, y), QPointF(80.0, y + 60.0))
+        _earth(p, 80.0, y + 60.0)
+        p.setPen(QPen(ACCENT))
+        p.setFont(_font(9, True))
+        if m.get("xs0_pu") is not None:
+            p.drawText(QPointF(140.0, y + 46.0), "X_s0* = %.5f" % m["xs0_pu"])
+
+        # 右支路：主变零序
+        p.setPen(QPen(INK, 1.6))
+        p.drawLine(QPointF(node.x(), y), QPointF(640.0, y))
+        self._block(p, 640.0, y, 120.0, 28.0, "X_T*")
+        p.drawLine(QPointF(760.0, y), QPointF(820.0, y))
+        p.drawLine(QPointF(820.0, y), QPointF(820.0, y + 60.0))
+        _earth(p, 820.0, y + 60.0)
+        p.setPen(QPen(ACCENT))
+        p.setFont(_font(9, True))
+        if m.get("xt0_pu") is not None:
+            p.drawText(QPointF(640.0, y + 46.0), "X_T* = %.5f" % m["xt0_pu"])
+
+        # 零序电流源（节点下方，注入节点）
+        p.setPen(QPen(INK, 1.6))
+        p.drawLine(QPointF(450.0, y), QPointF(450.0, y + 24.0))
+        p.setBrush(WHITE)
+        p.drawEllipse(QPointF(450.0, y + 44.0), 16.0, 16.0)
+        p.drawLine(QPointF(450.0, y + 58.0), QPointF(450.0, y + 90.0))
+        _earth(p, 450.0, y + 90.0)
+        arrow = QPainterPath()
+        arrow.moveTo(450.0, y + 32.0)
+        arrow.lineTo(443.0, y + 42.0)
+        arrow.lineTo(457.0, y + 42.0)
+        arrow.closeSubpath()
+        p.fillPath(arrow, INK)
+        p.setFont(_font(8.5))
+        p.setPen(QPen(INK))
+        p.drawText(QPointF(475.0, y + 52.0), "I_K⁽⁰⁾ = I_k1/3")
+
+        # I_n（主变支路电流 ×3）
+        if m.get("in_ka") is not None:
+            p.setPen(QPen(FAULT))
+            p.setFont(_font(9, True))
+            p.drawText(QPointF(640.0, y - 22.0), "I_n = 3·I_T⁽⁰⁾ = %.2f kA" % m["in_ka"])
+
+        p.setPen(QPen(MUTED))
+        p.setFont(_font(8.5))
+        p.drawText(QPointF(300.0, 250.0),
+                   "零序：X_s0 ∥ X_T，I_n = I_k1·X_s0*/(X_s0*+X_T*)")
+
