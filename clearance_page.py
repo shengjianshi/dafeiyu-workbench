@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """「配电装置净距 · 海拔修正」页面（大肥鱼工作台的一个模块）。
 
 对外只暴露 ClearancePage：
@@ -27,6 +27,8 @@ from PyQt5.QtWidgets import (
     QPushButton, QScrollArea, QSpinBox, QTableWidget, QTableWidgetItem,
     QVBoxLayout, QWidget,
 )
+
+from ui_widgets import SelectAllSpin
 
 # 平台字体：Windows 雅黑 / macOS 苹方 / Linux 思源黑体
 _UI_FONT = ("Microsoft YaHei UI" if sys.platform == "win32"
@@ -194,7 +196,7 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
         tools.setSpacing(8)
         label = QLabel("海拔")
         label.setObjectName("panelSub")
-        self.spin = QSpinBox()
+        self.spin = SelectAllSpin()
         self.spin.setObjectName("altSpin")
         self.spin.setRange(0, 6000)
         self.spin.setSingleStep(100)
@@ -643,3 +645,4 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
     def _export_lv_csv(self) -> None:
         self._export(self._lv_table, "0.4kV 表", "0.4kV安全净距.csv",
                      self._gb_note())
+

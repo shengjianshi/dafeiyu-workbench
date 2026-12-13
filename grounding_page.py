@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """接地计算页面：入地电流 I_n（站内单相接地）。
 
 界面分三块：
@@ -65,6 +65,7 @@ except Exception as exc:                      # pragma: no cover
 
 from grounding_preview import SystemDiagram  # noqa: E402
 from grounding_seq import SequenceDiagram  # noqa: E402
+from ui_widgets import SelectAllDoubleSpin, SelectAllSpin  # noqa: E402
 
 
 _STYLE = """
@@ -218,38 +219,6 @@ def _ordered_sets(n: int):
     return [combo for _, combo in items]
 
 
-class _SelectAllSpin(QSpinBox):
-    """点进去自动全选；输入过程中不提交，回车或失焦才做校验与计算。"""
-
-    def __init__(self, parent: Optional[QWidget] = None) -> None:
-        super().__init__(parent)
-        self.setKeyboardTracking(False)
-
-    def focusInEvent(self, event) -> None:        # noqa: N802 (Qt 命名)
-        super().focusInEvent(event)
-        QTimer.singleShot(0, self.selectAll)
-
-    def mousePressEvent(self, event) -> None:     # noqa: N802 (Qt 命名)
-        super().mousePressEvent(event)
-        QTimer.singleShot(0, self.selectAll)
-
-
-class _SelectAllDoubleSpin(QDoubleSpinBox):
-    """同 _SelectAllSpin，给带小数/单位的输入框用。"""
-
-    def __init__(self, parent: Optional[QWidget] = None) -> None:
-        super().__init__(parent)
-        self.setKeyboardTracking(False)
-
-    def focusInEvent(self, event) -> None:        # noqa: N802 (Qt 命名)
-        super().focusInEvent(event)
-        QTimer.singleShot(0, self.selectAll)
-
-    def mousePressEvent(self, event) -> None:     # noqa: N802 (Qt 命名)
-        super().mousePressEvent(event)
-        QTimer.singleShot(0, self.selectAll)
-
-
 class GroundingPage(QWidget):
     closed = pyqtSignal()
     spoke = pyqtSignal(str)
@@ -344,7 +313,7 @@ class GroundingPage(QWidget):
         lay.addSpacing(4)
         lay.addWidget(self._section("主变"))
 
-        self.count = _SelectAllSpin()
+        self.count = SelectAllSpin()
         self.count.setRange(1, 8)
         self.count.setValue(2)
         self.count.setToolTip(
@@ -540,7 +509,7 @@ class GroundingPage(QWidget):
         return row
 
     def _spin(self, lo: float, hi: float, val: float, suffix: str, dec: int) -> QDoubleSpinBox:
-        s = _SelectAllDoubleSpin()
+        s = SelectAllDoubleSpin()
         s.setRange(lo, hi)
         s.setDecimals(dec)
         s.setSingleStep(1.0 if dec == 0 else 0.1)
@@ -834,6 +803,7 @@ class GroundingPage(QWidget):
         else:
             self.level_hint.setText("")
         self.msg.setText("已算：I_n = %.3f kA" % shown)
+
 
 
 
