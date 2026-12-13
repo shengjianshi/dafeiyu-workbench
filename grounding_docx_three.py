@@ -55,14 +55,22 @@ def build_calcbook_three(si, items, params: dict, path: str,
 
     by_side = {it.fault_side: it for it in items}
     best = max(items, key=lambda x: x.ig_ground_ka)
+    has_m = "M" in by_side
+    has_h = "H" in by_side
+
+    def _cell(v, fmt="%+.4f"):
+        return fmt % v if v is not None else "—"
 
     u_ph_h = avg_voltage(u_h) / math.sqrt(3.0)
     u_ph_m = avg_voltage(u_m) / math.sqrt(3.0)
-    if by_side.get("M"):
+    m_h0 = m_n0 = m_m0 = None
+    h_h0 = h_n0 = h_m0 = None
+    m_br = h_br = {}
+    if has_m:
         m_u0 = by_side["M"].ua0_kv / u_ph_m
         m_h0, m_n0, m_m0 = _pu_voltages(si, m_u0, "M", u_m)
         m_br = _branch_pu(si, m_h0, m_n0, m_m0)
-    if by_side.get("H"):
+    if has_h:
         h_u0 = by_side["H"].ua0_kv / u_ph_h
         h_h0, h_n0, h_m0 = _pu_voltages(si, h_u0, "H", u_h)
         h_br = _branch_pu(si, h_h0, h_n0, h_m0)
@@ -114,9 +122,9 @@ def build_calcbook_three(si, items, params: dict, path: str,
     parts.append(heading("四、零序网节点电压", 2))
     parts.append(plain_line("短路点零序电压由 1.2 节单相接地算出，再用节点电压法求星点与另一侧母线："))
     rows = [("节点", "中压侧故障 U*", "高压侧故障 U*"),
-            ("H（高压母线）", "%+.4f" % m_h0, "%+.4f" % h_h0),
-            ("N（星点）", "%+.4f" % m_n0, "%+.4f" % h_n0),
-            ("M（中压母线）", "%+.4f" % m_m0, "%+.4f" % h_m0)]
+            ("H（高压母线）", _cell(m_h0), _cell(h_h0)),
+            ("N（星点）", _cell(m_n0), _cell(h_n0)),
+            ("M（中压母线）", _cell(m_m0), _cell(h_m0))]
     parts.append(table(rows, (2600, 2200, 2200)))
 
     # 五、支路电流（两侧）
@@ -124,24 +132,25 @@ def build_calcbook_three(si, items, params: dict, path: str,
     parts.append(plain_line("各支路电流 = 端节点电压差 / 支路零序电抗（标幺）："))
     parts.append(table([
         ("支路", "中压侧故障", "高压侧故障"),
-        ("I_HV0 = (U_N0−U_H0)/X_H", "%+.4f" % m_br["i_hv0"], "%+.4f" % h_br["i_hv0"]),
-        ("I_MV0 = (U_M0−U_N0)/X_M", "%+.4f" % m_br["i_mv0"], "%+.4f" % h_br["i_mv0"]),
-        ("I_L0  = U_N0/X_L", "%+.4f" % m_br["i_l0"], "%+.4f" % h_br["i_l0"]),
-        ("I_sysH0 = U_H0/X0H", "%+.4f" % m_br["i_sys_h0"], "%+.4f" % h_br["i_sys_h0"]),
-        ("I_sysM0 = U_M0/X0M", "%+.4f" % m_br["i_sys_m0"], "%+.4f" % h_br["i_sys_m0"]),
+        ("I_HV0 = (U_N0−U_H0)/X_H", _cell(m_br.get("i_hv0")), _cell(h_br.get("i_hv0"))),
+        ("I_MV0 = (U_M0−U_N0)/X_M", _cell(m_br.get("i_mv0")), _cell(h_br.get("i_mv0"))),
+        ("I_L0  = U_N0/X_L", _cell(m_br.get("i_l0")), _cell(h_br.get("i_l0"))),
+        ("I_sysH0 = U_H0/X0H", _cell(m_br.get("i_sys_h0")), _cell(h_br.get("i_sys_h0"))),
+        ("I_sysM0 = U_M0/X0M", _cell(m_br.get("i_sys_m0")), _cell(h_br.get("i_sys_m0"))),
     ], (3200, 1900, 1900)))
 
     # 六、中性点电流（两侧）
     parts.append(heading("六、中性点电流与 I_z", 2))
     parts.append(plain_line("每侧中性点电流 = 该侧零序电流分量 × 3 × 该侧基准电流；"
                             "两侧方向相反，合成取有名值之差："))
-    parts.append(table([
-        ("故障侧", "I_n,HV (kA)", "I_n,MV (kA)", "I_z (kA)"),
-        ("中压侧 M", "%.4f" % by_side["M"].i_n_hv, "%.4f" % by_side["M"].i_n_mv,
-         "%.4f" % by_side["M"].i_z),
-        ("高压侧 H", "%.4f" % by_side["H"].i_n_hv, "%.4f" % by_side["H"].i_n_mv,
-         "%.4f" % by_side["H"].i_z),
-    ], (2200, 1900, 1900, 1900)))
+    rows6 = [("故障侧", "I_n,HV (kA)", "I_n,MV (kA)", "I_z (kA)")]
+    if has_m:
+        rows6.append(("中压侧 M", "%.4f" % by_side["M"].i_n_hv,
+                      "%.4f" % by_side["M"].i_n_mv, "%.4f" % by_side["M"].i_z))
+    if has_h:
+        rows6.append(("高压侧 H", "%.4f" % by_side["H"].i_n_hv,
+                      "%.4f" % by_side["H"].i_n_mv, "%.4f" % by_side["H"].i_z))
+    parts.append(table(rows6, (2200, 1900, 1900, 1900)))
     parts.append(math_line(msub("I", "n,HV") + mr(" = 3·") + msubsup("I", "HV0", "*")
                            + mr("·") + msub("I", "B,H")))
     parts.append(math_line(msub("I", "z") + mr(" = |") + msub("I", "n,HV") + mr(" − ")
@@ -152,15 +161,17 @@ def build_calcbook_three(si, items, params: dict, path: str,
     parts.append(math_line(msub("I", "g") + mr(" = max[(") + msub("I", "k1") + mr(" − ")
                            + msub("I", "z") + mr(")·") + msub("S", "f1") + mr(", ")
                            + msub("I", "z") + mr("·") + msub("S", "f2") + mr("]")))
-    parts.append(table([
-        ("故障侧", "I_k1 (kA)", "I_z (kA)", "I_G (kA)"),
-        ("中压侧 M", "%.2f" % by_side["M"].ik1_ka, "%.4f" % by_side["M"].i_z,
-         "%.4f" % by_side["M"].ig_ground_ka),
-        ("高压侧 H", "%.2f" % by_side["H"].ik1_ka, "%.4f" % by_side["H"].i_z,
-         "%.4f" % by_side["H"].ig_ground_ka),
-    ], (2200, 1900, 1900, 1900)))
-    parts.append(para(run("结论：取两侧较大者 I_G = %.4f kA（%s侧故障占优）。"
-                          % (best.ig_ground_ka, "中压" if best.fault_side == "M" else "高压"),
+    rows7 = [("故障侧", "I_k1 (kA)", "I_z (kA)", "I_G (kA)")]
+    if has_m:
+        rows7.append(("中压侧 M", "%.2f" % by_side["M"].ik1_ka,
+                      "%.4f" % by_side["M"].i_z, "%.4f" % by_side["M"].ig_ground_ka))
+    if has_h:
+        rows7.append(("高压侧 H", "%.2f" % by_side["H"].ik1_ka,
+                      "%.4f" % by_side["H"].i_z, "%.4f" % by_side["H"].ig_ground_ka))
+    parts.append(table(rows7, (2200, 1900, 1900, 1900)))
+    parts.append(para(run("结论：I_G = %.4f kA（%s侧故障）。"
+                          % (best.ig_ground_ka,
+                             "中压" if best.fault_side == "M" else "高压"),
                           size=10, bold=True)))
 
     # 插图形
