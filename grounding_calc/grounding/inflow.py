@@ -60,7 +60,38 @@ __all__ = [
     "WIRINGS",
     "LAYOUTS",
     "VOLTAGE_LEVELS",
+    "S_BASE_MVA",
+    "AVG_KV",
+    "avg_voltage",
 ]
+
+# ---------------------------------------------------------------------------
+# 基准量（主人草稿口径：S_B = 100 MVA，U_B 取平均额定电压）
+# ---------------------------------------------------------------------------
+
+S_BASE_MVA = 100.0
+
+#: 标称电压 → 平均额定电压（kV）
+AVG_KV = {
+    6.0: 6.3,
+    10.0: 10.5,
+    20.0: 21.0,
+    35.0: 37.0,
+    66.0: 69.0,
+    110.0: 115.0,
+    220.0: 230.0,
+    330.0: 345.0,
+    500.0: 525.0,
+    750.0: 787.0,
+}
+
+
+def avg_voltage(kv: float) -> float:
+    """标称电压对应的平均额定电压；非标准等级直接返回标称值。"""
+    for k, v in AVG_KV.items():
+        if abs(k - float(kv)) < 1e-6:
+            return v
+    return float(kv)
 
 # ---------------------------------------------------------------------------
 # 选项表（界面直接用）
@@ -198,6 +229,10 @@ class InflowResult:
     unit_ohm: Tuple[Optional[float], ...] = ()
     layout: str = "double_source"
     effective_grounding: bool = True
+    s_base_mva: float = S_BASE_MVA
+    u_base_kv: float = 0.0
+    i_base_ka: float = 0.0
+    z_base_ohm: float = 0.0
     notes: Tuple[str, ...] = ()
     warnings: Tuple[str, ...] = ()
 
@@ -209,6 +244,47 @@ class InflowResult:
     @property
     def layout_label(self) -> str:
         return _LAYOUT_MAP.get(self.layout, self.layout)
+
+    # ---- 标幺值（主人草稿口径：S_B=100MVA、U_B=平均额定电压）------------
+    # 注意：标幺值按草稿定义直接由短路电流反推（X_I*=1/I_k3*），
+    # 与“Ω 值 ÷ Z_B”相差 U_B/U_n 的一档（平均额定电压惯例，约 4%）。
+    @property
+    def x1_pu(self) -> Optional[float]:
+        """系统侧正序电抗标幺值 X_I* = 1/I_k3*（= X_s1*）。"""
+        if not self.i_base_ka:
+            return None
+        return self.i_base_ka / self.ik3_ka
+
+    @property
+    def x0_pu(self) -> Optional[float]:
+        """零序并联总电抗标幺值 X⁰* = 3/I_k1* − 2X_I*。"""
+        if not self.i_base_ka:
+            return None
+        return 3.0 * self.i_base_ka / self.ik1_ka - 2.0 * self.x1_pu
+
+    @property
+    def xt0_pu(self) -> Optional[float]:
+        """主变零序电抗标幺值 X_T* = (U_k%/100)·(S_B/S_N)（含并联台数）。"""
+        if self.zt0_ohm is None or not self.voltage_kv:
+            return None
+        return self.zt0_ohm * self.s_base_mva / (self.voltage_kv * self.voltage_kv)
+
+    @property
+    def xs0_pu(self) -> Optional[float]:
+        """系统侧零序电抗标幺值 X_s0* = X⁰*·X_T*/(X_T* − X⁰*)。"""
+        x0 = self.x0_pu
+        xt = self.xt0_pu
+        if x0 is None or xt is None or xt <= x0:
+            return None
+        return x0 * xt / (xt - x0)
+
+    @property
+    def ik3_pu(self) -> Optional[float]:
+        return None if not self.i_base_ka else self.ik3_ka / self.i_base_ka
+
+    @property
+    def ik1_pu(self) -> Optional[float]:
+        return None if not self.i_base_ka else self.ik1_ka / self.i_base_ka
 
 
 # ---------------------------------------------------------------------------
@@ -322,6 +398,16 @@ def compute(
             % (100.0 * in_ka / ik1)
         )
 
+    u_base = avg_voltage(u)
+    i_base = S_BASE_MVA / (sqrt(3.0) * u_base)
+    z_base = u_base * u_base / S_BASE_MVA
+
+    notes.append(
+        "标幺基准：S_B = %g MVA，U_B = %g kV（平均额定电压），I_B = %.4f kA，Z_B = %.3f Ω；"
+        "X_s1* = 1/I_k3*，X_T* = (U_k%%/100)·(S_B/S_N)，X_s0* = X⁰*·X_T*/(X_T* − X⁰*)"
+        % (S_BASE_MVA, u_base, i_base, z_base)
+    )
+
     return InflowResult(
         voltage_kv=u,
         ik3_ka=ik3,
@@ -342,6 +428,9 @@ def compute(
         unit_ohm=tuple(branches),
         layout=layout,
         effective_grounding=ratio <= 3.0,
+        u_base_kv=u_base,
+        i_base_ka=i_base,
+        z_base_ohm=z_base,
         notes=tuple(notes),
         warnings=tuple(warnings),
     )

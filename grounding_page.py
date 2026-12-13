@@ -151,6 +151,10 @@ _DETAIL_ROWS = (
     ("i0", "I_0"),
     ("rest", "I_max − I_n"),
     ("share", "I_n / I_k1"),
+    ("x1_pu", "X_s1*（系统正序）"),
+    ("xs0_pu", "X_s0*（系统零序）"),
+    ("xt0_pu", "X_T*（主变零序）"),
+    ("ib", "I_B"),
 )
 
 #: 下拉框里的短标签（完整说明放 ToolTip，避免挤成省略号）
@@ -692,11 +696,17 @@ class GroundingPage(QWidget):
         self._detail["i0"].setText("%.4f kA" % res.i0_ka)
         self._detail["rest"].setText("%.4f kA" % res.residual_ka)
         self._detail["share"].setText("%.1f %%" % (100.0 * res.ratio))
+        self._detail["x1_pu"].setText("—" if res.x1_pu is None else "%.5f" % res.x1_pu)
+        self._detail["xs0_pu"].setText("—" if res.xs0_pu is None else "%.5f" % res.xs0_pu)
+        self._detail["xt0_pu"].setText("—" if res.xt0_pu is None else "%.5f" % res.xt0_pu)
+        self._detail["ib"].setText("%.4f kA" % res.i_base_ka)
 
         self.warn.setText("\n".join("！ " + w for w in res.warnings))
         self.note.setText(
             "I_n = I_k1·Z0/Z_T0；Z0/Z1 = 3·I_k3/I_k1 − 2。"
-            "规范未给 I_n 算法，此为工程近似，模型前提见内核说明。"
+            "标幺基准 S_B=100 MVA、U_B=%g kV（平均额定电压）："
+            "X_s1*=1/I_k3*，X_T*=(Uk%%/100)(S_B/S_N)，X_s0*=X⁰*·X_T*/(X_T*−X⁰*)。"
+            % res.u_base_kv
         )
         if len(results) > 1:
             self.level_hint.setText(
