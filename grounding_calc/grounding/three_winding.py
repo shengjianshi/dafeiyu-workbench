@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """三绕组 / 三电压等级：4 个短路电流反推两侧系统正序、零序电抗。
 
 模型（标幺，S_B = 100 MVA，各侧 U_B 取平均额定电压）：
@@ -289,15 +289,18 @@ def _one_inflow(si: SystemImpedance, side: str, ik1: float,
 def inflow_currents_all(si: SystemImpedance, u_h_kv: float, u_m_kv: float,
                         ik1_h_ka: float, ik1_m_ka: float,
                         sf1: float = 0.5, sf2: float = 0.9,
-                        u_l_kv: Optional[float] = None) -> list:
-    """两侧故障各算一套，返回 [高压侧, 中压侧]。"""
+                        u_l_kv: Optional[float] = None,
+                        mid_grounded: bool = True) -> list:
+    """两侧故障各算一套，返回 [高压侧, 中压侧]；中压零序不接地时只返回高压侧。"""
     ib_h = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_h_kv))
     ib_m = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_m_kv))
     ib_l = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_l_kv if u_l_kv else u_m_kv))
-    return [
-        _one_inflow(si, "H", ik1_h_ka, ib_h, ib_m, ib_l, sf1, sf2, u_h_kv, u_m_kv),
-        _one_inflow(si, "M", ik1_m_ka, ib_h, ib_m, ib_l, sf1, sf2, u_h_kv, u_m_kv),
-    ]
+    items = [_one_inflow(si, "H", ik1_h_ka, ib_h, ib_m, ib_l, sf1, sf2,
+                         u_h_kv, u_m_kv)]
+    if mid_grounded:
+        items.append(_one_inflow(si, "M", ik1_m_ka, ib_h, ib_m, ib_l, sf1, sf2,
+                                 u_h_kv, u_m_kv))
+    return items
 
 
 def inflow_currents(si: SystemImpedance, u_h_kv: float, u_m_kv: float,
@@ -321,7 +324,7 @@ _NO_SOURCE = 1e9      # 表示"该侧无电源"的等效电抗（并联时几乎
 def solve_system_impedance(
     ik3_h_ka: float, ik1_h_ka: float, ik3_m_ka: float, ik1_m_ka: float,
     u_h_kv: float, u_m_kv: float, trafo: TripleTransformer,
-    mid_source: bool = True,
+    mid_source: bool = True, mid_zero_grounded: bool = True,
 ) -> SystemImpedance:
     """4 输入（两条母线三相/单相电流）→ 4 输出；中压无电源时退化为 2→2。
 
@@ -337,6 +340,26 @@ def solve_system_impedance(
     for name, value in (("I_k3,H", i3h), ("I_k1,H", i1h)):
         if value <= 0:
             raise ThreeSolveError("%s 必须大于 0" % name)
+
+    i3m = ik3_m_ka / ib_m
+    i1m = ik1_m_ka / ib_m
+
+    if not mid_zero_grounded:
+        # ── 中压侧零序不接地（如 110-35-10 的 35 kV）：X0M = ∞ ──
+        #    零序网只剩 X0H ∥ (X_H + X_L)，由高压侧单相电流解 X0H
+        if mid_source:
+            a, b = _solve_positive(1.0 / i3h, 1.0 / i3m, x_t)
+            x1m = b
+        else:
+            a, x1m = 1.0 / i3h, _NO_SOURCE
+        z1f_h = _z1f(a, x_t, x1m)
+        g0h = 3.0 / i1h - 2.0 * z1f_h
+        branch = x_h + x_l
+        if g0h <= 0 or branch <= g0h:
+            raise ThreeSolveError("零序反推无正解：高压侧单相电流与变压器参数不匹配")
+        x0h = g0h * branch / (branch - g0h)
+        return SystemImpedance(x1_h=a, x0_h=x0h, x1_m=x1m, x0_m=_NO_SOURCE,
+                               x_h=x_h, x_m=x_m, x_l=x_l, x_t=x_t, iters=0)
 
     if not mid_source:
         # ── 中压侧无源（草稿口径）：正序 M 支路断开，零序两侧仍保留 ──
@@ -398,7 +421,7 @@ def forward_currents(si: SystemImpedance, u_h_kv: float, u_m_kv: float) -> Tuple
 def solve_auto(
     ik3_h_ka: float, ik1_h_ka: float, ik3_m_ka: float, ik1_m_ka: float,
     u_h_kv: float, u_m_kv: float, trafo: TripleTransformer,
-    ratio_threshold: float = 10.0,
+    ratio_threshold: float = 10.0, mid_zero_grounded: bool = True,
 ) -> Tuple[SystemImpedance, str]:
     """自动判别中压侧有无电源，返回 (结果, 模式)。
 
@@ -406,17 +429,24 @@ def solve_auto(
       1) 解出的 X1M > ratio_threshold × X1H（无源时 X1M 趋于无穷）
       2) 零序无解 / 不收敛（ThreeSolveError）
     """
+    if not mid_zero_grounded or (ik3_m_ka or 0.0) <= 0:
+        # 中压零序不接地 / 中压无源：直接按 2→2 无源模型解
+        si = solve_system_impedance(
+            ik3_h_ka, ik1_h_ka, ik3_m_ka, ik1_m_ka, u_h_kv, u_m_kv, trafo,
+            mid_source=False, mid_zero_grounded=mid_zero_grounded)
+        return si, "无源"
+
     try:
         si = solve_system_impedance(
             ik3_h_ka, ik1_h_ka, ik3_m_ka, ik1_m_ka, u_h_kv, u_m_kv, trafo,
-            mid_source=True)
+            mid_source=True, mid_zero_grounded=mid_zero_grounded)
         if si.x1_m <= ratio_threshold * si.x1_h:
             return si, "有源"
     except ThreeSolveError:
         pass
     si2 = solve_system_impedance(
         ik3_h_ka, ik1_h_ka, ik3_m_ka, ik1_m_ka, u_h_kv, u_m_kv, trafo,
-        mid_source=False)
+        mid_source=False, mid_zero_grounded=mid_zero_grounded)
     return si2, "无源"
 
 
@@ -429,6 +459,8 @@ __all__ = [
     "solve_auto",
     "forward_currents",
 ]
+
+
 
 
 

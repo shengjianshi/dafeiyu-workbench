@@ -213,7 +213,8 @@ class SequenceDiagram(QWidget):
         p.drawLine(QPointF(330.0, y), QPointF(370.0, y))
         reactor(370.0, 80.0, "X_M", m.get("x_m"))
         node(450.0)
-        fault(490.0, "M", m.get("ik3m", 0.0))
+        if (m.get("ik3m") or 0.0) > 0:
+            fault(490.0, "M", m.get("ik3m", 0.0))
 
         # M 母线 → X1M → 有源/断开
         p.setPen(QPen(INK, 1.6))
@@ -352,7 +353,8 @@ class SequenceDiagram(QWidget):
         p.drawLine(QPointF(370.0, y), QPointF(410.0, y))
         coil(410.0, 80.0, "X", "M", m.get("x_m"))
         p.drawLine(QPointF(490.0, y), QPointF(530.0, y))
-        fault(530.0, "M", m.get("ik1m", 0.0))
+        if (m.get("ik1m") or 0.0) > 0:
+            fault(530.0, "M", m.get("ik1m", 0.0))
 
         # M 母线 → X0M → 右端接地
         p.drawLine(QPointF(530.0, y), QPointF(570.0, y))

@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """接地计算页面：入地电流 I_n（站内单相接地）。
 
 界面分三块：
@@ -401,8 +401,13 @@ class GroundingPage(QWidget):
         self.ik1m = self._spin(0.1, 200.0, 25.0, " kA", 2)
         self.ik3m.setToolTip("中压侧母线三相短路电流")
         self.ik1m.setToolTip("中压侧母线单相接地电流")
-        tp.addLayout(self._row("中压侧 I<sub>k3</sub>", self.ik3m))
-        tp.addLayout(self._row("中压侧 I<sub>k1</sub>", self.ik1m))
+        self.mid_curr_box = QWidget()
+        _mb = QVBoxLayout(self.mid_curr_box)
+        _mb.setContentsMargins(0, 0, 0, 0)
+        _mb.setSpacing(5)
+        _mb.addLayout(self._row("中压侧 I<sub>k3</sub>", self.ik3m))
+        _mb.addLayout(self._row("中压侧 I<sub>k1</sub>", self.ik1m))
+        tp.addWidget(self.mid_curr_box)
         self.uk_hm = self._spin(0.0, 60.0, 14.0, " %", 2)
         self.uk_hl = self._spin(0.0, 60.0, 23.0, " %", 2)
         self.uk_ml = self._spin(0.0, 60.0, 8.0, " %", 2)
@@ -706,6 +711,11 @@ class GroundingPage(QWidget):
             self.three_panel.setVisible(is3)
         if hasattr(self, "uk_row"):
             self.uk_row.setVisible(not is3)
+        if hasattr(self, "mid_curr_box"):
+            combo = str(self.set_combo.currentData() or "")
+            lv = [float(v) for v in combo.split("-") if v]
+            mid_grounded = (lv[1] >= 110) if len(lv) > 1 else True
+            self.mid_curr_box.setVisible(mid_grounded)
         # 中压侧电流在两种模式下都要用：I_k1,M 解零序，I_k3,M 作校验
 
     def _on_count_changed(self, *_args) -> None:
@@ -823,13 +833,17 @@ class GroundingPage(QWidget):
             uk_hm=kw["uk_hm"], uk_hl=kw["uk_hl"], uk_ml=kw["uk_ml"],
             count=kw["count"], wiring=kw["wiring"],
         )
+        mid_grounded = (levels[1] >= 110) if len(levels) > 1 else True
         try:
             si, mode = solve_auto(
-                kw["ik3_ka"], kw["ik1_ka"], kw["ik3m_ka"], kw["ik1m_ka"],
-                u_h, u_m, trafo)
+                kw["ik3_ka"], kw["ik1_ka"],
+                kw["ik3m_ka"] if mid_grounded else 0.0,
+                kw["ik1m_ka"] if mid_grounded else 0.0,
+                u_h, u_m, trafo, mid_zero_grounded=mid_grounded)
             items = inflow_currents_all(si, u_h, u_m, kw["ik1_ka"], kw["ik1m_ka"],
                                         kw["sf1"], kw["sf2"],
-                                        u_l_kv=(levels[2] if len(levels) > 2 else None))
+                                        u_l_kv=(levels[2] if len(levels) > 2 else None),
+                                        mid_grounded=mid_grounded)
             infl = max(items, key=lambda x: x.ig_ground_ka)
         except ValueError as exc:
             self._set_diagrams(kw, None)
@@ -839,6 +853,7 @@ class GroundingPage(QWidget):
         self._last_kw = kw
         self._three = infl
         self._three_items = items
+        self._three_mid_grounded = mid_grounded
         self._three_si = si
         self._three_mode = mode
         self._ground = None
@@ -851,10 +866,12 @@ class GroundingPage(QWidget):
         self._show_three(kw, si, infl)
 
     def _pos_model_three(self, si, kw) -> dict:
+        mid_g = getattr(self, "_three_mid_grounded", True)
         return dict(
             x1h=si.x1_h, x_h=si.x_h, x_m=si.x_m,
             x1m=(None if si.x1_m > 1e8 else si.x1_m),
-            ik3h=kw["ik3_ka"], ik3m=kw["ik3m_ka"],
+            ik3h=kw["ik3_ka"],
+            ik3m=(kw["ik3m_ka"] if mid_g else 0.0),
             source=(si.x1_m < 1e8),
         )
 
@@ -882,7 +899,8 @@ class GroundingPage(QWidget):
             i_l0=u_n0 / si.x_l,
             i_sys_h0=u_h0 / si.x0_h,
             i_sys_m0=u_m0 / si.x0_m,
-            ik1h=kw["ik1_ka"], ik1m=kw["ik1m_ka"],
+            ik1h=kw["ik1_ka"],
+            ik1m=(kw["ik1m_ka"] if getattr(self, "_three_mid_grounded", True) else 0.0),
         )
 
     def _show_three(self, kw, si, infl) -> None:
@@ -913,7 +931,7 @@ class GroundingPage(QWidget):
         d["x1h"].setText("%.5f" % si.x1_h)
         d["x0h"].setText("%.5f" % si.x0_h)
         d["x1m"].setText("∞" if si.x1_m > 1e8 else "%.5f" % si.x1_m)
-        d["x0m"].setText("%.5f" % si.x0_m)
+        d["x0m"].setText("∞" if si.x0_m > 1e8 else "%.5f" % si.x0_m)
         d["i_hv0"].setText("%.4f kA" % infl.i_hv0_ka)
         d["i_mv0"].setText("%.4f kA" % infl.i_mv0_ka)
         d["i_l0"].setText("%.4f kA" % infl.i_l0_ka)
@@ -934,10 +952,15 @@ class GroundingPage(QWidget):
             warn.append("！ 三绕组星形等值中压支路 X_M = %.4f（负值），"
                         "由 Uk 组合决定，数学上成立但请在计算书里注明。" % si.x_m)
         mode = getattr(self, "_three_mode", "有源")
-        if mode == "无源":
+        if not getattr(self, "_three_mid_grounded", True):
+            warn.append("！ 中压侧非有效接地且无源：零序网在 M 侧断开，只算高压侧故障。")
+        if not getattr(self, "_three_mid_grounded", True):
+            self.banner.setObjectName("gBanner")
+            self.banner.setText("中压侧非有效接地：零序网在 M 侧断开（X0M = ∞），只算高压侧故障")
+        elif mode == "无源":
             self.banner.setObjectName("gBanner")
             self.banner.setText("中压侧无电源：正序 M 支路断开（X1M = ∞），零序两侧保留 —— "
-                                "中压母线故障电流仅由 330 侧经变压器提供")
+                                "中压母线故障电流仅由高压侧经变压器提供")
         else:
             self.banner.setObjectName("gBannerOk")
             self.banner.setText("中压侧有电源：按 4→4 反推 X1H / X0H / X1M / X0M")
@@ -1159,6 +1182,7 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
 
 
 
