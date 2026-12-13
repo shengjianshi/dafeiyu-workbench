@@ -170,7 +170,8 @@ _FORMULA_HTML = ("I<sub>G</sub> = D<sub>f</sub>·max[(I<sub>max</sub> − I<sub>
 
 _NEXT_STEP_HTML = "下一步：用 I<sub>G</sub> 做接地电阻、跨步/接触电压校核"
 
-_DETAIL_ROWS = (
+#: 两电压等级（每行 4 项）
+_DETAIL_TWO = (
     ("u_ph", "U<sub>ph</sub>"),
     ("ratio", "Z<sub>0</sub>/Z<sub>1</sub>"),
     ("i0", "I<sub>0</sub>"),
@@ -178,15 +179,23 @@ _DETAIL_ROWS = (
     ("share", "I<sub>n</sub> / I<sub>k1</sub>"),
     ("ik3_pu", "I<sub>k3</sub><sup>*</sup>"),
     ("ik1_pu", "I<sub>k1</sub><sup>*</sup>"),
-    ("x1_pu", "X<sub>s1</sub><sup>*</sup>（系统正序）"),
-    ("x0_pu", "X<sup>(0)*</sup>（零序并联）"),
-    ("xt0_pu", "X<sub>T</sub><sup>*</sup>（主变零序）"),
-    ("xs0_pu", "X<sub>0</sub><sup>*</sup>（系统零序）"),
+    ("x1_pu", "X<sub>s1</sub><sup>*</sup>"),
+    ("x0_pu", "X<sup>(0)*</sup>"),
+    ("xt0_pu", "X<sub>T</sub><sup>*</sup>"),
+    ("xs0_pu", "X<sub>0</sub><sup>*</sup>"),
     ("ib", "I<sub>B</sub>"),
     ("ig_in", "I<sub>g</sub>(站内)"),
     ("ig_out", "I<sub>g</sub>(站外)"),
     ("ig", "I<sub>g</sub>（取大）"),
     ("iground", "I<sub>G</sub>"),
+)
+
+#: 三电压等级（每行 4 项；单独一套标签，避免与上面冲突）
+_DETAIL_THREE = (
+    ("u_ph3", "U<sub>ph</sub>"),
+    ("i03", "I<sub>0</sub>"),
+    ("rest3", "I<sub>max</sub> − I<sub>z</sub>"),
+    ("share3", "I<sub>z</sub> / I<sub>k1</sub>"),
     ("x1h", "X<sub>1H</sub>"),
     ("x0h", "X<sub>0H</sub>"),
     ("x1m", "X<sub>1M</sub>"),
@@ -194,7 +203,10 @@ _DETAIL_ROWS = (
     ("i_n_hv", "I<sub>n</sub>(高压侧)"),
     ("i_n_mv", "I<sub>n</sub>(中压侧)"),
     ("i_z", "I<sub>z</sub>"),
+    ("iground3", "I<sub>G</sub>"),
 )
+
+_DETAIL_ROWS = _DETAIL_TWO + _DETAIL_THREE
 
 #: 下拉框里的短标签（完整说明放 ToolTip，避免挤成省略号）
 _WIRING_SHORT = {
@@ -497,22 +509,31 @@ class GroundingPage(QWidget):
         self.level_hint.setWordWrap(True)
         lay.addWidget(self.level_hint)
 
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(8)
-        grid.setVerticalSpacing(6)
-        for i, (key, label) in enumerate(_DETAIL_ROWS):
-            r, c = divmod(i, 2)
-            k = QLabel(label)
-            k.setObjectName("gKey")
-            k.setTextFormat(Qt.RichText)
-            v = QLabel("—")
-            v.setObjectName("gVal")
-            grid.addWidget(k, r, c * 2)
-            grid.addWidget(v, r, c * 2 + 1)
-            self._detail[key] = v
-        grid.setColumnStretch(1, 1)
-        grid.setColumnStretch(3, 1)
-        lay.addLayout(grid)
+        def _build_grid(rows) -> QWidget:
+            box = QWidget()
+            g = QGridLayout(box)
+            g.setContentsMargins(0, 0, 0, 0)
+            g.setHorizontalSpacing(10)
+            g.setVerticalSpacing(6)
+            for i, (key, label) in enumerate(rows):
+                r, c = divmod(i, 4)
+                k = QLabel(label)
+                k.setObjectName("gKey")
+                k.setTextFormat(Qt.RichText)
+                v = QLabel("—")
+                v.setObjectName("gVal")
+                g.addWidget(k, r, c * 2)
+                g.addWidget(v, r, c * 2 + 1)
+                self._detail[key] = v
+            for col in range(4):
+                g.setColumnStretch(col * 2 + 1, 1)
+            return box
+
+        self.two_grid = _build_grid(_DETAIL_TWO)
+        self.three_grid = _build_grid(_DETAIL_THREE)
+        lay.addWidget(self.two_grid)
+        lay.addWidget(self.three_grid)
+        self.three_grid.setVisible(False)
 
         self.warn = QLabel("")
         self.warn.setObjectName("gWarn")
@@ -833,11 +854,13 @@ class GroundingPage(QWidget):
         self.chip.setVisible(True)
         for lab in self._detail.values():
             lab.setText("—")
+        self.two_grid.setVisible(False)
+        self.three_grid.setVisible(True)
         d = self._detail
-        d["u_ph"].setText("%.2f kV" % (u_h / 3 ** 0.5))
-        d["i0"].setText("%.4f kA" % infl.i0_ka)
-        d["rest"].setText("%.4f kA" % (infl.ik1_ka - infl.i_z))
-        d["share"].setText("%.1f %%" % (100.0 * infl.i_z / infl.ik1_ka))
+        d["u_ph3"].setText("%.2f kV" % (u_h / 3 ** 0.5))
+        d["i03"].setText("%.4f kA" % infl.i0_ka)
+        d["rest3"].setText("%.4f kA" % (infl.ik1_ka - infl.i_z))
+        d["share3"].setText("%.1f %%" % (100.0 * infl.i_z / infl.ik1_ka))
         d["x1h"].setText("%.5f" % si.x1_h)
         d["x0h"].setText("%.5f" % si.x0_h)
         d["x1m"].setText("∞" if si.x1_m > 1e8 else "%.5f" % si.x1_m)
@@ -845,7 +868,7 @@ class GroundingPage(QWidget):
         d["i_n_hv"].setText("%.4f kA" % infl.i_n_hv)
         d["i_n_mv"].setText("%.4f kA" % infl.i_n_mv)
         d["i_z"].setText("%.4f kA" % infl.i_z)
-        d["iground"].setText("%.4f kA" % infl.ig_ground_ka)
+        d["iground3"].setText("%.4f kA" % infl.ig_ground_ka)
         warn = []
         if si.x_m < 0:
             warn.append("！ 三绕组星形等值中压支路 X_M = %.4f（负值），"
@@ -962,6 +985,8 @@ class GroundingPage(QWidget):
         self._result = None
         self.big.setText("—")
         self.banner.setVisible(False)
+        self.two_grid.setVisible(True)
+        self.three_grid.setVisible(False)
         self.unit.setVisible(False)
         self.formula.setText("本组合不计算 I<sub>n</sub>，按 4.2.1-2 选取入地电流 I<sub>g</sub>")
         self.formula.setTextFormat(Qt.RichText)
@@ -1074,6 +1099,8 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
+
 
 
 
