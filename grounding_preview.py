@@ -165,8 +165,8 @@ class SystemDiagram(QWidget):
         p.setPen(pen_ink)
         p.drawLine(QPointF(cx, y_hv), QPointF(cx, y_top - TR))   # 高压引线
 
-        x_neu = 95.0
-        y_earth = 212.0
+        x_neu = cx - 2.4 * TR
+        y_earth = 175.0
 
         if kind == "triple":
             bl = QPointF(cx - 40.0, 160.0)
@@ -202,7 +202,6 @@ class SystemDiagram(QWidget):
                     p.setPen(pen_ink)
                     p.drawLine(QPointF(x_neu, min(ys)), QPointF(x_neu, y_earth))
                     self._earth(p, x_neu, y_earth)
-                    p.drawLine(QPointF(x_neu, y_earth + 16), QPointF(x_neu, 262.0))
         elif kind == "auto":
             bot = QPointF(cx, y_top + 1.5 * TR)
             p.setPen(pen_ink)
@@ -245,7 +244,6 @@ class SystemDiagram(QWidget):
                 p.drawLine(QPointF(cx, y_top), QPointF(x_neu, y_top))
                 p.drawLine(QPointF(x_neu, y_top), QPointF(x_neu, y_earth))
                 self._earth(p, x_neu, y_earth)
-                p.drawLine(QPointF(x_neu, y_earth + 16), QPointF(x_neu, 262.0))
         else:  # double
             bot = QPointF(cx, y_top + 1.5 * TR)
             p.setPen(pen_ink)
@@ -267,12 +265,11 @@ class SystemDiagram(QWidget):
                 if ground_hv:
                     p.drawLine(QPointF(x_neu, y_top), QPointF(x_neu, y_earth))
                     self._earth(p, x_neu, y_earth)
-                    p.drawLine(QPointF(x_neu, y_earth + 16), QPointF(x_neu, 262.0))
                 else:
                     # 中性点引出但不接地
                     p.setFont(_font(8))
                     p.setPen(QPen(MUTED))
-                    p.drawText(QPointF(x_neu - 4, y_top + 14), "不接地")
+                    p.drawText(QPointF(x_neu - 38, y_top + 16), "不接地")
 
         # 主变标注
         p.setPen(QPen(INK))
@@ -287,7 +284,8 @@ class SystemDiagram(QWidget):
         if m.get("in_") is not None:
             p.setPen(QPen(ACCENT))
             p.setFont(_font(9, True))
-            p.drawText(QPointF(x_neu + 8, 175.0), "I_n = %.2f kA" % m["in_"])
+            p.setFont(_font(8.5, True))
+            p.drawText(QPointF(x_neu - 78, 141.0), "I_n = %.2f kA" % m["in_"])
 
         # 接地网
         rect = QRectF(60.0, 262.0, 740.0, 30.0)
@@ -306,6 +304,8 @@ class SystemDiagram(QWidget):
         p.setPen(QPen(MUTED))
         p.setFont(_font(8.5))
         p.drawText(QPointF(rect.right() - 42, rect.bottom() - 4), "接地网")
+
+
 
 
 
