@@ -138,6 +138,15 @@ def test_bad_wiring_rejected():
         Transformer(capacity_mva=180, uk_percent=14, wiring="Ynz0")
 
 
+def test_three_winding_wirings_conduct():
+    """三绕组 / 自耦的四种写法都应有零序通路（界面按主人给的写法给选项）。"""
+    for wiring in ("YNy0d11", "YNin0d11", "YNyn0d11", "YNa0d11"):
+        t = Transformer(capacity_mva=180, uk_percent=14, wiring=wiring)
+        assert t.provides_zero_sequence, wiring
+        res = compute(220.0, 40.0, 45.0, [t])
+        assert res.in_ka > 0.0, wiring
+
+
 def test_ratio_above_three_warns_non_effective():
     # I_k1 = 20 kA, I_k3 = 40 kA → Z0/Z1 = 4 > 3
     res = compute(220.0, 40.0, 20.0, [Transformer(capacity_mva=180, uk_percent=14, count=2)])

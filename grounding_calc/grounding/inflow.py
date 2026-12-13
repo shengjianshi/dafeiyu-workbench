@@ -77,6 +77,8 @@ WIRINGS: Tuple[Tuple[str, str, bool, str], ...] = (
     ("YNd11", "双绕组 YNd11（高压侧中性点直接接地）", True, "uk"),
     ("YNd1", "双绕组 YNd1（高压侧中性点直接接地）", True, "uk"),
     ("Yd11", "双绕组 Yd11（无中性点，零序不通）", False, "none"),
+    ("YNy0d11", "三绕组 YNy0d11（三圈变，标准组别 YNyn0d11）", True, "manual"),
+    ("YNin0d11", "自耦 YNin0d11（自耦变，标准组别 YNa0d11）", True, "manual"),
     ("YNyn0d11", "三绕组 YNyn0d11（高、中压中性点接地）", True, "manual"),
     ("YNa0d11", "自耦 YNa0d11（中性点直接接地）", True, "manual"),
 )

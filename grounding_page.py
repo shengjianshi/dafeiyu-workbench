@@ -143,19 +143,34 @@ _DETAIL_ROWS = (
 
 #: 下拉框里的短标签（完整说明放 ToolTip，避免挤成省略号）
 _WIRING_SHORT = {
-    "YNd11": "YNd11 双绕组",
-    "YNd1": "YNd1 双绕组",
+    "YNd11": "YNd11（双绕组）",
     "Yd11": "Yd11（不接地）",
-    "YNyn0d11": "YNyn0d11 三绕组",
-    "YNa0d11": "YNa0d11 自耦",
+    "YNy0d11": "YNy0d11（三圈变）",
+    "YNin0d11": "YNin0d11（自耦变）",
+    "YNyn0d11": "YNyn0d11（三绕组）",
+    "YNa0d11": "YNa0d11（自耦）",
+    "YNd1": "YNd1（双绕组）",
 }
-_LAYOUT_SHORT = {
-    "double_source": "双电源（对端零序源）",
-    "ring": "环网",
-    "terminal": "终端站（本站为主）",
-    "sectional": "单母线分段（分列）",
-    "bridge": "桥形接线",
-    "unit": "变压器—线路组",
+_WIRING_DESC = {key: label for key, label, _g, _h in WIRINGS}
+
+#: 电压等级组合（主人给的清单）：(等级个数, "高-中-低")
+_VOLTAGE_SETS = (
+    (3, "750-330-66"),
+    (3, "500-220-66"),
+    (3, "500-220-35"),
+    (3, "330-110-35"),
+    (3, "220-110-35"),
+    (3, "220-110-10"),
+    (3, "110-35-10"),
+    (2, "110-35"),
+    (2, "110-10"),
+    (2, "35-10"),
+)
+
+#: 接法随电压等级个数走
+_WIRINGS_BY_COUNT = {
+    2: ("YNd11", "Yd11"),
+    3: ("YNy0d11", "YNin0d11"),
 }
 
 
@@ -229,50 +244,47 @@ class GroundingPage(QWidget):
         lay.setContentsMargins(14, 12, 14, 10)
         lay.setSpacing(5)
 
-        lay.addWidget(self._section("故障点"))
-        self.volt = QComboBox()
-        for v in VOLTAGE_LEVELS:
-            self.volt.addItem("%g kV" % v, float(v))
-        self.volt.setCurrentIndex(list(VOLTAGE_LEVELS).index(220.0) if 220.0 in VOLTAGE_LEVELS else 0)
-        lay.addLayout(self._row("电压等级", self.volt))
+        lay.addWidget(self._section("电压等级"))
+        self.count_combo = QComboBox()
+        self.count_combo.addItem("三个电压等级", 3)
+        self.count_combo.addItem("两个电压等级", 2)
+        lay.addLayout(self._row("电压等级个数", self.count_combo))
+
+        self.set_combo = QComboBox()
+        lay.addLayout(self._row("电压等级组合", self.set_combo))
+
+        self.fault_combo = QComboBox()
+        self.fault_combo.setToolTip("按这个电压等级母线上的单相接地算 I_n")
+        lay.addLayout(self._row("故障点电压等级", self.fault_combo))
 
         self.ik3 = self._spin(0.1, 200.0, 40.0, " kA", 2)
         self.ik1 = self._spin(0.1, 200.0, 45.0, " kA", 2)
         lay.addLayout(self._row("三相短路电流 I_k3", self.ik3))
         lay.addLayout(self._row("单相接地电流 I_k1", self.ik1))
 
-        self.layout_combo = QComboBox()
-        for key, label in LAYOUTS:
-            self.layout_combo.addItem(_LAYOUT_SHORT.get(key, label), key)
-            self.layout_combo.setItemData(self.layout_combo.count() - 1, label, Qt.ToolTipRole)
-        lay.addLayout(self._row("系统接线", self.layout_combo))
-
         lay.addSpacing(4)
-        lay.addWidget(self._section("主变（本站中性点支路）"))
-
-        self.wiring = QComboBox()
-        for key, label, _grounded, _how in WIRINGS:
-            self.wiring.addItem(_WIRING_SHORT.get(key, label), key)
-            self.wiring.setItemData(self.wiring.count() - 1, label, Qt.ToolTipRole)
-        lay.addLayout(self._row("接线组别", self.wiring))
+        lay.addWidget(self._section("主变"))
 
         self.count = QSpinBox()
         self.count.setRange(1, 8)
         self.count.setValue(2)
-        self.count.setToolTip("同型主变台数（并联）")
+        self.count.setToolTip("站内同型主变台数（并联）")
+        lay.addLayout(self._row("变压器台数", self.count))
+
+        self.wiring = QComboBox()
+        lay.addLayout(self._row("变压器接法", self.wiring))
+
         self.capacity = self._spin(1.0, 2000.0, 180.0, " MVA", 0)
         self.capacity.setToolTip("单台额定容量")
-        lay.addLayout(self._pair("台数 / 单台容量", self.count, self.capacity))
-
         self.uk = self._spin(0.0, 40.0, 14.0, " %", 2)
         self.uk.setToolTip("短路阻抗 Uk%；双绕组 YNd 的零序阻抗取此值")
+        lay.addLayout(self._pair("容量 / Uk%", self.capacity, self.uk))
+
         self.rn = self._spin(0.0, 100.0, 0.0, " Ω", 2)
         self.rn.setToolTip("中性点经小电阻接地时填 R_n，直接接地填 0")
-        lay.addLayout(self._pair("Uk% / 中性点 R", self.uk, self.rn))
-
         self.zmanual = self._spin(0.0, 2000.0, 0.0, " Ω", 3)
         self.zmanual.setToolTip("填 0 表示按 Uk% 估算；三绕组 / 自耦变建议填厂家零序参数")
-        lay.addLayout(self._row("单台零序阻抗（0=按 Uk）", self.zmanual))
+        lay.addLayout(self._pair("中性点 R / 零序阻抗", self.rn, self.zmanual))
 
         lay.addStretch(1)
         self.msg = QLabel("")
@@ -280,11 +292,18 @@ class GroundingPage(QWidget):
         self.msg.setWordWrap(True)
         lay.addWidget(self.msg)
 
-        for w in (self.volt, self.layout_combo, self.wiring):
-            w.currentIndexChanged.connect(self._queue)
+        self.count_combo.currentIndexChanged.connect(self._on_count_changed)
+        self.set_combo.currentIndexChanged.connect(self._on_set_changed)
+        self.fault_combo.currentIndexChanged.connect(self._queue)
+        self.wiring.currentIndexChanged.connect(self._queue)
         for w in (self.ik3, self.ik1, self.capacity, self.uk, self.rn, self.zmanual):
             w.valueChanged.connect(self._queue)
         self.count.valueChanged.connect(self._queue)
+
+        for combo in (self.count_combo, self.set_combo, self.fault_combo, self.wiring):
+            self._style_combo(combo)
+
+        self._fill_sets("220-110-35")
 
         # 窗口压到最小高度时参数区要能滚，不然最下面几行被裁掉
         scroll = QScrollArea()
@@ -418,27 +437,81 @@ class GroundingPage(QWidget):
         self._timer.start()
 
     # ------------------------------------------------------------------
+    # 级联：电压等级个数 → 组合 → 故障点电压等级；台数 → 接法
+    # ------------------------------------------------------------------
+    def _style_combo(self, combo: QComboBox) -> None:
+        """下拉弹出列表是独立顶层窗口，页面样式表管不到它，必须单独设。"""
+        view = combo.view()
+        view.setStyleSheet(
+            "QAbstractItemView { background: #FFFFFF; color: #1B3A38;"
+            " border: 1px solid #D3E7E5;"
+            " selection-background-color: #E5F4F2; selection-color: #1B3A38;"
+            " outline: none; }"
+        )
+
+    def _fill_sets(self, default: str = "") -> None:
+        n = int(self.count_combo.currentData() or 3)
+        self.set_combo.blockSignals(True)
+        self.set_combo.clear()
+        for count, combo in _VOLTAGE_SETS:
+            if count == n:
+                self.set_combo.addItem(combo.replace("-", " / ") + " kV", combo)
+        self.set_combo.blockSignals(False)
+        idx = self.set_combo.findData(default) if default else 0
+        self.set_combo.setCurrentIndex(max(idx, 0))
+        self._fill_wirings(n)
+        self._fill_fault_levels()
+
+    def _fill_wirings(self, n: int) -> None:
+        keep = self.wiring.currentData()
+        self.wiring.blockSignals(True)
+        self.wiring.clear()
+        for key in _WIRINGS_BY_COUNT[n]:
+            label = _WIRING_SHORT.get(key, key)
+            self.wiring.addItem(label, key)
+            self.wiring.setItemData(self.wiring.count() - 1,
+                                    _WIRING_DESC.get(key, label), Qt.ToolTipRole)
+        self.wiring.blockSignals(False)
+        idx = self.wiring.findData(keep)
+        self.wiring.setCurrentIndex(idx if idx >= 0 else 0)
+
+    def _fill_fault_levels(self) -> None:
+        combo = self.set_combo.currentData() or ""
+        levels = [v for v in str(combo).split("-") if v]
+        keep = self.fault_combo.currentData()
+        self.fault_combo.blockSignals(True)
+        self.fault_combo.clear()
+        for v in levels:
+            self.fault_combo.addItem("%s kV" % v, float(v))
+        self.fault_combo.blockSignals(False)
+        idx = self.fault_combo.findData(keep) if keep is not None else -1
+        self.fault_combo.setCurrentIndex(idx if idx >= 0 else 0)
+        self._queue()
+
+    def _on_count_changed(self, *_args) -> None:
+        self._fill_sets()
+        self._queue()
+
+    def _on_set_changed(self, *_args) -> None:
+        self._fill_fault_levels()
+
+    # ------------------------------------------------------------------
     # 计算
     # ------------------------------------------------------------------
-    def _selected_layout(self) -> str:
-        return self.layout_combo.currentData() or "double_source"
-
-    def _selected_wiring(self) -> str:
-        return self.wiring.currentData() or "YNd11"
-
     def inputs(self):
         """当前界面上的输入（给测试与后续模块复用）。"""
         return dict(
-            voltage_kv=float(self.volt.currentData()),
+            voltage_count=int(self.count_combo.currentData() or 3),
+            voltage_set=self.set_combo.currentData() or "",
+            voltage_kv=float(self.fault_combo.currentData() or 220.0),
             ik3_ka=float(self.ik3.value()),
             ik1_ka=float(self.ik1.value()),
             count=int(self.count.value()),
             capacity_mva=float(self.capacity.value()),
             uk_percent=float(self.uk.value()),
-            wiring=self._selected_wiring(),
+            wiring=self.wiring.currentData() or "YNd11",
             neutral_resistor_ohm=float(self.rn.value()),
             zero_ohm=(float(self.zmanual.value()) if self.zmanual.value() > 0 else None),
-            layout=self._selected_layout(),
         )
 
     def _recompute(self) -> None:
@@ -455,9 +528,7 @@ class GroundingPage(QWidget):
                 neutral_resistor_ohm=kw["neutral_resistor_ohm"],
                 zero_ohm=kw["zero_ohm"],
             )
-            res = compute(
-                kw["voltage_kv"], kw["ik3_ka"], kw["ik1_ka"], [t], layout=kw["layout"]
-            )
+            res = compute(kw["voltage_kv"], kw["ik3_ka"], kw["ik1_ka"], [t])
         except ValueError as exc:
             self._show_error(str(exc))
             return

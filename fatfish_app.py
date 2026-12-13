@@ -643,6 +643,7 @@ QListWidget#voltList::item:selected { background: #E5F4F2; color: #1B3A38; }
 QTableWidget#clearTable, QTableWidget#levelTable { background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 10px; gridline-color: #E6F2F1; color: #1B3A38; font-family: "Microsoft YaHei UI"; font-size: 10pt; }
 QComboBox#placeCombo { background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 9px; color: #1B3A38; font-family: "Microsoft YaHei UI"; font-size: 10pt; padding: 4px 8px; }
 QComboBox#placeCombo::drop-down { border: none; width: 18px; }
+QComboBox QAbstractItemView { background: #FFFFFF; border: 1px solid #D3E7E5; color: #1B3A38; selection-background-color: #E5F4F2; selection-color: #1B3A38; outline: none; }
 QComboBox#placeCombo QAbstractItemView { background: #FFFFFF; border: 1px solid #D3E7E5; selection-background-color: #E5F4F2; selection-color: #1B3A38; }
 QLabel#tableCaption { color: #4F8481; font-family: "Microsoft YaHei UI"; font-size: 10pt; }
 QPushButton#toolBtn { background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 9px; color: #477C79; font-family: "Microsoft YaHei UI"; font-size: 10pt; padding: 0 12px; }
