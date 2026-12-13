@@ -287,7 +287,11 @@ class SystemDiagram(QWidget):
         if m.get("trafo"):
             p.drawText(QPointF(cx + TR + 16, y_hv + 38), m["trafo"])
         if m.get("uk"):
-            p.drawText(QPointF(cx + TR + 16, y_hv + 54), "Uk = %g %%" % m["uk"])
+            uk_text = m["uk"]
+            if isinstance(uk_text, str):
+                p.drawText(QPointF(cx + TR + 16, y_hv + 54), "Uk = %s %%" % uk_text)
+            else:
+                p.drawText(QPointF(cx + TR + 16, y_hv + 54), "Uk = %g %%" % uk_text)
 
         # I_n 标注
         if m.get("in_") is not None:
@@ -298,6 +302,7 @@ class SystemDiagram(QWidget):
             draw_text(p, xx, 170.0, " = %.2f kA" % m["in_"], 9.0, ACCENT, True)
 
         # 接地网：按主人要求先不画
+
 
 
 

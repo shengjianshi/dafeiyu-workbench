@@ -29,6 +29,7 @@ from .three_winding import (  # noqa: F401
     ThreeSolveError,
     TripleTransformer,
     forward_currents,
+    inflow_currents,
     solve_system_impedance,
     star_branches,
 )
@@ -40,4 +41,6 @@ __all__ += [
     "star_branches",
     "solve_system_impedance",
     "forward_currents",
+    "inflow_currents",
 ]
+

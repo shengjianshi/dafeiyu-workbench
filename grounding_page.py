@@ -54,7 +54,8 @@ if str(_PKG_DIR) not in sys.path:
 
 try:
     from grounding import (LAYOUTS, VOLTAGE_LEVELS, WIRINGS, Transformer, compute,
-                      ground_current)
+                      ground_current, TripleTransformer, solve_system_impedance,
+                      inflow_currents)
     _IMPORT_ERROR = ""
 except Exception as exc:                      # pragma: no cover
     LAYOUTS = (("double_source", "双电源"),)
@@ -62,6 +63,9 @@ except Exception as exc:                      # pragma: no cover
     WIRINGS = (("YNd11", "双绕组 YNd11", True, "uk"),)
     Transformer = None
     compute = None
+    TripleTransformer = None
+    solve_system_impedance = None
+    inflow_currents = None
     _IMPORT_ERROR = str(exc)
 
 from grounding_preview import SystemDiagram  # noqa: E402
@@ -174,6 +178,13 @@ _DETAIL_ROWS = (
     ("ig_out", "I<sub>g</sub>(站外)"),
     ("ig", "I<sub>g</sub>（取大）"),
     ("iground", "I<sub>G</sub>"),
+    ("x1h", "X<sub>1H</sub>"),
+    ("x0h", "X<sub>0H</sub>"),
+    ("x1m", "X<sub>1M</sub>"),
+    ("x0m", "X<sub>0M</sub>"),
+    ("i_n_hv", "I<sub>n</sub>(高压侧)"),
+    ("i_n_mv", "I<sub>n</sub>(中压侧)"),
+    ("i_z", "I<sub>z</sub>"),
 )
 
 #: 下拉框里的短标签（完整说明放 ToolTip，避免挤成省略号）
@@ -247,6 +258,7 @@ class GroundingPage(QWidget):
         self._timer.setInterval(120)
         self._timer.timeout.connect(self._recompute)
         self._build()
+        self._update_three_visibility()
         self._recompute()
 
     # ------------------------------------------------------------------
@@ -337,9 +349,36 @@ class GroundingPage(QWidget):
 
         self.capacity = self._spin(1.0, 2000.0, 50.0, " MVA", 0)
         self.capacity.setToolTip("单台额定容量")
+        lay.addLayout(self._row("单台容量", self.capacity))
+
+        # 两级：一个 Uk；三级：三个 Uk（高-中、高-低、中-低）
         self.uk = self._spin(0.0, 40.0, 8.5, " %", 2)
         self.uk.setToolTip("短路阻抗 Uk%；双绕组 YNd 的零序阻抗取此值")
-        lay.addLayout(self._pair("容量 / Uk%", self.capacity, self.uk))
+        self.uk_row = QWidget()
+        _uk_lay = QHBoxLayout(self.uk_row)
+        _uk_lay.setContentsMargins(0, 0, 0, 0)
+        _uk_lay.addLayout(self._row("Uk%（双绕组）", self.uk))
+        lay.addWidget(self.uk_row)
+
+        self.three_panel = QWidget()
+        tp = QVBoxLayout(self.three_panel)
+        tp.setContentsMargins(0, 0, 0, 0)
+        tp.setSpacing(5)
+        self.ik3m = self._spin(0.1, 200.0, 40.0, " kA", 2)
+        self.ik1m = self._spin(0.1, 200.0, 25.0, " kA", 2)
+        self.ik3m.setToolTip("中压侧母线三相短路电流")
+        self.ik1m.setToolTip("中压侧母线单相接地电流")
+        tp.addLayout(self._row("中压侧 I<sub>k3</sub>", self.ik3m))
+        tp.addLayout(self._row("中压侧 I<sub>k1</sub>", self.ik1m))
+        self.uk_hm = self._spin(0.0, 60.0, 14.0, " %", 2)
+        self.uk_hl = self._spin(0.0, 60.0, 23.0, " %", 2)
+        self.uk_ml = self._spin(0.0, 60.0, 8.0, " %", 2)
+        for w, tip in ((self.uk_hm, "三绕组 Uk 高-中"), (self.uk_hl, "三绕组 Uk 高-低"),
+                       (self.uk_ml, "三绕组 Uk 中-低")):
+            w.setToolTip(tip)
+        tp.addLayout(self._pair("Uk 高-中 / 高-低", self.uk_hm, self.uk_hl))
+        tp.addLayout(self._row("Uk 中-低", self.uk_ml))
+        lay.addWidget(self.three_panel)
 
         self.rn = self._spin(0.0, 100.0, 0.0, " Ω", 2)
         self.rn.setToolTip("中性点经小电阻接地时填 R_n，直接接地填 0")
@@ -604,10 +643,24 @@ class GroundingPage(QWidget):
                 text += "\n两级都不是有效接地系统 → 不按 4.2.1-1 的 I_n 算，改按 4.2.1-2（R≤120/I_g 且 ≤4Ω）"
             self.mode_hint.setText(text)
         else:
-            self.mode_hint.setText("分级接地方式：三电压等级的表还没接（等你下一步定）")
+            names = ("高压", "中压", "低压")
+            parts = []
+            for i, v in enumerate(levels):
+                mode = "有效接地" if float(v) >= 110.0 else "非有效接地"
+                parts.append("%s %s kV：%s" % (names[i] if i < 3 else "第%d级" % (i + 1), v, mode))
+            self.mode_hint.setText("分级接地方式：" + " ｜ ".join(parts))
+
+    def _update_three_visibility(self) -> None:
+        """三个电压等级时显示中压侧电流与三个 Uk。"""
+        is3 = int(self.count_combo.currentData() or 3) == 3
+        if hasattr(self, "three_panel"):
+            self.three_panel.setVisible(is3)
+        if hasattr(self, "uk_row"):
+            self.uk_row.setVisible(not is3)
 
     def _on_count_changed(self, *_args) -> None:
         self._fill_sets()
+        self._update_three_visibility()
         self._queue()
 
     def _on_set_changed(self, *_args) -> None:
@@ -634,6 +687,11 @@ class GroundingPage(QWidget):
             zero_ohm=(float(self.zmanual.value()) if self.zmanual.value() > 0 else None),
             sf1=float(self.sf1.value()),
             sf2=float(self.sf2.value()),
+            ik3m_ka=float(self.ik3m.value()),
+            ik1m_ka=float(self.ik1m.value()),
+            uk_hm=float(self.uk_hm.value()),
+            uk_hl=float(self.uk_hl.value()),
+            uk_ml=float(self.uk_ml.value()),
         )
 
     def _fault_levels(self):
@@ -664,6 +722,9 @@ class GroundingPage(QWidget):
             self._show_error("计算内核未加载：" + _IMPORT_ERROR)
             return
         kw = self.inputs()
+        if kw["voltage_count"] == 3:
+            self._recompute_three(kw)
+            return
         levels = self._fault_levels()
         if not levels:
             # 仍画系统简图（参数有），等效图不适用
@@ -697,6 +758,92 @@ class GroundingPage(QWidget):
         self._show_result(best, results)
         self._set_diagrams(kw, best)
 
+    def _recompute_three(self, kw) -> None:
+        """三电压等级：4→4 反推 + 零序网分流 + 遍历两侧故障取大。"""
+        if solve_system_impedance is None or TripleTransformer is None:
+            self._show_error("三绕组内核未加载：" + _IMPORT_ERROR)
+            return
+        levels = tuple(float(v) for v in str(kw["voltage_set"]).split("-") if v)
+        if len(levels) < 3:
+            self._show_error("电压等级组合不完整，请重新选择。")
+            return
+        u_h, u_m = levels[0], levels[1]
+        trafo = TripleTransformer(
+            capacity_mva=kw["capacity_mva"],
+            uk_hm=kw["uk_hm"], uk_hl=kw["uk_hl"], uk_ml=kw["uk_ml"],
+            count=kw["count"], wiring=kw["wiring"],
+        )
+        try:
+            si = solve_system_impedance(
+                kw["ik3_ka"], kw["ik1_ka"], kw["ik3m_ka"], kw["ik1m_ka"], u_h, u_m, trafo)
+            infl = inflow_currents(si, u_h, u_m, kw["ik1_ka"], kw["ik1m_ka"],
+                                   kw["sf1"], kw["sf2"])
+        except ValueError as exc:
+            self._set_diagrams(kw, None)
+            self._show_error(str(exc))
+            return
+        self._result = None
+        self._last_kw = kw
+        self._three = infl
+        self._three_si = si
+        self._ground = None
+        if hasattr(self, "system_diagram"):
+            self.system_diagram.set_model(
+                self._diagram_model(kw, None, None, in_g=infl.ig_ground_ka))
+        if hasattr(self, "pos_diagram"):
+            self.pos_diagram.set_model(None)
+            self.zero_diagram.set_model(None)
+        self._show_three(kw, si, infl)
+
+    def _show_three(self, kw, si, infl) -> None:
+        levels = tuple(float(v) for v in str(kw["voltage_set"]).split("-") if v)
+        u_h = levels[0]
+        shown = infl.ig_ground_ka
+        self.big.setText("%.2f" % shown)
+        self.unit.setVisible(True)
+        self.formula.setText(
+            "I<sub>G</sub> = D<sub>f</sub>·max[(I<sub>k1</sub> − I<sub>z</sub>)·S<sub>f1</sub>, "
+            "I<sub>z</sub>·S<sub>f2</sub>]，I<sub>z</sub> = |I<sub>n,HV</sub> − I<sub>n,MV</sub>|")
+        self.formula.setTextFormat(Qt.RichText)
+        self.chip.setObjectName("gChip")
+        self.chip.setText("有效接地")
+        self.chip.setToolTip("三电压等级：按映射表判定")
+        self.chip.style().unpolish(self.chip)
+        self.chip.style().polish(self.chip)
+        self.chip.setVisible(True)
+        for lab in self._detail.values():
+            lab.setText("—")
+        d = self._detail
+        d["u_ph"].setText("%.2f kV" % (u_h / 3 ** 0.5))
+        d["i0"].setText("%.4f kA" % infl.i0_ka)
+        d["rest"].setText("%.4f kA" % (infl.ik1_ka - infl.i_z))
+        d["share"].setText("%.1f %%" % (100.0 * infl.i_z / infl.ik1_ka))
+        d["x1h"].setText("%.5f" % si.x1_h)
+        d["x0h"].setText("%.5f" % si.x0_h)
+        d["x1m"].setText("%.5f" % si.x1_m)
+        d["x0m"].setText("%.5f" % si.x0_m)
+        d["i_n_hv"].setText("%.4f kA" % infl.i_n_hv)
+        d["i_n_mv"].setText("%.4f kA" % infl.i_n_mv)
+        d["i_z"].setText("%.4f kA" % infl.i_z)
+        d["iground"].setText("%.4f kA" % infl.ig_ground_ka)
+        warn = []
+        if si.x_m < 0:
+            warn.append("！ 三绕组星形等值中压支路 X_M = %.4f（负值），"
+                        "由 Uk 组合决定，数学上成立但请在计算书里注明。" % si.x_m)
+        warn.append("！ 已遍历高压、中压两侧故障，取 I_G 较大者：%s侧"
+                    % ("中压" if infl.fault_side == "M" else "高压"))
+        self.warn.setText("\n".join(warn))
+        self.note.setText(
+            "4→4 反推：由两侧 I_k3、I_k1 解 X1H/X0H/X1M/X0M；零序网分流得两侧中性点电流，"
+            "按有名值合成 I_z；X_M 为负是三绕组星形等值的正常现象。")
+        self.note.setTextFormat(Qt.RichText)
+        if hasattr(self, "level_hint"):
+            self.level_hint.setText("")
+        self.next_step.setText(_NEXT_STEP_HTML)
+        self.next_step.setTextFormat(Qt.RichText)
+        self.msg.setText("已算：I_G = %.3f kA（故障侧：%s）"
+                         % (shown, "中压" if infl.fault_side == "M" else "高压"))
+
     def _set_diagrams(self, kw, res) -> None:
         if hasattr(self, "system_diagram"):
             self.system_diagram.set_model(
@@ -711,6 +858,9 @@ class GroundingPage(QWidget):
         """导出当前算例的 Word 计算书到桌面。"""
         res = getattr(self, "_result", None)
         kw = getattr(self, "_last_kw", None)
+        if kw and kw.get("voltage_count") == 3:
+            QMessageBox.information(self, "导出计算书", "三电压等级的计算书还没接入，先用两电压等级导出。")
+            return
         if res is None or not kw:
             QMessageBox.information(self, "导出计算书", "先算出结果再导出。")
             return
@@ -725,7 +875,8 @@ class GroundingPage(QWidget):
             ik1=kw["ik1_ka"],
             count=kw["count"],
             s_n=kw["capacity_mva"],
-            uk=kw["uk_percent"],
+            uk=(("%.1f/%.1f/%.1f" % (kw["uk_hm"], kw["uk_hl"], kw["uk_ml"]))
+                if kw.get("voltage_count") == 3 else kw["uk_percent"]),
             r_n=kw["neutral_resistor_ohm"],
             sf1=kw["sf1"],
             sf2=kw["sf2"],
@@ -752,7 +903,7 @@ class GroundingPage(QWidget):
             in_ka=(res.in_pu_ka if res.in_pu_ka is not None else res.in_ka),
         )
 
-    def _diagram_model(self, kw, res, ground=None) -> dict:
+    def _diagram_model(self, kw, res, ground=None, in_g=None) -> dict:
         key = self.set_combo.currentData() or ""
         levels = tuple(float(v) for v in str(key).split("-") if v)
         wiring = kw["wiring"]
@@ -769,9 +920,10 @@ class GroundingPage(QWidget):
             ground_hv=levels[0] >= 110.0,
             ground_mv=bool(len(levels) >= 3 and levels[1] >= 110.0),
             ik1=kw["ik1_ka"],
-            in_=(None if ground is None else ground.ig_ground_ka),
+            in_=(in_g if in_g is not None else (None if ground is None else ground.ig_ground_ka)),
             trafo="%d×%g MVA" % (kw["count"], kw["capacity_mva"]),
-            uk=kw["uk_percent"],
+            uk=(("%.1f/%.1f/%.1f" % (kw["uk_hm"], kw["uk_hl"], kw["uk_ml"]))
+                if kw.get("voltage_count") == 3 else kw["uk_percent"]),
         )
 
     def _show_rule(self) -> None:
@@ -889,6 +1041,12 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
+
+
+
+
+
 
 
 
