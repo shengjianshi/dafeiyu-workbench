@@ -194,8 +194,8 @@ def build_calcbook(res, params: dict, path: str) -> str:
         ("单台容量 S_N", "%g MVA" % params["s_n"]),
         ("短路阻抗 U_k", "%g %%" % params["uk"]),
         ("中性点接地电阻 R_n", "%g Ω" % params.get("r_n", 0.0)),
-        ("站内分流系数 S_f1", "%.2f" % float(params.get("sf1", 0.9))),
-        ("站外分流系数 S_f2", "%.2f" % float(params.get("sf2", 0.5))),
+        ("站内分流系数 S_f1", "%.2f" % float(params.get("sf1", 0.5))),
+        ("站外分流系数 S_f2", "%.2f" % float(params.get("sf2", 0.9))),
         ("基准容量 S_B", "100 MVA"),
     ], (4200, 3800)))
 
@@ -261,8 +261,8 @@ def build_calcbook(res, params: dict, path: str) -> str:
                            + mr(" = %.6f = " % x0par) + msub("X", "0") + mr("//") + msub("X", "T")
                            + mr("  ✔")))
 
-    sf1 = float(params.get("sf1", 0.9))
-    sf2 = float(params.get("sf2", 0.5))
+    sf1 = float(params.get("sf1", 0.5))
+    sf2 = float(params.get("sf2", 0.9))
     if in_ka > 0:
         ig_in = max(0.0, params["ik1"] - in_ka) * sf1
         ig_out = in_ka * sf2
@@ -291,6 +291,7 @@ def build_calcbook(res, params: dict, path: str) -> str:
                             "未计衰减；接地电阻、跨步/接触电压校核由后续模块用 I_G 完成。"))
 
     return write_docx("".join(parts), path)
+
 
 
 

@@ -1,4 +1,4 @@
-"""经接地网入地故障电流——流经本站设备中性点的电流 I_n。
+﻿"""经接地网入地故障电流——流经本站设备中性点的电流 I_n。
 
 依据：GB/T 50065-2011 附录 B。附录 B 把 I_n 当作**已知输入**：
 
@@ -318,7 +318,7 @@ class GroundCurrent:
     mode: str                  # "站内" / "站外"
 
 
-def ground_current(res: "InflowResult", sf1: float = 0.9, sf2: float = 0.5,
+def ground_current(res: "InflowResult", sf1: float = 0.5, sf2: float = 0.9,
                    df: float = 1.0) -> GroundCurrent:
     """由 I_n 继续算到 I_G：4.2.1-1 判据用 I_G。
 
@@ -551,6 +551,7 @@ def explain(res: InflowResult) -> str:
     for w in res.warnings:
         lines.append("! " + w)
     return "\n".join(lines)
+
 
 
 

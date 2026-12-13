@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """接地计算页面：入地电流 I_n（站内单相接地）。
 
 界面分三块：
@@ -349,12 +349,12 @@ class GroundingPage(QWidget):
 
         lay.addSpacing(4)
         lay.addWidget(self._section("入地电流"))
-        self.sf1 = self._spin(0.0, 1.0, 0.9, "", 2)
+        self.sf1 = self._spin(0.0, 1.0, 0.5, "", 2)
         self.sf1.setToolTip(
             "站内分流系数 S_f1（附录 B.0.1-1）：I_g = (I_max − I_n)·S_f1。\n"
             "未计站外系统时取偏保守值。"
         )
-        self.sf2 = self._spin(0.0, 1.0, 0.5, "", 2)
+        self.sf2 = self._spin(0.0, 1.0, 0.9, "", 2)
         self.sf2.setToolTip(
             "站外分流系数 S_f2（附录 B.0.1-2）：站外故障时 I_g = I_n·S_f2。"
         )
@@ -889,6 +889,7 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
 
 
 
