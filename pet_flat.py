@@ -63,7 +63,7 @@ SLEEP_BREATH_AMPLITUDE = 0.012
 FADE = 0.18          # 只换脸的表情：短淡化
 CHAR_H = 1039         # 画布 724×1400 里人物主体的实际高度（缩放基准）
 # 各状态内容顶端离画布顶的距离不同（扣盆那张头顶多一只盆），气泡要按各自的内容高度贴
-CONTENT_H = {"hide": 1311}
+CONTENT_H = {"hide": 1107}
 CONTENT_H_DEFAULT = 1041
 FADE_POSE = 0.48     # 换姿态（端碗 / 扣盆 / 睡着）用长一点的淡化，避免生硬跳帧
 BUBBLE_CPS = 26
@@ -111,6 +111,12 @@ class FlatPetWidget(QWidget):
                 self.ok = True
         except Exception:  # noqa: BLE001
             self.ok = False
+
+        # 调试：FATFISH_STATE=hide 可强制启动即某状态，方便截图核对
+        forced = os.environ.get("FATFISH_STATE", "").strip()
+        if forced and forced in self._states:
+            self._state = forced
+            self._revert_at = 0.0
 
         self._timer = QTimer(self)
         self._timer.setInterval(16)
