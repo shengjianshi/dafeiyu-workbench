@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """接地页预览图：正序 / 零序等效图。
 
 零序等效图：故障点节点，左支路 X_0（系统零序）到地、
@@ -242,8 +242,136 @@ class SequenceDiagram(QWidget):
                 else "正序：低压侧不参与；中压侧无源，右端断开（X1M = ∞）")
         p.drawText(QPointF(250.0, 250.0), note)
 
+    def _zero_three(self, p: QPainter, m: dict) -> None:
+        """三绕组零序等效：地—X0H—H母线—X_H—星点—X_M—M母线—X0M—地，星点经 3X_L 接地。"""
+        y = 120.0
+
+        def coil(x0: float, w: float, base: str, sub: str, value) -> None:
+            p.setPen(QPen(INK, 1.6))
+            p.setBrush(Qt.NoBrush)
+            seg = w / 3.0
+            path = QPainterPath(QPointF(x0, y))
+            for i in range(3):
+                cx = x0 + seg * (i + 0.5)
+                path.arcTo(QRectF(cx - seg / 2.0, y - seg / 2.0, seg, seg), 180, -180)
+            p.drawPath(path)
+            xx = draw_symbol(p, x0, y - 46.0, base, sub, "*", 9.0, ACCENT, True)
+            if value is None:
+                draw_text(p, x0 + xx, y - 46.0, " = ∞", 9.0, ACCENT, True)
+            else:
+                draw_text(p, x0 + xx, y - 46.0, " = %.5f" % value, 9.0, ACCENT, True)
+
+        def volt(x: float, base: str, sub: str, value) -> None:
+            """节点电压（标幺），节点正上方。"""
+            if value is None:
+                return
+            xx = draw_symbol(p, x - 34.0, y - 78.0, base, sub, "*", 8.5, FAULT, True)
+            draw_text(p, x - 34.0 + xx, y - 78.0, " = %+.3f" % value, 8.5, FAULT, True)
+
+        def flow(x0: float, x1: float, i, label: str, pos_left: bool = True) -> None:
+            """支路电流：按数值符号画箭头并标标幺值；pos_left 表示正方向朝左。"""
+            if i is None or abs(i) < 1e-12:
+                return
+            mid = (x0 + x1) / 2.0
+            right = (i > 0) != pos_left
+            ax, ay = mid, y - 16.0
+            p.setPen(QPen(INK, 1.4))
+            p.drawLine(QPointF(mid - 22.0, ay), QPointF(mid + 22.0, ay))
+            tip = QPointF(ax + (22.0 if right else -22.0), ay)
+            arr = QPainterPath()
+            arr.moveTo(tip)
+            arr.lineTo(tip.x() + (-6.0 if right else 6.0), tip.y() - 4.0)
+            arr.lineTo(tip.x() + (-6.0 if right else 6.0), tip.y() + 4.0)
+            arr.closeSubpath()
+            p.fillPath(arr, INK)
+            p.setFont(_font(8.5))
+            p.setPen(QPen(INK))
+            p.drawText(QPointF(mid - 14.0, ay - 3.0), "%+.2f" % i)
+
+        def fault(x: float, side: str, ik1: float) -> None:
+            p.setPen(QPen(FAULT, 2.0))
+            p.setBrush(FAULT)
+            p.drawEllipse(QPointF(x, y), 3.0, 3.0)
+            p.setBrush(Qt.NoBrush)
+            p.drawLine(QPointF(x, y + 3.0), QPointF(x, y + 46.0))
+            arrow = QPainterPath()
+            arrow.moveTo(x, y + 46.0)
+            arrow.lineTo(x - 4.0, y + 37.0)
+            arrow.lineTo(x + 4.0, y + 37.0)
+            arrow.closeSubpath()
+            p.fillPath(arrow, FAULT)
+            p.setFont(_font(9, True))
+            p.drawText(QPointF(x + 6, y + 16), "k")
+            xx = draw_symbol(p, x + 6, y + 32.0, "I", "k1," + side, "", 8.5, FAULT)
+            draw_text(p, x + 6 + xx, y + 32.0, " = %.2f kA" % ik1, 8.5, FAULT)
+            _earth(p, x, y + 49.0)
+
+        # 左端接地
+        p.setPen(QPen(INK, 1.6))
+        p.drawLine(QPointF(70.0, y), QPointF(90.0, y))
+        p.drawLine(QPointF(70.0, y), QPointF(70.0, y + 26.0))
+        _earth(p, 70.0, y + 26.0)
+
+        coil(90.0, 80.0, "X", "0H", m.get("x0h"))
+        p.drawLine(QPointF(170.0, y), QPointF(210.0, y))
+        fault(210.0, "H", m.get("ik1h", 0.0))
+
+        p.drawLine(QPointF(210.0, y), QPointF(250.0, y))
+        coil(250.0, 80.0, "X", "H", m.get("x_h"))
+        p.drawLine(QPointF(330.0, y), QPointF(370.0, y))
+
+        # 星点 → 3X_L → 地
+        p.setPen(QPen(INK, 1.6))
+        p.setBrush(INK)
+        p.drawEllipse(QPointF(370.0, y), 2.6, 2.6)
+        p.setBrush(Qt.NoBrush)
+        p.drawLine(QPointF(370.0, y), QPointF(370.0, y + 30.0))
+        for i in range(3):
+            p.drawArc(QRectF(370.0 - 9.0, y + 30.0 + i * 12.0, 18.0, 12.0), 90 * 16, -180 * 16)
+        p.drawLine(QPointF(370.0, y + 66.0), QPointF(370.0, y + 96.0))
+        _earth(p, 370.0, y + 96.0)
+        p.setFont(_font(9, True))
+        p.setPen(QPen(ACCENT))
+        xx = draw_symbol(p, 382.0, y + 52.0, "3X", "L", "*", 9.0, ACCENT, True)
+        if m.get("x_l") is not None:
+            draw_text(p, 382.0 + xx, y + 52.0, " = %.5f" % m["x_l"], 9.0, ACCENT, True)
+
+        # 节点电压（标幺）
+        volt(210.0, "U", "H0", m.get("u_h0"))
+        volt(370.0, "U", "N0", m.get("u_n0"))
+        volt(530.0, "U", "M0", m.get("u_m0"))
+
+        # 支路电流（标幺，箭头按数值方向）
+        flow(90.0, 170.0, m.get("i_sys_h0"), "I_sysH0", pos_left=True)
+        flow(250.0, 330.0, m.get("i_hv0"), "I_HV0", pos_left=True)
+        flow(410.0, 490.0, m.get("i_mv0"), "I_MV0", pos_left=True)
+        flow(570.0, 650.0, m.get("i_sys_m0"), "I_sysM0", pos_left=False)
+
+        # 星点 → X_M → M 母线
+        p.setPen(QPen(INK, 1.6))
+        p.drawLine(QPointF(370.0, y), QPointF(410.0, y))
+        coil(410.0, 80.0, "X", "M", m.get("x_m"))
+        p.drawLine(QPointF(490.0, y), QPointF(530.0, y))
+        fault(530.0, "M", m.get("ik1m", 0.0))
+
+        # M 母线 → X0M → 右端接地
+        p.drawLine(QPointF(530.0, y), QPointF(570.0, y))
+        coil(570.0, 80.0, "X", "0M", m.get("x0m"))
+        p.setPen(QPen(INK, 1.6))
+        p.drawLine(QPointF(650.0, y), QPointF(680.0, y))
+        p.drawLine(QPointF(680.0, y), QPointF(680.0, y + 26.0))
+        _earth(p, 680.0, y + 26.0)
+
+        p.setFont(_font(8.5))
+        p.setPen(QPen(MUTED))
+        p.drawText(QPointF(200.0, 258.0),
+                   "零序：箭头为实际方向，旁边数字为该支路零序电流标幺值；节点上方为节点电压标幺值")
+
     # ------------------------------------------------------------------
     def _zero(self, p: QPainter, m: dict) -> None:
+        if m.get("x0h") is not None:
+            self._zero_three(p, m)
+            return
         y = 120.0
         node = QPointF(450.0, y)
         p.setPen(QPen(FAULT))
@@ -329,6 +457,11 @@ class SequenceDiagram(QWidget):
                  ("", "", "", "·"), ("X", "0", "*", ""),
                  ("", "", "", "/("), ("X", "0", "*", ""), ("", "", "", " + "),
                  ("X", "T", "*", ""), ("", "", "", ")")], 470.0, 258.0)
+
+
+
+
+
 
 
 

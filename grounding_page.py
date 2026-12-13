@@ -55,7 +55,8 @@ if str(_PKG_DIR) not in sys.path:
 try:
     from grounding import (LAYOUTS, VOLTAGE_LEVELS, WIRINGS, Transformer, compute,
                       ground_current, TripleTransformer, solve_system_impedance,
-                      solve_auto, inflow_currents)
+                      solve_auto, inflow_currents, inflow_currents_all,
+                      avg_voltage)
     _IMPORT_ERROR = ""
 except Exception as exc:                      # pragma: no cover
     LAYOUTS = (("double_source", "双电源"),)
@@ -67,6 +68,8 @@ except Exception as exc:                      # pragma: no cover
     solve_system_impedance = None
     solve_auto = None
     inflow_currents = None
+    inflow_currents_all = None
+    avg_voltage = lambda v: v
     _IMPORT_ERROR = str(exc)
 
 from grounding_preview import SystemDiagram  # noqa: E402
@@ -209,6 +212,8 @@ _DETAIL_THREE = (
     ("i_n_mv", "I<sub>n</sub>(中压侧)"),
     ("i_z", "I<sub>z</sub>"),
     ("ua0", "U<sub>A0</sub>（零序电压）"),
+    ("ig_h", "I<sub>G</sub>(高压侧故障)"),
+    ("ig_m", "I<sub>G</sub>(中压侧故障)"),
     ("iground3", "I<sub>G</sub>"),
 )
 
@@ -822,9 +827,10 @@ class GroundingPage(QWidget):
             si, mode = solve_auto(
                 kw["ik3_ka"], kw["ik1_ka"], kw["ik3m_ka"], kw["ik1m_ka"],
                 u_h, u_m, trafo)
-            infl = inflow_currents(si, u_h, u_m, kw["ik1_ka"], kw["ik1m_ka"],
-                                   kw["sf1"], kw["sf2"],
-                                   u_l_kv=(levels[2] if len(levels) > 2 else None))
+            items = inflow_currents_all(si, u_h, u_m, kw["ik1_ka"], kw["ik1m_ka"],
+                                        kw["sf1"], kw["sf2"],
+                                        u_l_kv=(levels[2] if len(levels) > 2 else None))
+            infl = max(items, key=lambda x: x.ig_ground_ka)
         except ValueError as exc:
             self._set_diagrams(kw, None)
             self._show_error(str(exc))
@@ -832,6 +838,7 @@ class GroundingPage(QWidget):
         self._result = None
         self._last_kw = kw
         self._three = infl
+        self._three_items = items
         self._three_si = si
         self._three_mode = mode
         self._ground = None
@@ -840,7 +847,7 @@ class GroundingPage(QWidget):
                 self._diagram_model(kw, None, None, in_g=infl.ig_ground_ka))
         if hasattr(self, "pos_diagram"):
             self.pos_diagram.set_model(self._pos_model_three(si, kw))
-            self.zero_diagram.set_model(None)
+            self.zero_diagram.set_model(self._zero_model_three(si, kw, infl))
         self._show_three(kw, si, infl)
 
     def _pos_model_three(self, si, kw) -> dict:
@@ -849,6 +856,33 @@ class GroundingPage(QWidget):
             x1m=(None if si.x1_m > 1e8 else si.x1_m),
             ik3h=kw["ik3_ka"], ik3m=kw["ik3m_ka"],
             source=(si.x1_m < 1e8),
+        )
+
+    def _zero_model_three(self, si, kw, infl) -> dict:
+        levels = [float(v) for v in str(kw["voltage_set"]).split("-") if v]
+        u_h, u_m = levels[0], levels[1]
+        u_ph_h = avg_voltage(u_h) / 3 ** 0.5
+        u_ph_m = avg_voltage(u_m) / 3 ** 0.5
+        if infl.fault_side == "M":
+            u_m0 = infl.ua0_kv / u_ph_m
+            inner = 1.0 / (1.0 / si.x_l + 1.0 / (si.x_h + si.x0_h))
+            u_n0 = u_m0 * inner / (si.x_m + inner)
+            u_h0 = u_n0 * si.x0_h / (si.x0_h + si.x_h)
+        else:
+            u_h0 = infl.ua0_kv / u_ph_h
+            inner = 1.0 / (1.0 / si.x_l + 1.0 / (si.x_m + si.x0_m))
+            u_n0 = u_h0 * inner / (si.x_h + inner)
+            u_m0 = u_n0 * si.x0_m / (si.x_m + si.x0_m)
+        return dict(
+            x0h=si.x0_h, x_h=si.x_h, x_l=si.x_l, x_m=si.x_m,
+            x0m=(None if si.x0_m > 1e8 else si.x0_m),
+            u_h0=u_h0, u_n0=u_n0, u_m0=u_m0,
+            i_hv0=(u_n0 - u_h0) / si.x_h,
+            i_mv0=(u_m0 - u_n0) / si.x_m,
+            i_l0=u_n0 / si.x_l,
+            i_sys_h0=u_h0 / si.x0_h,
+            i_sys_m0=u_m0 / si.x0_m,
+            ik1h=kw["ik1_ka"], ik1m=kw["ik1m_ka"],
         )
 
     def _show_three(self, kw, si, infl) -> None:
@@ -890,6 +924,11 @@ class GroundingPage(QWidget):
         d["i_z"].setText("%.4f kA" % infl.i_z)
         d["ua0"].setText("%+.2f kV" % infl.ua0_kv)
         d["iground3"].setText("%.4f kA" % infl.ig_ground_ka)
+        for it in getattr(self, "_three_items", []):
+            if it.fault_side == "H":
+                d["ig_h"].setText("%.4f kA" % it.ig_ground_ka)
+            else:
+                d["ig_m"].setText("%.4f kA" % it.ig_ground_ka)
         warn = []
         if si.x_m < 0:
             warn.append("！ 三绕组星形等值中压支路 X_M = %.4f（负值），"
@@ -1120,6 +1159,7 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
 
 
 

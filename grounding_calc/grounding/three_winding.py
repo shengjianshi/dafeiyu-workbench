@@ -248,6 +248,58 @@ def _fault_zero(si: SystemImpedance, fault: str, i1_pu: float) -> ZeroCurrents:
     raise ValueError("fault 只能是 'H' 或 'M'")
 
 
+def _one_inflow(si: SystemImpedance, side: str, ik1: float,
+                ib_h: float, ib_m: float, ib_l: float,
+                sf1: float, sf2: float,
+                u_h_kv: float, u_m_kv: float) -> ThreeInflow:
+    """单侧故障的完整入地电流链。"""
+    if ik1 <= 0:
+        raise ValueError("故障侧单相接地电流必须大于 0")
+    ib = ib_h if side == "H" else ib_m
+    i1_pu = ik1 / ib
+    z = _fault_zero(si, side, i1_pu)
+    # A 相三序电压：U_A1 + U_A2 + U_A0 应 = 0（单相接地边界条件）
+    if side == "H":
+        z1f = _z1f(si.x1_h, si.x_t, si.x1_m)
+        z0f = _z0_high(si.x0_h, si.x_h, si.x_m, si.x_l, si.x0_m)
+        u_ph = avg_voltage(u_h_kv) / 3 ** 0.5
+    else:
+        z1f = _z1f(si.x1_m, si.x_t, si.x1_h)
+        z0f = _z0_mid(si.x0_m, si.x_h, si.x_m, si.x_l, si.x0_h)
+        u_ph = avg_voltage(u_m_kv) / 3 ** 0.5
+    ia1 = i1_pu / 3.0
+    ua1 = (1.0 - ia1 * z1f) * u_ph
+    ua2 = (-ia1 * z1f) * u_ph
+    ua0 = (-ia1 * z0f) * u_ph
+    ua_sum = ua1 + ua2 + ua0
+    i_n_hv = 3.0 * z.i_hv0 * ib_h
+    i_n_mv = 3.0 * z.i_mv0 * ib_m
+    i_z = abs(i_n_hv - i_n_mv)
+    ig = max((ik1 - i_z) * sf1, i_z * sf2)
+    return ThreeInflow(
+        fault_side=side, ik1_ka=ik1, i0_ka=ik1 / 3.0,
+        i_hv0_ka=z.i_hv0 * ib_h, i_mv0_ka=z.i_mv0 * ib_m,
+        i_l0_ka=z.i_l0 * ib_l,
+        i_sys_h0_ka=z.i_sys_h0 * ib_h, i_sys_m0_ka=z.i_sys_m0 * ib_m,
+        i_n_hv=i_n_hv, i_n_mv=i_n_mv, i_z=i_z,
+        ig_ka=ig, ig_ground_ka=ig,
+        ua1_kv=ua1, ua2_kv=ua2, ua0_kv=ua0, ua_sum_kv=ua_sum)
+
+
+def inflow_currents_all(si: SystemImpedance, u_h_kv: float, u_m_kv: float,
+                        ik1_h_ka: float, ik1_m_ka: float,
+                        sf1: float = 0.5, sf2: float = 0.9,
+                        u_l_kv: Optional[float] = None) -> list:
+    """两侧故障各算一套，返回 [高压侧, 中压侧]。"""
+    ib_h = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_h_kv))
+    ib_m = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_m_kv))
+    ib_l = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_l_kv if u_l_kv else u_m_kv))
+    return [
+        _one_inflow(si, "H", ik1_h_ka, ib_h, ib_m, ib_l, sf1, sf2, u_h_kv, u_m_kv),
+        _one_inflow(si, "M", ik1_m_ka, ib_h, ib_m, ib_l, sf1, sf2, u_h_kv, u_m_kv),
+    ]
+
+
 def inflow_currents(si: SystemImpedance, u_h_kv: float, u_m_kv: float,
                     ik1_h_ka: float, ik1_m_ka: float,
                     sf1: float = 0.5, sf2: float = 0.9,
@@ -257,45 +309,10 @@ def inflow_currents(si: SystemImpedance, u_h_kv: float, u_m_kv: float,
     u_l_kv 是低压侧（第三绕组）电压等级，用于把低压支路零序分量换成有名值；
     缺省取 u_m_kv。
     """
-    ib_h = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_h_kv))
-    ib_m = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_m_kv))
-    ib_l = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_l_kv if u_l_kv else u_m_kv))
-    best: Optional[ThreeInflow] = None
-    for side, ik1 in (("H", ik1_h_ka), ("M", ik1_m_ka)):
-        if ik1 <= 0:
-            raise ValueError("故障侧单相接地电流必须大于 0")
-        ib = ib_h if side == "H" else ib_m
-        i1_pu = ik1 / ib
-        z = _fault_zero(si, side, i1_pu)
-        # A 相三序电压：U_A1 + U_A2 + U_A0 应 = 0（单相接地边界条件）
-        if side == "H":
-            z1f = _z1f(si.x1_h, si.x_t, si.x1_m)
-            z0f = _z0_high(si.x0_h, si.x_h, si.x_m, si.x_l, si.x0_m)
-            u_ph = avg_voltage(u_h_kv) / 3 ** 0.5
-        else:
-            z1f = _z1f(si.x1_m, si.x_t, si.x1_h)
-            z0f = _z0_mid(si.x0_m, si.x_h, si.x_m, si.x_l, si.x0_h)
-            u_ph = avg_voltage(u_m_kv) / 3 ** 0.5
-        ia1 = i1_pu / 3.0
-        ua1 = (1.0 - ia1 * z1f) * u_ph
-        ua2 = (-ia1 * z1f) * u_ph
-        ua0 = (-ia1 * z0f) * u_ph
-        ua_sum = ua1 + ua2 + ua0
-        i_n_hv = 3.0 * z.i_hv0 * ib_h
-        i_n_mv = 3.0 * z.i_mv0 * ib_m
-        i_z = abs(i_n_hv - i_n_mv)
-        ig = max((ik1 - i_z) * sf1, i_z * sf2)
-        item = ThreeInflow(
-            fault_side=side, ik1_ka=ik1, i0_ka=ik1 / 3.0,
-            i_hv0_ka=z.i_hv0 * ib_h, i_mv0_ka=z.i_mv0 * ib_m,
-            i_l0_ka=z.i_l0 * ib_l,
-            i_sys_h0_ka=z.i_sys_h0 * ib_h, i_sys_m0_ka=z.i_sys_m0 * ib_m,
-            i_n_hv=i_n_hv, i_n_mv=i_n_mv, i_z=i_z,
-            ig_ka=ig, ig_ground_ka=ig,
-            ua1_kv=ua1, ua2_kv=ua2, ua0_kv=ua0, ua_sum_kv=ua_sum)
-        if best is None or item.ig_ground_ka > best.ig_ground_ka:
-            best = item
-    return best
+    items = inflow_currents_all(si, u_h_kv, u_m_kv, ik1_h_ka, ik1_m_ka,
+                                sf1, sf2, u_l_kv)
+    return max(items, key=lambda x: x.ig_ground_ka)
+
 
 
 _NO_SOURCE = 1e9      # 表示"该侧无电源"的等效电抗（并联时几乎不起作用）
@@ -412,5 +429,6 @@ __all__ = [
     "solve_auto",
     "forward_currents",
 ]
+
 
 

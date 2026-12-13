@@ -1,4 +1,4 @@
-﻿"""接地计算内核（GB/T 50065-2011）：入地电流 I_n → I_g → I_G → 允许接地电阻。"""
+"""接地计算内核（GB/T 50065-2011）：入地电流 I_n → I_g → I_G → 允许接地电阻。"""
 
 from .inflow import (  # noqa: F401
     LAYOUTS,
@@ -7,6 +7,7 @@ from .inflow import (  # noqa: F401
     GroundCurrent,
     InflowResult,
     Transformer,
+    avg_voltage,
     compute,
     explain,
     ground_current,
@@ -22,6 +23,7 @@ __all__ = [
     "WIRINGS",
     "LAYOUTS",
     "VOLTAGE_LEVELS",
+    "avg_voltage",
 ]
 
 from .three_winding import (  # noqa: F401
@@ -30,6 +32,7 @@ from .three_winding import (  # noqa: F401
     TripleTransformer,
     forward_currents,
     inflow_currents,
+    inflow_currents_all,
     solve_auto,
     solve_system_impedance,
     star_branches,
@@ -43,7 +46,10 @@ __all__ += [
     "solve_system_impedance",
     "forward_currents",
     "inflow_currents",
+    "inflow_currents_all",
     "solve_auto",
 ]
+
+
 
 
