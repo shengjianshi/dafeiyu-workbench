@@ -41,6 +41,7 @@ from PyQt5.QtWidgets import (
 
 from clearance_page import ClearancePage
 from insulation_page import InsulationPage
+from grounding_page import GroundingPage
 
 try:  # 分层合成「动效版」：纯 Qt 绘制，无需 QtWebEngine
     from pet_view import WhalePetWidget
@@ -350,6 +351,11 @@ class MainWindow(QMainWindow):
         self.insulation_page.computed.connect(self._on_level_done)
         self.insulation_page.failed.connect(self._on_calc_failed)
         self.stack.addWidget(self.insulation_page)
+        self.grounding_page = GroundingPage()
+        self.grounding_page.closed.connect(self.close_module)
+        self.grounding_page.spoke.connect(self._queue_speech)
+        self.grounding_page.working.connect(lambda: self._mood("busy"))
+        self.stack.addWidget(self.grounding_page)
         self.stack.addWidget(self._build_about_page())
         lay.addWidget(self.stack)
         return box
@@ -378,11 +384,11 @@ class MainWindow(QMainWindow):
 
         self.clearance_btn = self._fn_card("净距计算", "配电装置海拔修正", self.open_clearance)
         self.insulation_btn = self._fn_card("绝缘水平", "Q/GDW 13001-2025", self.open_insulation)
+        self.grounding_btn = self._fn_card("接地计算", "入地电流 I_n（分步做）", self.open_grounding)
         self.about_btn = self._fn_card("关于", "版本 · 版权 · 制作", self.open_about)
-        more = self._fn_card("更多功能", "待开发", enabled=False)
 
         for col, widget in enumerate((self.clearance_btn, self.insulation_btn,
-                                      self.about_btn, more)):
+                                      self.grounding_btn, self.about_btn)):
             grid.addWidget(widget, 0, col)
             grid.setColumnStretch(col, 1)
 
@@ -476,12 +482,25 @@ class MainWindow(QMainWindow):
         self.status.showMessage("已打开「设备绝缘水平」 · Q/GDW 13001-2025")
         self._mood("busy")
 
+    def open_grounding(self) -> None:
+        if self._module_open:
+            return
+        self._module_open = True
+        self._module_name = "接地计算"
+        self.stack.setCurrentIndex(3)
+        self._animate_card(self.CARD_NARROW)
+        if self.whale is not None:
+            self.whale.set_zoom(PET_ZOOM_MODULE)
+        self.header_hint.setText("接地计算 · 入地电流 I_n（站内单相接地）")
+        self.status.showMessage("已打开「接地计算」 · 填参数自动出 I_n")
+        self._mood("busy")
+
     def open_about(self) -> None:
         if self._module_open:
             return
         self._module_open = True
         self._module_name = "关于"
-        self.stack.setCurrentIndex(3)
+        self.stack.setCurrentIndex(4)
         self._animate_card(self.CARD_NARROW)
         if self.whale is not None:
             self.whale.set_zoom(PET_ZOOM_MODULE)

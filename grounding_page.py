@@ -1,0 +1,509 @@
+# -*- coding: utf-8 -*-
+"""接地计算页面：入地电流 I_n（站内单相接地）。
+
+界面分三块：
+- 左：参数（电压等级、三相 / 单相短路电流、系统接线、变压器接线与参数）
+- 右：结果（I_n 大字 + 中间量 + 自洽性提示）
+- 下：预览（系统示意图 / 正序等效 / 零序等效——本版先占位）
+
+口径：GB/T 50065-2011 附录 B 把 I_n 当已知输入，规范没给分配公式；
+本页用零序分流模型 I_n = I_k1·Z0/Z_T0，见 grounding_calc/grounding/inflow.py。
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from typing import List, Optional
+
+from PyQt5.QtCore import QTimer, Qt, pyqtSignal
+from PyQt5.QtGui import QFont
+from PyQt5.QtWidgets import (
+    QAbstractItemView,
+    QComboBox,
+    QDoubleSpinBox,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QSpinBox,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+
+def _pkg_dir() -> Path:
+    here = Path(__file__).resolve().parent
+    roots = [Path(getattr(sys, "_MEIPASS", here)), here, here.parent]
+    for root in roots:
+        cand = root / "grounding_calc"
+        if (cand / "grounding" / "__init__.py").is_file():
+            return cand
+    return here / "grounding_calc"
+
+
+_PKG_DIR = _pkg_dir()
+if str(_PKG_DIR) not in sys.path:
+    sys.path.insert(0, str(_PKG_DIR))
+
+try:
+    from grounding import LAYOUTS, VOLTAGE_LEVELS, WIRINGS, Transformer, compute
+    _IMPORT_ERROR = ""
+except Exception as exc:                      # pragma: no cover
+    LAYOUTS = (("double_source", "双电源"),)
+    VOLTAGE_LEVELS = (110.0, 220.0)
+    WIRINGS = (("YNd11", "双绕组 YNd11", True, "uk"),)
+    Transformer = None
+    compute = None
+    _IMPORT_ERROR = str(exc)
+
+
+_STYLE = """
+QWidget#groundingPage { background: #F0F8F7; }
+QWidget#groundingPage QLabel#panelTitle {
+    color: #1B3A38; font-family: "Microsoft YaHei UI"; font-size: 14pt; font-weight: 600; }
+QWidget#groundingPage QLabel#panelSub {
+    color: #6F8F8C; font-family: "Microsoft YaHei UI"; font-size: 10pt; }
+QWidget#groundingPage QPushButton#backBtn {
+    background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 9px;
+    color: #477C79; font-family: "Microsoft YaHei UI"; font-size: 10pt; }
+QWidget#groundingPage QPushButton#backBtn:hover {
+    background: #F1F9F8; border-color: #7FC9C5; color: #1B3A38; }
+QWidget#groundingPage QPushButton#backBtn:pressed { background: #E3F4F2; }
+QWidget#groundingPage QFrame#gCard {
+    background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 12px; }
+QWidget#groundingPage QScrollArea#gParamScroll {
+    background: transparent; border: none; }
+QWidget#groundingPage QLabel#gField {
+    color: #477C79; font-family: "Microsoft YaHei UI"; font-size: 9.5pt; }
+QWidget#groundingPage QLabel#gSection {
+    color: #006E6B; font-family: "Microsoft YaHei UI"; font-size: 10.5pt; font-weight: 600; }
+QWidget#groundingPage QComboBox, QWidget#groundingPage QSpinBox,
+QWidget#groundingPage QDoubleSpinBox {
+    background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 8px;
+    color: #1B3A38; font-family: "Microsoft YaHei UI"; font-size: 10pt;
+    padding: 4px 6px; min-height: 20px;
+    selection-background-color: #BEE6E3; selection-color: #1B3A38; }
+QWidget#groundingPage QComboBox:focus, QWidget#groundingPage QSpinBox:focus,
+QWidget#groundingPage QDoubleSpinBox:focus { border-color: #7FC9C5; }
+QWidget#groundingPage QComboBox QAbstractItemView {
+    background: #FFFFFF; border: 1px solid #D3E7E5;
+    selection-background-color: #E5F4F2; selection-color: #1B3A38; }
+QWidget#groundingPage QLabel#gBig {
+    color: #006E6B; font-family: "Microsoft YaHei UI"; font-size: 30pt; font-weight: 700; }
+QWidget#groundingPage QLabel#gBigUnit {
+    color: #6F8F8C; font-family: "Microsoft YaHei UI"; font-size: 12pt; }
+QWidget#groundingPage QLabel#gFormula {
+    color: #8FAFAC; font-family: "Microsoft YaHei UI"; font-size: 9.5pt; }
+QWidget#groundingPage QLabel#gKey {
+    color: #6F8F8C; font-family: "Microsoft YaHei UI"; font-size: 9.5pt; }
+QWidget#groundingPage QLabel#gVal {
+    color: #1B3A38; font-family: "Microsoft YaHei UI"; font-size: 10.5pt; font-weight: 600; }
+QWidget#groundingPage QLabel#gWarn {
+    color: #A8563C; font-family: "Microsoft YaHei UI"; font-size: 9.5pt; }
+QWidget#groundingPage QLabel#gNote {
+    color: #8FAFAC; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QWidget#groundingPage QLabel#gChip {
+    color: #2F6E52; background: #E6F4EC; border: 1px solid #BEDDCB;
+    border-radius: 7px; padding: 2px 8px;
+    font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QWidget#groundingPage QLabel#gChipWarn {
+    color: #A8563C; background: #FBEDE7; border: 1px solid #EFC8B8;
+    border-radius: 7px; padding: 2px 8px;
+    font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QWidget#groundingPage QTabWidget::pane {
+    border: 1px solid #D3E7E5; border-radius: 10px; background: #FFFFFF; top: -1px; }
+QWidget#groundingPage QTabBar::tab {
+    background: #FFFFFF; border: 1px solid #D3E7E5; border-bottom: none;
+    border-top-left-radius: 8px; border-top-right-radius: 8px;
+    color: #477C79; font-family: "Microsoft YaHei UI"; font-size: 9.5pt;
+    padding: 5px 14px; margin-right: 4px; }
+QWidget#groundingPage QTabBar::tab:selected {
+    background: #E5F4F2; color: #1B3A38; font-weight: 600; }
+QWidget#groundingPage QLabel#gPlaceholder {
+    color: #B4CFCC; font-family: "Microsoft YaHei UI"; font-size: 10pt; }
+"""
+
+#: 结果区细项（一次建好，之后只改数值）；标签用符号，单位放在值里，窄窗也不挤
+_DETAIL_ROWS = (
+    ("u_ph", "U_ph"),
+    ("z1", "Z1"),
+    ("ratio", "Z0/Z1"),
+    ("z0", "Z0"),
+    ("zt0", "Z_T0"),
+    ("zs0", "Z_sys0"),
+    ("i0", "I_0"),
+    ("rest", "I_max − I_n"),
+    ("share", "I_n / I_k1"),
+)
+
+#: 下拉框里的短标签（完整说明放 ToolTip，避免挤成省略号）
+_WIRING_SHORT = {
+    "YNd11": "YNd11 双绕组",
+    "YNd1": "YNd1 双绕组",
+    "Yd11": "Yd11（不接地）",
+    "YNyn0d11": "YNyn0d11 三绕组",
+    "YNa0d11": "YNa0d11 自耦",
+}
+_LAYOUT_SHORT = {
+    "double_source": "双电源（对端零序源）",
+    "ring": "环网",
+    "terminal": "终端站（本站为主）",
+    "sectional": "单母线分段（分列）",
+    "bridge": "桥形接线",
+    "unit": "变压器—线路组",
+}
+
+
+class GroundingPage(QWidget):
+    closed = pyqtSignal()
+    spoke = pyqtSignal(str)
+    working = pyqtSignal()
+    computed = pyqtSignal(str)
+    failed = pyqtSignal(str)
+
+    def __init__(self, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("groundingPage")
+        self.setStyleSheet(_STYLE)
+        self._result = None
+        self._detail: dict = {}
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.setInterval(120)
+        self._timer.timeout.connect(self._recompute)
+        self._build()
+        self._recompute()
+
+    # ------------------------------------------------------------------
+    # 拖拽尺寸
+    # ------------------------------------------------------------------
+    def minimumSizeHint(self):                # noqa: N802 (Qt 命名)
+        from PyQt5.QtCore import QSize
+        return QSize(780, 580)
+
+    # ------------------------------------------------------------------
+    # 布局
+    # ------------------------------------------------------------------
+    def _build(self) -> None:
+        root = QVBoxLayout(self)
+        root.setContentsMargins(20, 8, 20, 12)
+        root.setSpacing(10)
+
+        head = QHBoxLayout()
+        head.setSpacing(10)
+        title = QLabel("接地计算 · 入地电流 I_n")
+        title.setObjectName("panelTitle")
+        sub = QLabel("站内单相接地 · GB/T 50065-2011 附录 B")
+        sub.setObjectName("panelSub")
+        sub.setContentsMargins(0, 7, 0, 0)
+        back = QPushButton("退出")
+        back.setObjectName("backBtn")
+        back.setFixedSize(86, 32)
+        back.setCursor(Qt.PointingHandCursor)
+        back.clicked.connect(self.closed.emit)
+        head.addWidget(title)
+        head.addWidget(sub)
+        head.addStretch(1)
+        head.addWidget(back)
+        root.addLayout(head)
+
+        body = QHBoxLayout()
+        body.setSpacing(12)
+        body.addWidget(self._build_params(), 0)
+        body.addWidget(self._build_result(), 1)
+        root.addLayout(body, 3)
+        root.addWidget(self._build_preview(), 2)
+
+    # ------------------------------------------------------------------
+    # 左：参数
+    # ------------------------------------------------------------------
+    def _build_params(self) -> QWidget:
+        card = QFrame()
+        card.setObjectName("gCard")
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(14, 12, 14, 10)
+        lay.setSpacing(5)
+
+        lay.addWidget(self._section("故障点"))
+        self.volt = QComboBox()
+        for v in VOLTAGE_LEVELS:
+            self.volt.addItem("%g kV" % v, float(v))
+        self.volt.setCurrentIndex(list(VOLTAGE_LEVELS).index(220.0) if 220.0 in VOLTAGE_LEVELS else 0)
+        lay.addLayout(self._row("电压等级", self.volt))
+
+        self.ik3 = self._spin(0.1, 200.0, 40.0, " kA", 2)
+        self.ik1 = self._spin(0.1, 200.0, 45.0, " kA", 2)
+        lay.addLayout(self._row("三相短路电流 I_k3", self.ik3))
+        lay.addLayout(self._row("单相接地电流 I_k1", self.ik1))
+
+        self.layout_combo = QComboBox()
+        for key, label in LAYOUTS:
+            self.layout_combo.addItem(_LAYOUT_SHORT.get(key, label), key)
+            self.layout_combo.setItemData(self.layout_combo.count() - 1, label, Qt.ToolTipRole)
+        lay.addLayout(self._row("系统接线", self.layout_combo))
+
+        lay.addSpacing(4)
+        lay.addWidget(self._section("主变（本站中性点支路）"))
+
+        self.wiring = QComboBox()
+        for key, label, _grounded, _how in WIRINGS:
+            self.wiring.addItem(_WIRING_SHORT.get(key, label), key)
+            self.wiring.setItemData(self.wiring.count() - 1, label, Qt.ToolTipRole)
+        lay.addLayout(self._row("接线组别", self.wiring))
+
+        self.count = QSpinBox()
+        self.count.setRange(1, 8)
+        self.count.setValue(2)
+        self.count.setToolTip("同型主变台数（并联）")
+        self.capacity = self._spin(1.0, 2000.0, 180.0, " MVA", 0)
+        self.capacity.setToolTip("单台额定容量")
+        lay.addLayout(self._pair("台数 / 单台容量", self.count, self.capacity))
+
+        self.uk = self._spin(0.0, 40.0, 14.0, " %", 2)
+        self.uk.setToolTip("短路阻抗 Uk%；双绕组 YNd 的零序阻抗取此值")
+        self.rn = self._spin(0.0, 100.0, 0.0, " Ω", 2)
+        self.rn.setToolTip("中性点经小电阻接地时填 R_n，直接接地填 0")
+        lay.addLayout(self._pair("Uk% / 中性点 R", self.uk, self.rn))
+
+        self.zmanual = self._spin(0.0, 2000.0, 0.0, " Ω", 3)
+        self.zmanual.setToolTip("填 0 表示按 Uk% 估算；三绕组 / 自耦变建议填厂家零序参数")
+        lay.addLayout(self._row("单台零序阻抗（0=按 Uk）", self.zmanual))
+
+        lay.addStretch(1)
+        self.msg = QLabel("")
+        self.msg.setObjectName("gNote")
+        self.msg.setWordWrap(True)
+        lay.addWidget(self.msg)
+
+        for w in (self.volt, self.layout_combo, self.wiring):
+            w.currentIndexChanged.connect(self._queue)
+        for w in (self.ik3, self.ik1, self.capacity, self.uk, self.rn, self.zmanual):
+            w.valueChanged.connect(self._queue)
+        self.count.valueChanged.connect(self._queue)
+
+        # 窗口压到最小高度时参数区要能滚，不然最下面几行被裁掉
+        scroll = QScrollArea()
+        scroll.setObjectName("gParamScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.viewport().setStyleSheet("background: transparent;")
+        scroll.setFixedWidth(366)
+        scroll.setWidget(card)
+        return scroll
+
+    def _build_result(self) -> QWidget:
+        card = QFrame()
+        card.setObjectName("gCard")
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(18, 14, 18, 12)
+        lay.setSpacing(8)
+
+        cap = QLabel("站内单相接地时，流经本站设备中性点的故障电流")
+        cap.setObjectName("panelSub")
+        lay.addWidget(cap)
+
+        big_row = QHBoxLayout()
+        big_row.setSpacing(8)
+        self.big = QLabel("—")
+        self.big.setObjectName("gBig")
+        unit = QLabel("kA")
+        unit.setObjectName("gBigUnit")
+        unit.setContentsMargins(0, 14, 0, 0)
+        self.chip = QLabel("")
+        self.chip.setObjectName("gChip")
+        self.chip.setContentsMargins(0, 14, 0, 0)
+        big_row.addWidget(self.big)
+        big_row.addWidget(unit)
+        big_row.addSpacing(12)
+        big_row.addWidget(self.chip, 0, Qt.AlignBottom)
+        big_row.addStretch(1)
+        lay.addLayout(big_row)
+
+        formula = QLabel("I_n = I_k1 · Z0 / Z_T0")
+        formula.setObjectName("gFormula")
+        lay.addWidget(formula)
+
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(6)
+        for i, (key, label) in enumerate(_DETAIL_ROWS):
+            r, c = divmod(i, 2)
+            k = QLabel(label)
+            k.setObjectName("gKey")
+            v = QLabel("—")
+            v.setObjectName("gVal")
+            grid.addWidget(k, r, c * 2)
+            grid.addWidget(v, r, c * 2 + 1)
+            self._detail[key] = v
+        grid.setColumnStretch(1, 1)
+        grid.setColumnStretch(3, 1)
+        lay.addLayout(grid)
+
+        self.warn = QLabel("")
+        self.warn.setObjectName("gWarn")
+        self.warn.setWordWrap(True)
+        lay.addWidget(self.warn)
+
+        self.note = QLabel("")
+        self.note.setObjectName("gNote")
+        self.note.setWordWrap(True)
+        lay.addWidget(self.note)
+
+        lay.addStretch(1)
+        next_step = QLabel("下一步：I_g = (I_max − I_n)·S_f1  →  I_G = D_f·I_g")
+        next_step.setObjectName("gFormula")
+        next_step.setWordWrap(True)
+        lay.addWidget(next_step)
+        return card
+
+    # ------------------------------------------------------------------
+    # 下：预览（占位）
+    # ------------------------------------------------------------------
+    def _build_preview(self) -> QWidget:
+        self.preview = QTabWidget()
+        self.preview.setObjectName("gPreview")
+        self.preview.setMinimumHeight(190)
+        for name in ("系统示意图", "正序等效图", "零序等效图"):
+            page = QLabel("%s · 待接入绘图\n（下一步按主人要求逐张画）" % name)
+            page.setObjectName("gPlaceholder")
+            page.setAlignment(Qt.AlignCenter)
+            self.preview.addTab(page, name)
+        return self.preview
+
+    # ------------------------------------------------------------------
+    # 小工具
+    # ------------------------------------------------------------------
+    def _section(self, text: str) -> QLabel:
+        lab = QLabel(text)
+        lab.setObjectName("gSection")
+        return lab
+
+    def _row(self, label: str, widget: QWidget) -> QHBoxLayout:
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        lab = QLabel(label)
+        lab.setObjectName("gField")
+        lab.setFixedWidth(152)
+        row.addWidget(lab)
+        row.addWidget(widget, 1)
+        return row
+
+    def _pair(self, label: str, left: QWidget, right: QWidget) -> QHBoxLayout:
+        row = QHBoxLayout()
+        row.setSpacing(6)
+        lab = QLabel(label)
+        lab.setObjectName("gField")
+        lab.setFixedWidth(152)
+        row.addWidget(lab)
+        row.addWidget(left, 1)
+        row.addWidget(right, 1)
+        return row
+
+    def _spin(self, lo: float, hi: float, val: float, suffix: str, dec: int) -> QDoubleSpinBox:
+        s = QDoubleSpinBox()
+        s.setRange(lo, hi)
+        s.setDecimals(dec)
+        s.setSingleStep(1.0 if dec == 0 else 0.1)
+        s.setSuffix(suffix)
+        s.setValue(val)
+        return s
+
+    def _queue(self, *_args) -> None:
+        self._timer.start()
+
+    # ------------------------------------------------------------------
+    # 计算
+    # ------------------------------------------------------------------
+    def _selected_layout(self) -> str:
+        return self.layout_combo.currentData() or "double_source"
+
+    def _selected_wiring(self) -> str:
+        return self.wiring.currentData() or "YNd11"
+
+    def inputs(self):
+        """当前界面上的输入（给测试与后续模块复用）。"""
+        return dict(
+            voltage_kv=float(self.volt.currentData()),
+            ik3_ka=float(self.ik3.value()),
+            ik1_ka=float(self.ik1.value()),
+            count=int(self.count.value()),
+            capacity_mva=float(self.capacity.value()),
+            uk_percent=float(self.uk.value()),
+            wiring=self._selected_wiring(),
+            neutral_resistor_ohm=float(self.rn.value()),
+            zero_ohm=(float(self.zmanual.value()) if self.zmanual.value() > 0 else None),
+            layout=self._selected_layout(),
+        )
+
+    def _recompute(self) -> None:
+        if compute is None or Transformer is None:
+            self._show_error("计算内核未加载：" + _IMPORT_ERROR)
+            return
+        kw = self.inputs()
+        try:
+            t = Transformer(
+                capacity_mva=kw["capacity_mva"],
+                uk_percent=kw["uk_percent"],
+                count=kw["count"],
+                wiring=kw["wiring"],
+                neutral_resistor_ohm=kw["neutral_resistor_ohm"],
+                zero_ohm=kw["zero_ohm"],
+            )
+            res = compute(
+                kw["voltage_kv"], kw["ik3_ka"], kw["ik1_ka"], [t], layout=kw["layout"]
+            )
+        except ValueError as exc:
+            self._show_error(str(exc))
+            return
+        self._result = res
+        self._show_result(res)
+
+    def _show_error(self, message: str) -> None:
+        self._result = None
+        self.big.setText("—")
+        self.chip.setVisible(False)
+        for lab in self._detail.values():
+            lab.setText("—")
+        self.warn.setText("！ " + message.replace("\n", "  "))
+        self.note.setText("")
+        self.msg.setText("数据不自洽，暂不出数。")
+
+    def _show_result(self, res) -> None:
+        self.big.setText("%.2f" % res.in_ka)
+        if res.effective_grounding:
+            self.chip.setObjectName("gChip")
+            self.chip.setText("有效接地")
+            self.chip.setToolTip("Z0/Z1 = %.2f，在 X0/X1 ≤ 3 的口径内（IEEE 80 / DL/T 621）" % res.z0_z1)
+        else:
+            self.chip.setObjectName("gChipWarn")
+            self.chip.setText("Z0/Z1 = %.2f" % res.z0_z1)
+            self.chip.setToolTip("按 X0/X1 ≤ 3 口径已超出有效接地区间，请核对是否应走 4.2.1-2")
+        self.chip.style().unpolish(self.chip)
+        self.chip.style().polish(self.chip)
+        self.chip.setVisible(True)
+
+        def fmt(key: str, value: Optional[float], unit: str, dec: int = 4) -> str:
+            return "—" if value is None else ("%.*f %s" % (dec, value, unit))
+
+        self._detail["u_ph"].setText(fmt("u_ph", res.u_ph_kv, "kV", 2))
+        self._detail["z1"].setText(fmt("z1", res.z1_ohm, "Ω"))
+        self._detail["ratio"].setText("%.4f" % res.z0_z1)
+        self._detail["z0"].setText(fmt("z0", res.z0_ohm, "Ω"))
+        self._detail["zt0"].setText("∞（无零序通路）" if res.zt0_ohm is None else "%.4f Ω" % res.zt0_ohm)
+        self._detail["zs0"].setText("—" if res.zs0_ohm is None else "%.4f Ω" % res.zs0_ohm)
+        self._detail["i0"].setText("%.4f kA" % res.i0_ka)
+        self._detail["rest"].setText("%.4f kA" % res.residual_ka)
+        self._detail["share"].setText("%.1f %%" % (100.0 * res.ratio))
+
+        self.warn.setText("\n".join("！ " + w for w in res.warnings))
+        self.note.setText(
+            "I_n = I_k1·Z0/Z_T0；Z0/Z1 = 3·I_k3/I_k1 − 2。"
+            "规范未给 I_n 算法，此为工程近似，模型前提见内核说明。"
+        )
+        self.msg.setText("已算：I_n = %.3f kA" % res.in_ka)

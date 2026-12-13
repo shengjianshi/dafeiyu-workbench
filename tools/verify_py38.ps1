@@ -28,23 +28,27 @@ if (-not (Test-Path $vp)) {
 }
 & $vp -c "import sys; from PyQt5.QtCore import QT_VERSION_STR; print('  Python', sys.version.split()[0], '| Qt', QT_VERSION_STR)"
 
-Step "1/4 全仓库语法编译（3.8 语法）"
+Step "1/5 全仓库语法编译（3.8 语法）"
 & $vp -m compileall -q $repo
 if ($LASTEXITCODE -ne 0) { $fail = 1; Write-Host "  编译失败" -ForegroundColor Red } else { Write-Host "  OK" -ForegroundColor Green }
 
 Push-Location $repo
 try {
-    Step "2/4 insulation_calc 测试"
+    Step "2/5 insulation_calc 测试"
     & $vp -m pytest -q insulation_calc/tests
     if ($LASTEXITCODE -ne 0) { $fail = 1 }
 
-    Step "3/4 clearance_calc 测试"
+    Step "3/5 clearance_calc 测试"
     & $vp -m pytest -q clearance_calc/tests
+    if ($LASTEXITCODE -ne 0) { $fail = 1 }
+
+    Step "4/5 grounding_calc 测试"
+    & $vp -m pytest -q grounding_calc/tests
     if ($LASTEXITCODE -ne 0) { $fail = 1 }
 }
 finally { Pop-Location }
 
-Step "4/4 Qt 冒烟：QGuiApplication + 出 PNG"
+Step "5/5 Qt 冒烟：QGuiApplication + 出 PNG"
 $tmp = Join-Path $env:TEMP "py38_smoke.png"
 $code = @'
 import sys

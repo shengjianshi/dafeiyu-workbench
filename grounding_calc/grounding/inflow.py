@@ -1,0 +1,375 @@
+"""经接地网入地故障电流——流经本站设备中性点的电流 I_n。
+
+依据：GB/T 50065-2011 附录 B。附录 B 把 I_n 当作**已知输入**：
+
+    I_g = (I_max − I_n)·S_f1     站内故障     (B.0.1-1)
+    I_g = I_n·S_f2               站外故障     (B.0.1-2)
+
+规范正文只要求「计算系统中各接地中性点间的故障电流分配」（4.2.1-1），
+**没有给出分配公式**。本模块用零序网络分流模型补这一块，并在结果里
+把模型前提写清楚，避免把工程近似伪装成规范条文。
+
+模型（站内单相接地，忽略电阻、正负序相等）
+-------------------------------------------
+
+故障点看到的正序阻抗由三相短路电流定：
+
+    Z1 = U_ph / I_k3
+
+单相接地时 I_k1 = 3·U_ph / (2·Z1 + Z0)，于是零序阻抗比可以直接由
+三相、单相两个短路电流反推：
+
+    Z0 / Z1 = 3·I_k3 / I_k1 − 2
+
+把零序网络看成两条并联支路：本站中性点支路 Z_T0（N 台同型主变并联），
+与站外系统 Z_sys0。故障零序电流按阻抗反比分配：
+
+    I_n / I_k1 = Z_sys0 / (Z_T0 + Z_sys0) = Z0 / Z_T0
+
+    →   I_n = I_k1 · Z0 / Z_T0
+
+由于并联等效恒小于任一分支，必然有 Z0 < Z_T0，这是一个很硬的自洽性
+检查：若算出来 Z_T0 ≤ Z0，说明「短路电流 / 主变容量 / 中性点接地台数」
+三者互不匹配，必须报错而不是硬算。
+
+单台双绕组 YNd11 主变的零序阻抗取短路电抗：
+
+    X_T = (Uk% / 100) · U_n² / S_N        [Ω]，U_n 单位 kV、S_N 单位 MVA
+
+中性点经小电阻 R_n 接地时，零序网络里串 3·R_n。
+
+⚠️ 边界（写进界面，别扩大解释）
+- I_n 是对称有效值；计及直流分量的 I_G = D_f·I_g 由主模块算。
+- 「有效接地」的量化门槛 X0/X1 ≤ 3 出自 IEEE Std 80 / DL/T 621 口径，
+  GB/T 50065-2011 正文未给数值判据，本模块只作提示、不下结论。
+- 三绕组、自耦变的零序阻抗与正序短路阻抗不成简单比例，需要手填
+  ``zero_ohm``；不填时按 Uk% 近似并在说明里标注。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from math import sqrt
+from typing import List, Optional, Sequence, Tuple
+
+__all__ = [
+    "Transformer",
+    "InflowResult",
+    "compute",
+    "explain",
+    "WIRINGS",
+    "LAYOUTS",
+    "VOLTAGE_LEVELS",
+]
+
+# ---------------------------------------------------------------------------
+# 选项表（界面直接用）
+# ---------------------------------------------------------------------------
+
+#: 标称电压等级（kV）
+VOLTAGE_LEVELS: Tuple[float, ...] = (6.0, 10.0, 20.0, 35.0, 66.0, 110.0, 220.0, 330.0, 500.0, 750.0)
+
+#: 变压器接线组别 → (零序是否成通路, 零序阻抗取法)
+#: "uk"   = 取短路电抗 Uk%，双绕组 YNd 的常规做法
+#: "none" = 无零序通路
+#: "manual" = 必须手填（三绕组/自耦变与正序阻抗不成简单比例）
+WIRINGS: Tuple[Tuple[str, str, bool, str], ...] = (
+    ("YNd11", "双绕组 YNd11（高压侧中性点直接接地）", True, "uk"),
+    ("YNd1", "双绕组 YNd1（高压侧中性点直接接地）", True, "uk"),
+    ("Yd11", "双绕组 Yd11（无中性点，零序不通）", False, "none"),
+    ("YNyn0d11", "三绕组 YNyn0d11（高、中压中性点接地）", True, "manual"),
+    ("YNa0d11", "自耦 YNa0d11（中性点直接接地）", True, "manual"),
+)
+
+#: 系统接线（只影响示意与说明，不改变数值模型）
+LAYOUTS: Tuple[Tuple[str, str], ...] = (
+    ("double_source", "双电源（对端有零序源）"),
+    ("ring", "环网"),
+    ("terminal", "终端站（本站为主）"),
+    ("sectional", "单母线分段（分列运行）"),
+    ("bridge", "桥形接线"),
+    ("unit", "变压器—线路组"),
+)
+
+_WIRING_MAP = {key: (label, grounded, how) for key, label, grounded, how in WIRINGS}
+_LAYOUT_MAP = dict(LAYOUTS)
+
+_TOL = 1e-9
+
+
+def _positive(name: str, value: float) -> float:
+    v = float(value)
+    if not v > 0.0:
+        raise ValueError("%s 必须大于 0，收到 %s" % (name, v))
+    return v
+
+
+# ---------------------------------------------------------------------------
+# 输入：一台（组）变压器
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Transformer:
+    """站内一台（或一组同型）主变，参数按故障侧折算。
+
+    count       同型台数
+    capacity_mva 单台额定容量（MVA）
+    uk_percent   高压—低压（或高压—中压）短路阻抗 Uk%
+    wiring       接线组别，见 WIRINGS
+    neutral_resistor_ohm  中性点接地电阻（Ω），直接接地填 0
+    zero_ohm     单台零序阻抗（Ω，折算到故障侧）。给了就覆盖 Uk% 估算，
+                 三绕组/自耦变建议填厂家零序参数
+    grounded     是否提供零序通路；None 时按接线组别判断
+    """
+
+    capacity_mva: float
+    uk_percent: float = 0.0
+    count: int = 1
+    wiring: str = "YNd11"
+    neutral_resistor_ohm: float = 0.0
+    zero_ohm: Optional[float] = None
+    grounded: Optional[bool] = None
+
+    def __post_init__(self) -> None:
+        if self.wiring not in _WIRING_MAP:
+            raise ValueError("未知的变压器接线组别 %r" % (self.wiring,))
+        if int(self.count) < 1:
+            raise ValueError("变压器台数必须 ≥ 1，收到 %s" % (self.count,))
+        _positive("变压器容量", self.capacity_mva)
+        if self.zero_ohm is None:
+            if self.grounded is False or not _WIRING_MAP[self.wiring][1]:
+                pass
+            elif self.uk_percent <= 0.0:
+                raise ValueError(
+                    "变压器 Uk%% 必须大于 0（或直接填零序阻抗 zero_ohm）"
+                )
+        if self.neutral_resistor_ohm < 0.0:
+            raise ValueError("中性点接地电阻不能为负")
+
+    @property
+    def provides_zero_sequence(self) -> bool:
+        if self.grounded is not None:
+            return bool(self.grounded)
+        return _WIRING_MAP[self.wiring][1]
+
+    @property
+    def wiring_label(self) -> str:
+        return _WIRING_MAP[self.wiring][0]
+
+    @property
+    def how(self) -> str:
+        return _WIRING_MAP[self.wiring][2]
+
+    def unit_reactance_ohm(self, voltage_kv: float) -> Optional[float]:
+        """单台支路零序阻抗（Ω）：X_T（或手填值）+ 3·R_n。"""
+        if not self.provides_zero_sequence:
+            return None
+        if self.zero_ohm is not None:
+            x = _positive("零序阻抗", self.zero_ohm)
+        else:
+            x = (self.uk_percent / 100.0) * voltage_kv * voltage_kv / self.capacity_mva
+        return x + 3.0 * self.neutral_resistor_ohm
+
+
+# ---------------------------------------------------------------------------
+# 输出
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class InflowResult:
+    """一次站内单相接地故障计算的全部中间量与结论。单位：kV / kA / Ω。"""
+
+    voltage_kv: float
+    ik3_ka: float
+    ik1_ka: float
+    u_ph_kv: float
+    z1_ohm: float
+    z0_ohm: float
+    z0_z1: float
+    zt0_ohm: Optional[float]
+    zs0_ohm: Optional[float]
+    i0_ka: float
+    in_ka: float
+    residual_ka: float
+    unit_ohm: Tuple[Optional[float], ...] = ()
+    layout: str = "double_source"
+    effective_grounding: bool = True
+    notes: Tuple[str, ...] = ()
+    warnings: Tuple[str, ...] = ()
+
+    @property
+    def ratio(self) -> float:
+        """I_n / I_k1，本站中性点承担的份额。"""
+        return self.in_ka / self.ik1_ka
+
+    @property
+    def layout_label(self) -> str:
+        return _LAYOUT_MAP.get(self.layout, self.layout)
+
+
+# ---------------------------------------------------------------------------
+# 计算
+# ---------------------------------------------------------------------------
+
+
+def _parallel(values: Sequence[float]) -> Optional[float]:
+    """支路并联。空列表（无零序通路）返回 None（相当于无穷大）。"""
+    vals = [v for v in values if v is not None and v > 0.0]
+    if not vals:
+        return None
+    return 1.0 / sum(1.0 / v for v in vals)
+
+
+def compute(
+    voltage_kv: float,
+    ik3_ka: float,
+    ik1_ka: float,
+    transformers: Sequence[Transformer],
+    layout: str = "double_source",
+) -> InflowResult:
+    """站内单相接地时，流经本站中性点的故障电流 I_n。
+
+    参数
+    ----
+    voltage_kv : 故障点标称电压（线电压，kV）
+    ik3_ka     : 该点三相短路电流（kA，对称有效值）
+    ik1_ka     : 该点单相接地短路电流（kA，对称有效值）
+    transformers : 站内提供/不提供零序通路的主变列表
+    layout     : 系统接线，仅用于提示文字
+
+    抛出
+    ----
+    ValueError : 输入不自洽（如零序阻抗比 ≤ 0，或 Z_T0 ≤ Z0）
+    """
+    u = _positive("电压等级", voltage_kv)
+    ik3 = _positive("三相短路电流 I_k3", ik3_ka)
+    ik1 = _positive("单相短路电流 I_k1", ik1_ka)
+
+    u_ph = u / sqrt(3.0)
+    z1 = u_ph / ik3
+
+    # 由 I_k3、I_k1 反推零序阻抗比：I_k1 = 3U/(2Z1+Z0)
+    ratio = 3.0 * ik3 / ik1 - 2.0
+    if ratio <= _TOL:
+        raise ValueError(
+            "零序阻抗比 Z0/Z1 = 3·I_k3/I_k1 − 2 = %.4g ≤ 0，数据不合理：\n"
+            "单相接地电流不可能大于三相短路电流的 1.5 倍，请核对三相 / 单相两个电流。"
+            % ratio
+        )
+    z0 = ratio * z1
+
+    branches: List[Optional[float]] = []
+    for t in transformers:
+        x = t.unit_reactance_ohm(u)
+        # count 台同型变压器并联：每组等效为 单台/(count)
+        branches.append(None if x is None else x / float(t.count))
+    zt0 = _parallel(branches)
+
+    if zt0 is not None and zt0 < z0 * (1.0 - 1e-9):
+        raise ValueError(
+            "主变中性点支路零序阻抗 Z_T0 = %.4g Ω ≤ 系统等效零序阻抗 Z0 = %.4g Ω，"
+            "两者矛盾：\n"
+            "（并联等效必然小于任一分支）请核对——\n"
+            "  1) 单相短路电流是否偏小，或三相短路电流是否偏大；\n"
+            "  2) 主变容量 / Uk%% 是否填错（容量偏大会把 Z_T0 压小）；\n"
+            "  3) 是否漏了其他中性点接地设备（站用变、接地变、发电机等）。"
+            % (zt0, z0)
+        )
+
+    in_ka = 0.0 if zt0 is None else ik1 * z0 / zt0
+    residual = ik1 - in_ka
+
+    notes: List[str] = [
+        "依据 GB/T 50065-2011 附录 B：(B.0.1-1) I_g = (I_max − I_n)·S_f1，"
+        "本站内故障取 I_max = I_k1",
+        "零序分流模型：I_n = I_k1·Z0/Z_T0；Z0/Z1 由三相、单相短路电流反推，"
+        "模型前提为正、负序阻抗相等且忽略电阻",
+        "「有效接地」的量化门槛 X0/X1 ≤ 3 属 IEEE Std 80 / DL/T 621 口径，"
+        "GB/T 50065-2011 正文未给数值判据，此处仅作提示",
+    ]
+    warnings: List[str] = []
+
+    if zt0 is None:
+        warnings.append(
+            "站内没有提供零序通路的中性点（主变 Yd / 中性点不接地），I_n = 0，"
+            "故障电流全部经接地网入地；应改按 4.2.1-2（不接地、谐振或高电阻接地）"
+            "的 120/I_g 且 ≤4Ω 校核。"
+        )
+    if ratio > 3.0:
+        warnings.append(
+            "Z0/Z1 = %.2f > 3：该点零序阻抗偏大，按上述口径已不属于有效接地系统，"
+            "请核对是否应走 4.2.1-2 路径。" % ratio
+        )
+    if in_ka > 0.9 * ik1:
+        warnings.append(
+            "I_n/I_k1 = %.1f%%：本站中性点几乎承担了全部故障电流，"
+            "入地电流很小，注意这是否与实际接线相符。" % (100.0 * in_ka / ik1)
+        )
+    if residual > 0.9 * ik1:
+        warnings.append(
+            "I_n/I_k1 只有 %.1f%%：本站主变中性点分流能力弱，"
+            "绝大部分故障电流要经接地网入地，I_G 会很大，接地电阻要求会非常苛刻。"
+            % (100.0 * in_ka / ik1)
+        )
+    if layout == "terminal" and in_ka < 0.95 * ik1:
+        warnings.append(
+            "选的是终端站，但算得本站中性点只承担 %.1f%% 的故障电流；"
+            "终端站通常 I_n ≈ I_k1，请核对短路电流与主变容量是否配套。"
+            % (100.0 * in_ka / ik1)
+        )
+
+    return InflowResult(
+        voltage_kv=u,
+        ik3_ka=ik3,
+        ik1_ka=ik1,
+        u_ph_kv=u_ph,
+        z1_ohm=z1,
+        z0_ohm=z0,
+        z0_z1=ratio,
+        zt0_ohm=zt0,
+        zs0_ohm=(
+            None
+            if zt0 is None or (zt0 - z0) <= z0 * 1e-9
+            else z0 * zt0 / (zt0 - z0)
+        ),
+        i0_ka=ik1 / 3.0,
+        in_ka=in_ka,
+        residual_ka=residual,
+        unit_ohm=tuple(branches),
+        layout=layout,
+        effective_grounding=ratio <= 3.0,
+        notes=tuple(notes),
+        warnings=tuple(warnings),
+    )
+
+
+def explain(res: InflowResult) -> str:
+    """给界面/计算书用的多行说明。"""
+    lines = [
+        "%g kV 母线，三相短路 I_k3 = %g kA，单相接地 I_k1 = %g kA（%s）"
+        % (res.voltage_kv, res.ik3_ka, res.ik1_ka, res.layout_label),
+        "",
+        "① 正序阻抗   Z1 = U_ph/I_k3 = %.4g/%.4g = %.4f Ω"
+        % (res.u_ph_kv, res.ik3_ka, res.z1_ohm),
+        "② 零序阻抗比 Z0/Z1 = 3·I_k3/I_k1 − 2 = %.4f" % res.z0_z1,
+        "③ 零序阻抗   Z0 = %.4f Ω" % res.z0_ohm,
+        "④ 零序电流   I_0 = I_k1/3 = %.4f kA" % res.i0_ka,
+    ]
+    if res.zt0_ohm is None:
+        lines.append("⑤ 中性点支路 Z_T0 = ∞（无零序通路）")
+        lines.append("⑥ I_n = 0 kA —— 全部 %.4f kA 经接地网入地" % res.residual_ka)
+    else:
+        lines.append("⑤ 中性点支路 Z_T0 = %.4f Ω（并联后）" % res.zt0_ohm)
+        lines.append(
+            "⑥ I_n = I_k1·Z0/Z_T0 = %.4f kA（占 I_k1 的 %.1f%%）"
+            % (res.in_ka, 100.0 * res.ratio)
+        )
+        lines.append(
+            "⑦ 入地对称电流原料 I_max − I_n = %.4f kA"
+            "（再乘分流系数 S_f1 与衰减系数 D_f 得 I_G）" % res.residual_ka
+        )
+    for w in res.warnings:
+        lines.append("! " + w)
+    return "\n".join(lines)
