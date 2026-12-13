@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """接地页预览图：系统简图（单线示意图）。
 
 变压器符号按主人给的 test.dwg 重画：
@@ -162,13 +162,14 @@ class SystemDiagram(QWidget):
         top = QPointF(cx, y_top)
         p.drawEllipse(top, TR, TR)
         self._wye(p, cx, y_top, TR)
-        p.setPen(pen_ink)
-        p.drawLine(QPointF(cx, y_hv), QPointF(cx, y_top - TR))   # 高压引线
 
         x_neu = cx - 2.4 * TR
         y_earth = 205.0
 
         if kind == "triple":
+            # 高压引线：母线 → 圆顶
+            p.setPen(pen_ink)
+            p.drawLine(QPointF(cx, y_hv), QPointF(cx, y_top - TR))
             bl = QPointF(cx - TR, y_top + 1.3 * TR)
             br = QPointF(cx + TR, y_top + 1.3 * TR)
             p.setPen(pen_ink)
@@ -208,7 +209,8 @@ class SystemDiagram(QWidget):
             p.setBrush(WHITE)
             p.drawEllipse(bot, TR, TR)
             self._delta(p, bot.x(), bot.y(), TR)
-            # 串接绕组弧线（自耦）
+            # 串接绕组弧线（自耦）：终点落在圆顶上方，作为高压引出点
+            arc_end = QPointF(cx, y_top - 1.414 * TR)
             p.setPen(QPen(INK, 1.6))
             path = QPainterPath()
             acx, acy, ar = cx - 20.0, y_top, TR * 1.5
@@ -222,6 +224,9 @@ class SystemDiagram(QWidget):
                 else:
                     path.lineTo(pt)
             p.drawPath(path)
+            # 高压引线只到弧线终点，不再直通圆顶
+            p.setPen(pen_ink)
+            p.drawLine(QPointF(cx, y_hv), arc_end)
             # 中压引出（右侧）+ 中压母线
             y_mv = y_top
             p.setPen(pen_bus)
@@ -246,7 +251,9 @@ class SystemDiagram(QWidget):
                 self._earth(p, x_neu, y_earth)
         else:  # double
             bot = QPointF(cx, y_top + 1.5 * TR)
+            # 高压引线：母线 → 圆顶
             p.setPen(pen_ink)
+            p.drawLine(QPointF(cx, y_hv), QPointF(cx, y_top - TR))
             p.setBrush(WHITE)
             p.drawEllipse(bot, TR, TR)
             self._delta(p, bot.x(), bot.y(), TR)
@@ -304,6 +311,7 @@ class SystemDiagram(QWidget):
         p.setPen(QPen(MUTED))
         p.setFont(_font(8.5))
         p.drawText(QPointF(rect.right() - 42, rect.bottom() - 4), "接地网")
+
 
 
 
