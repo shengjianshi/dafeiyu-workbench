@@ -68,9 +68,18 @@ class SystemImpedance:
     iters: int
 
 
-def star_branches(t: TripleTransformer, s_base: float = S_BASE_MVA) -> Tuple[float, float, float, float]:
-    """返回 (X_H, X_M, X_L, X_T)，标幺，已按台数并联。"""
+def star_branches(t: TripleTransformer, s_base: float = S_BASE_MVA,
+                   u_h_kv: Optional[float] = None) -> Tuple[float, float, float, float]:
+    """返回 (X_H, X_M, X_L, X_T)，标幺，已按台数并联。
+
+    u_h_kv 给定时把铭牌阻抗（额定电压基准）折算到 U_B = 平均额定电压基准：
+    x_B = x_N · (U_N/U_B)²。
+    """
     k = s_base / t.capacity_mva / 100.0 / float(t.count)
+    if u_h_kv:
+        ub = avg_voltage(u_h_kv)
+        if ub:
+            k *= (float(u_h_kv) / ub) ** 2
     x_h = (t.uk_hm + t.uk_hl - t.uk_ml) / 2.0 * k
     x_m = (t.uk_hm + t.uk_ml - t.uk_hl) / 2.0 * k
     x_l = (t.uk_hl + t.uk_ml - t.uk_hm) / 2.0 * k
@@ -331,7 +340,7 @@ def solve_system_impedance(
     mid_source=False 时只用高压侧两个电流解 X1H、X0H，
     中压侧系统电抗取 _NO_SOURCE（等效无穷大），中压母线故障电流由网络正算。
     """
-    x_h, x_m, x_l, x_t = star_branches(trafo)
+    x_h, x_m, x_l, x_t = star_branches(trafo, u_h_kv=u_h_kv)
 
     ib_h = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_h_kv))
     ib_m = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_m_kv))
@@ -459,6 +468,7 @@ __all__ = [
     "solve_auto",
     "forward_currents",
 ]
+
 
 
 

@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """三绕组 4→4 反推测试：正算→反推往返、边界与不自洽报错。"""
 import math
 
@@ -22,19 +22,20 @@ def _trafo(count=2):
 
 def test_star_branches():
     t = _trafo(count=2)
-    x_h, x_m, x_l, x_t = star_branches(t)
-    k = S_BASE_MVA / 180.0 / 100.0 / 2.0
+    x_h, x_m, x_l, x_t = star_branches(t, u_h_kv=220.0)
+    k = S_BASE_MVA / 180.0 / 100.0 / 2.0 * (220.0 / 230.0) ** 2
     assert x_h == pytest.approx((14 + 23 - 8) / 2 * k, rel=1e-12)
     assert x_m == pytest.approx((14 + 8 - 23) / 2 * k, rel=1e-12)
     assert x_l == pytest.approx((23 + 8 - 14) / 2 * k, rel=1e-12)
     assert x_t == pytest.approx(x_h + x_m, rel=1e-12)
-    assert x_t == pytest.approx(14 * S_BASE_MVA / 180.0 / 100.0 / 2.0, rel=1e-12)
+    assert x_t == pytest.approx(14 * S_BASE_MVA / 180.0 / 100.0 / 2.0
+                                * (220.0 / 230.0) ** 2, rel=1e-12)
 
 
 def test_roundtrip():
     """正算四个电流，再反推，应回到原系统阻抗。"""
     t = _trafo()
-    x_h, x_m, x_l, x_t = star_branches(t)
+    x_h, x_m, x_l, x_t = star_branches(t, u_h_kv=220.0)
     true = SystemImpedance(0.012, 0.020, 0.030, 0.045, x_h, x_m, x_l, x_t, 0)
     i3h, i1h, i3m, i1m = forward_currents(true, 220.0, 110.0)
 
@@ -48,7 +49,7 @@ def test_roundtrip():
 def test_roundtrip_second_case():
     """换一组系统阻抗与电压等级（110/35），同样往返一致。"""
     t = TripleTransformer(capacity_mva=120, uk_hm=10.5, uk_hl=17.5, uk_ml=6.5, count=1)
-    x_h, x_m, x_l, x_t = star_branches(t)
+    x_h, x_m, x_l, x_t = star_branches(t, u_h_kv=220.0)
     true = SystemImpedance(0.025, 0.060, 0.080, 0.120, x_h, x_m, x_l, x_t, 0)
     i3h, i1h, i3m, i1m = forward_currents(true, 110.0, 35.0)
     res = solve_system_impedance(i3h, i1h, i3m, i1m, 110.0, 35.0, t)
@@ -82,7 +83,7 @@ def test_bad_transformer_rejected():
 
 def _solved():
     t = _trafo()
-    x_h, x_m, x_l, x_t = star_branches(t)
+    x_h, x_m, x_l, x_t = star_branches(t, u_h_kv=220.0)
     true = SystemImpedance(0.012, 0.020, 0.030, 0.045, x_h, x_m, x_l, x_t, 0)
     i3h, i1h, i3m, i1m = forward_currents(true, 220.0, 110.0)
     return solve_system_impedance(i3h, i1h, i3m, i1m, 220.0, 110.0, t), i1h, i1m
@@ -127,7 +128,7 @@ def test_no_mid_source_degrades_to_2x2():
     from grounding.three_winding import _z0_high, _z0_mid
 
     t = _trafo()
-    x_h, x_m, x_l, x_t = star_branches(t)
+    x_h, x_m, x_l, x_t = star_branches(t, u_h_kv=220.0)
     ib_h = S_BASE_MVA / (math.sqrt(3) * avg_voltage(220.0))
     ib_m = S_BASE_MVA / (math.sqrt(3) * avg_voltage(110.0))
     x1h, x0h_t, x0m_t = 0.012, 0.020, 0.045
@@ -159,3 +160,5 @@ def test_sequence_voltages_sum_zero():
     assert abs(r.ua_sum_kv) < 1e-6
     assert r.ua1_kv > 0 > r.ua2_kv
     assert r.ua0_kv < 0
+
+

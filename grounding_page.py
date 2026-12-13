@@ -926,7 +926,7 @@ class GroundingPage(QWidget):
         self.two_grid.setVisible(False)
         self.three_grid.setVisible(True)
         d = self._detail
-        d["u_ph3"].setText("%.2f kV" % (u_h / 3 ** 0.5))
+        d["u_ph3"].setText("%.2f kV" % (avg_voltage(u_h) / 3 ** 0.5))
         d["i03"].setText("%.4f kA" % infl.i0_ka)
         d["rest3"].setText("%.4f kA" % (infl.ik1_ka - infl.i_z))
         d["share3"].setText("%.1f %%" % (100.0 * infl.i_z / infl.ik1_ka))
@@ -1184,6 +1184,7 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
 
 
 
