@@ -155,20 +155,21 @@ def test_ratio_above_three_warns_non_effective():
 
 
 def test_per_unit_system_impedances():
-    """草稿口径：S_B=100MVA，U_B 取故障侧标称电压；X_s0*=X⁰·X_T/(X_T−X⁰)。"""
+    """教材口径：S_B=100MVA、U_B=平均额定电压；X_T* 带 (U_N/U_B)²。"""
     res = compute(110.0, 40.0, 45.0,
                   [Transformer(capacity_mva=180, uk_percent=14, count=2)])
-    assert res.u_base_kv == 110.0
-    assert res.z_base_ohm == pytest.approx(121.0, rel=1e-12)
-    assert res.i_base_ka == pytest.approx(0.524864, rel=1e-5)
-    assert res.x1_pu == pytest.approx(0.0131216, rel=1e-4)
-    assert res.x0_pu == pytest.approx(0.0087478, rel=1e-4)
-    assert res.xt0_pu == pytest.approx(0.0388889, rel=1e-4)
-    assert res.xs0_pu == pytest.approx(0.011286, rel=1e-3)
-    # 标幺比值与有名值比值一致（0.6667）
-    assert res.x0_pu / res.x1_pu == pytest.approx(res.z0_z1, rel=1e-9)
-    # 草稿的显式分流式与有名值结果一致
-    assert res.in_pu_ka == pytest.approx(res.in_ka, rel=1e-6)
+    assert res.u_base_kv == 115.0
+    assert res.z_base_ohm == pytest.approx(132.25, rel=1e-12)
+    assert res.i_base_ka == pytest.approx(0.502041, rel=1e-5)
+    assert res.x1_pu == pytest.approx(0.012551, rel=1e-4)
+    assert res.x0_pu == pytest.approx(0.0083674, rel=1e-4)
+    assert res.xt0_pu == pytest.approx(0.035578, rel=1e-4)
+    assert res.xs0_pu == pytest.approx(0.010938, rel=1e-3)
+    # 标幺分流式的结果（平均额定电压口径）
+    assert res.in_pu_ka == pytest.approx(10.5817, rel=1e-3)
+    # 物理值（110 kV 基准）；两者相差 4.5%，来自平均额定电压的教材近似
+    assert res.in_ka == pytest.approx(10.1224, rel=1e-4)
+    assert res.in_pu_ka / res.in_ka == pytest.approx(1.0454, rel=1e-3)
 
 
 def test_avg_voltage_table():

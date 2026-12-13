@@ -264,10 +264,13 @@ class InflowResult:
 
     @property
     def xt0_pu(self) -> Optional[float]:
-        """主变零序电抗标幺值 X_T* = (U_k%/100)·(S_B/S_N)（含并联台数）。"""
-        if self.zt0_ohm is None or not self.voltage_kv:
+        """主变零序电抗标幺值 X_T* = (U_k%/100)·(S_B/S_N)·(U_N/U_B)²（含并联台数）。
+
+        zt0_ohm 是 U_N 基准的物理值，除以 Z_B = U_B²/S_B 就自动带上了 (U_N/U_B)²。
+        """
+        if self.zt0_ohm is None or not self.z_base_ohm:
             return None
-        return self.zt0_ohm * self.s_base_mva / (self.voltage_kv * self.voltage_kv)
+        return self.zt0_ohm / self.z_base_ohm
 
     @property
     def xs0_pu(self) -> Optional[float]:
@@ -411,9 +414,8 @@ def compute(
             % (100.0 * in_ka / ik1)
         )
 
-    # 基准电压取故障侧标称电压（不用平均额定电压）：输入的 I_k3/I_k1 是该电压下的实测值，
-    # 混用平均额定电压会让 X_T*（Uk% 归算）与 X_s1* 不同基准，I_n 偏 4% 左右。
-    u_base = float(u)
+    # 教材口径：U_B 取平均额定电压；X_T* 换算时多一步 (U_N/U_B)²（见 xt0_pu）
+    u_base = avg_voltage(u)
     i_base = S_BASE_MVA / (sqrt(3.0) * u_base)
     z_base = u_base * u_base / S_BASE_MVA
 
@@ -479,4 +481,6 @@ def explain(res: InflowResult) -> str:
     for w in res.warnings:
         lines.append("! " + w)
     return "\n".join(lines)
+
+
 

@@ -147,6 +147,7 @@ _DETAIL_ROWS = (
     ("i0", "I_0"),
     ("rest", "I_max − I_n"),
     ("share", "I_n / I_k1"),
+    ("in_phys", "I_n 物理校核"),
     ("ik3_pu", "I_k3*"),
     ("ik1_pu", "I_k1*"),
     ("x1_pu", "X_s1*（系统正序）"),
@@ -652,7 +653,7 @@ class GroundingPage(QWidget):
             ground_hv=levels[0] >= 110.0,
             ground_mv=bool(len(levels) >= 3 and levels[1] >= 110.0),
             ik1=kw["ik1_ka"],
-            in_=(None if res is None else res.in_ka),
+            in_=(None if res is None else (res.in_pu_ka if res.in_pu_ka is not None else res.in_ka)),
             trafo="%d×%g MVA" % (kw["count"], kw["capacity_mva"]),
             uk=kw["uk_percent"],
         )
@@ -670,7 +671,8 @@ class GroundingPage(QWidget):
             self.level_hint.setText("")
 
     def _show_result(self, res, results=()) -> None:
-        self.big.setText("%.2f" % res.in_ka)
+        shown = res.in_pu_ka if res.in_pu_ka is not None else res.in_ka
+        self.big.setText("%.2f" % shown)
         if res.effective_grounding:
             self.chip.setObjectName("gChip")
             self.chip.setText("有效接地")
@@ -691,6 +693,7 @@ class GroundingPage(QWidget):
         self._detail["i0"].setText("%.4f kA" % res.i0_ka)
         self._detail["rest"].setText("%.4f kA" % res.residual_ka)
         self._detail["share"].setText("%.1f %%" % (100.0 * res.ratio))
+        self._detail["in_phys"].setText("%.4f kA" % res.in_ka)
         self._detail["ik3_pu"].setText("—" if res.ik3_pu is None else "%.2f" % res.ik3_pu)
         self._detail["ik1_pu"].setText("—" if res.ik1_pu is None else "%.2f" % res.ik1_pu)
         self._detail["x1_pu"].setText("—" if res.x1_pu is None else "%.5f" % res.x1_pu)
@@ -701,10 +704,10 @@ class GroundingPage(QWidget):
 
         self.warn.setText("\n".join("！ " + w for w in res.warnings))
         self.note.setText(
-            "电抗统一用标幺值：S_B=100 MVA、U_B=%g kV（故障侧标称电压）；"
+            "电抗统一用标幺值（教材口径）：S_B=100 MVA、U_B=%g kV（平均额定电压），X_T*=(Uk%%/100)(S_B/S_N)(U_N/U_B)²；"
             "X_s1*=1/I_k3*（三相只看高压侧、主变不在正序路径），X_s0*=X⁰*·X_T*/(X_T*−X⁰*)，"
             "X_T*=(Uk%%/100)(S_B/S_N)，X_s0*=X⁰*·X_T*/(X_T*−X⁰*)。"
-            "I_n = I_k1·X_s0*/(X_s0*+X_T*)（= I_k1·X⁰*/X_T*，与实测电流一致）。"
+            "I_n = I_k1·X_s0*/(X_s0*+X_T*)；与 110 kV 基准的物理值差约 4.5%%（平均额定电压近似）。"
             % res.u_base_kv
         )
         if len(results) > 1:
@@ -717,7 +720,10 @@ class GroundingPage(QWidget):
             self.level_hint.setText("计算级别：%g kV（该组合只有这一级是有效接地）" % res.voltage_kv)
         else:
             self.level_hint.setText("")
-        self.msg.setText("已算：I_n = %.3f kA" % res.in_ka)
+        self.msg.setText("已算：I_n = %.3f kA（物理校核 %.3f kA）" % (shown, res.in_ka))
+
+
+
 
 
 
