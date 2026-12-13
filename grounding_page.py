@@ -293,6 +293,11 @@ class GroundingPage(QWidget):
 
         self.ik3 = self._spin(0.1, 200.0, 40.0, " kA", 2)
         self.ik1 = self._spin(0.1, 200.0, 45.0, " kA", 2)
+        self.ik1.setToolTip(
+            "该接线下的单相接地短路电流实测值。\n"
+            "改台数时请同步改成新接线的 I_k1——否则反推的系统零序 X_s0 会跟着变"
+            "（那不是系统阻抗变了，是输入没同步）。"
+        )
         lay.addLayout(self._row("三相短路电流 I<sub>k3</sub>", self.ik3))
         lay.addLayout(self._row("单相接地电流 I<sub>k1</sub>", self.ik1))
 
@@ -302,7 +307,11 @@ class GroundingPage(QWidget):
         self.count = QSpinBox()
         self.count.setRange(1, 8)
         self.count.setValue(2)
-        self.count.setToolTip("站内同型主变台数（并联）")
+        self.count.setToolTip(
+            "站内同型主变台数（并联）。\n"
+            "改台数时请把单相接地电流 I_k1 同步改成新接线下的实测值，"
+            "否则反推的系统零序 X_s0 会跟着变。"
+        )
         lay.addLayout(self._row("变压器台数", self.count))
 
         self.wiring = QComboBox()
