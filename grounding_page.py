@@ -451,7 +451,8 @@ class GroundingPage(QWidget):
 
         self.count_combo.currentIndexChanged.connect(self._on_count_changed)
         self.set_combo.currentIndexChanged.connect(self._on_set_changed)
-        for w in (self.ik3, self.ik1, self.capacity, self.uk, self.rn, self.zmanual,
+        for w in (self.ik3, self.ik1, self.ik3m, self.ik1m, self.capacity, self.uk,
+                  self.uk_hm, self.uk_hl, self.uk_ml, self.rn, self.zmanual,
                   self.sf1, self.sf2):
             w.valueChanged.connect(self._queue)
         self.count.valueChanged.connect(self._queue)
@@ -1249,6 +1250,7 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
 
 
 
