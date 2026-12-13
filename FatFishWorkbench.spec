@@ -1,4 +1,4 @@
-# -*- mode: python ; coding: utf-8 -*-
+﻿# -*- mode: python ; coding: utf-8 -*-
 """PyInstaller spec：大肥鱼工作台（Qt 原生分层渲染版，单文件）。
 
 形象改成 Qt 原生分层合成（pet_view.py）后不再需要 QtWebEngine，
@@ -12,7 +12,7 @@ a = Analysis(
     pathex=['clearance_calc', 'insulation_calc'],
     binaries=[],
     datas=datas,
-    hiddenimports=[],
+    hiddenimports=["grounding_docx"],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
@@ -44,3 +44,4 @@ exe = EXE(
     entitlements_file=None,
     icon=['assets/fatfish.ico'],
 )
+

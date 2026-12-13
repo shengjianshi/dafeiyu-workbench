@@ -1,4 +1,4 @@
-# -*- mode: python ; coding: utf-8 -*-
+﻿# -*- mode: python ; coding: utf-8 -*-
 """PyInstaller spec：大肥鱼工作台 · macOS 版（.app bundle）。
 
 和 Windows 的 dir spec 区别：
@@ -15,7 +15,7 @@ a = Analysis(
     binaries=[],
     datas=[('assets', 'assets'), ('clearance_calc', 'clearance_calc'),
            ('insulation_calc', 'insulation_calc')],
-    hiddenimports=[],
+    hiddenimports=["grounding_docx"],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
@@ -67,3 +67,4 @@ app = BUNDLE(
         'NSHumanReadableCopyright': 'GPL-3.0. Character: original design by Shangshan Wuxing, maid ver. ZipZipPipe; DeepSeek mark',
     },
 )
+

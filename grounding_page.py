@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import sys
+import time
 from pathlib import Path
 from typing import List, Optional
 
@@ -26,6 +27,7 @@ from PyQt5.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -77,6 +79,12 @@ QWidget#groundingPage QPushButton#backBtn {
 QWidget#groundingPage QPushButton#backBtn:hover {
     background: #F1F9F8; border-color: #7FC9C5; color: #1B3A38; }
 QWidget#groundingPage QPushButton#backBtn:pressed { background: #E3F4F2; }
+QWidget#groundingPage QPushButton#gTool {
+    background: #FFFFFF; border: 1px solid #BFDCD9; border-radius: 9px;
+    color: #006E6B; font-family: "Microsoft YaHei UI"; font-size: 10pt;
+    padding: 6px 16px; }
+QWidget#groundingPage QPushButton#gTool:hover { background: #EAF7F5; }
+QWidget#groundingPage QPushButton#gTool:pressed { background: #DCEEEC; }
 QWidget#groundingPage QFrame#gCard {
     background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 12px; }
 QWidget#groundingPage QScrollArea#gParamScroll,
@@ -294,9 +302,8 @@ class GroundingPage(QWidget):
         self.ik3 = self._spin(0.1, 200.0, 40.0, " kA", 2)
         self.ik1 = self._spin(0.1, 200.0, 45.0, " kA", 2)
         self.ik1.setToolTip(
-            "该接线下的单相接地短路电流实测值。\n"
-            "改台数时请同步改成新接线的 I_k1——否则反推的系统零序 X_s0 会跟着变"
-            "（那不是系统阻抗变了，是输入没同步）。"
+            "该接线下的单相接地实测电流。\n"
+            "改台数时要一起改，否则反推的系统零序会跟着变。"
         )
         lay.addLayout(self._row("三相短路电流 I<sub>k3</sub>", self.ik3))
         lay.addLayout(self._row("单相接地电流 I<sub>k1</sub>", self.ik1))
@@ -308,9 +315,8 @@ class GroundingPage(QWidget):
         self.count.setRange(1, 8)
         self.count.setValue(2)
         self.count.setToolTip(
-            "站内同型主变台数（并联）。\n"
-            "改台数时请把单相接地电流 I_k1 同步改成新接线下的实测值，"
-            "否则反推的系统零序 X_s0 会跟着变。"
+            "同型主变并联台数。\n"
+            "改台数时记得同步改单相接地电流 I_k1。"
         )
         lay.addLayout(self._row("变压器台数", self.count))
 
@@ -434,6 +440,15 @@ class GroundingPage(QWidget):
         next_step.setObjectName("gFormula")
         next_step.setWordWrap(True)
         lay.addWidget(next_step)
+
+        self.export_btn = QPushButton("导出计算书")
+        self.export_btn.setObjectName("gTool")
+        self.export_btn.setCursor(Qt.PointingHandCursor)
+        self.export_btn.clicked.connect(self._export_book)
+        btn_row = QHBoxLayout()
+        btn_row.addStretch(1)
+        btn_row.addWidget(self.export_btn)
+        lay.addLayout(btn_row)
 
         # 窗口压到最小高度时，结果区也要能滚，不然几行字会叠在一起
         scroll = QScrollArea()
@@ -643,6 +658,7 @@ class GroundingPage(QWidget):
             results.append(res)
         best = max(results, key=lambda r: r.in_ka)
         self._result = best
+        self._last_kw = kw
         self._results = results
         self._show_result(best, results)
         self._set_diagrams(kw, best)
@@ -655,6 +671,39 @@ class GroundingPage(QWidget):
             model = None if res is None else self._seq_model(res)
             self.pos_diagram.set_model(model)
             self.zero_diagram.set_model(model)
+
+    def _export_book(self) -> None:
+        """导出当前算例的 Word 计算书到桌面。"""
+        res = getattr(self, "_result", None)
+        kw = getattr(self, "_last_kw", None)
+        if res is None or not kw:
+            QMessageBox.information(self, "导出计算书", "先算出结果再导出。")
+            return
+        try:
+            from grounding_docx import build_calcbook
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "导出计算书", "导出模块未加载：%s" % exc)
+            return
+        params = dict(
+            u_n=res.voltage_kv,
+            ik3=kw["ik3_ka"],
+            ik1=kw["ik1_ka"],
+            count=kw["count"],
+            s_n=kw["capacity_mva"],
+            uk=kw["uk_percent"],
+            r_n=kw["neutral_resistor_ohm"],
+        )
+        desk = Path.home() / "Desktop"
+        target = desk if desk.is_dir() else Path.cwd()
+        name = "接地计算书_%gkV_%s.docx" % (res.voltage_kv, time.strftime("%Y%m%d_%H%M%S"))
+        path = target / name
+        try:
+            build_calcbook(res, params, str(path))
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "导出失败", "%s" % exc)
+            return
+        self.msg.setText("计算书已导出：%s" % path)
+        QMessageBox.information(self, "导出计算书", "已保存到：\n%s" % path)
 
     def _seq_model(self, res) -> dict:
         return dict(
@@ -753,6 +802,9 @@ class GroundingPage(QWidget):
         else:
             self.level_hint.setText("")
         self.msg.setText("已算：I_n = %.3f kA（物理校核 %.3f kA）" % (shown, res.in_ka))
+
+
+
 
 
 
