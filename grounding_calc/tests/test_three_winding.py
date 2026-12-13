@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """三绕组 4→4 反推测试：正算→反推往返、边界与不自洽报错。"""
 import math
 
@@ -123,21 +123,30 @@ def test_inflow_rejects_zero_current():
 
 
 def test_no_mid_source_degrades_to_2x2():
-    """中压侧无电源：只解 X1H/X0H，中压故障电流由网络正算。"""
+    """中压侧无电源（草稿口径）：正序 M 支路断开，零序两侧保留。"""
+    from grounding.three_winding import _z0_high, _z0_mid
+
     t = _trafo()
     x_h, x_m, x_l, x_t = star_branches(t)
     ib_h = S_BASE_MVA / (math.sqrt(3) * avg_voltage(220.0))
-    x1h, x0h = 0.012, 0.020
+    ib_m = S_BASE_MVA / (math.sqrt(3) * avg_voltage(110.0))
+    x1h, x0h_t, x0m_t = 0.012, 0.020, 0.045
+    x_t2 = x_h + x_m
+    z0h = _z0_high(x0h_t, x_h, x_m, x_l, x0m_t)
+    z0m = _z0_mid(x0m_t, x_h, x_m, x_l, x0h_t)
     i3h = ib_h / x1h
-    z0h = 1.0 / (1.0 / x0h + 1.0 / (x_h + x_l))
+    i3m = ib_m / (x1h + x_t2)
     i1h = 3.0 / (2.0 * x1h + z0h) * ib_h
+    i1m = 3.0 / (2.0 * (x1h + x_t2) + z0m) * ib_m
 
-    si = solve_system_impedance(i3h, i1h, 0.0, 0.0, 220.0, 110.0, t, mid_source=False)
+    si = solve_system_impedance(i3h, i1h, i3m, i1m, 220.0, 110.0, t, mid_source=False)
     assert si.x1_h == pytest.approx(x1h, rel=1e-9)
-    assert si.x0_h == pytest.approx(x0h, rel=1e-9)
-    assert si.x1_m > 1e8 and si.x0_m > 1e8
+    assert si.x1_m > 1e8
+    assert si.x0_h == pytest.approx(x0h_t, rel=1e-7)
+    assert si.x0_m == pytest.approx(x0m_t, rel=1e-7)
 
-    r = inflow_currents(si, 220.0, 110.0, i1h, 0.0)
-    assert r.fault_side == "M"
-    # 中压无电源时，中压母线故障电流全部经中压中性点
-    assert r.i_n_mv == pytest.approx(r.ik1_ka, rel=1e-9)
+    r = inflow_currents(si, 220.0, 110.0, i1h, i1m)
+    assert 0 < r.i_n_mv <= r.ik1_ka * 1.000001
+
+
+

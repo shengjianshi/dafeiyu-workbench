@@ -366,7 +366,7 @@ class GroundingPage(QWidget):
         tp.setSpacing(5)
         self.mid_source = QComboBox()
         self.mid_source.addItem("中压侧有电源（4→4 反推）", True)
-        self.mid_source.addItem("中压侧无电源（2→2 反推）", False)
+        self.mid_source.addItem("中压侧无电源（正序断开，零序保留）", False)
         tp.addLayout(self._row("中压侧电源", self.mid_source))
         self.ik3m = self._spin(0.1, 200.0, 40.0, " kA", 2)
         self.ik1m = self._spin(0.1, 200.0, 25.0, " kA", 2)
@@ -668,8 +668,9 @@ class GroundingPage(QWidget):
             self.three_panel.setVisible(is3)
         if hasattr(self, "uk_row"):
             self.uk_row.setVisible(not is3)
+        # 中压侧电流在两种模式下都要用：I_k1,M 解零序，I_k3,M 作校验
         if hasattr(self, "mid_curr_box"):
-            self.mid_curr_box.setVisible(bool(self.mid_source.currentData()))
+            self.mid_curr_box.setVisible(True)
 
     def _on_count_changed(self, *_args) -> None:
         self._fill_sets()
@@ -791,11 +792,10 @@ class GroundingPage(QWidget):
         try:
             si = solve_system_impedance(
                 kw["ik3_ka"], kw["ik1_ka"],
-                kw["ik3m_ka"] if mid else 0.0,
-                kw["ik1m_ka"] if mid else 0.0,
+                kw["ik3m_ka"],
+                kw["ik1m_ka"],
                 u_h, u_m, trafo, mid_source=mid)
-            infl = inflow_currents(si, u_h, u_m, kw["ik1_ka"],
-                                   kw["ik1m_ka"] if mid else 0.0,
+            infl = inflow_currents(si, u_h, u_m, kw["ik1_ka"], kw["ik1m_ka"],
                                    kw["sf1"], kw["sf2"])
         except ValueError as exc:
             self._set_diagrams(kw, None)
@@ -840,7 +840,7 @@ class GroundingPage(QWidget):
         d["x1h"].setText("%.5f" % si.x1_h)
         d["x0h"].setText("%.5f" % si.x0_h)
         d["x1m"].setText("∞" if si.x1_m > 1e8 else "%.5f" % si.x1_m)
-        d["x0m"].setText("∞" if si.x0_m > 1e8 else "%.5f" % si.x0_m)
+        d["x0m"].setText("%.5f" % si.x0_m)
         d["i_n_hv"].setText("%.4f kA" % infl.i_n_hv)
         d["i_n_mv"].setText("%.4f kA" % infl.i_n_mv)
         d["i_z"].setText("%.4f kA" % infl.i_z)
@@ -850,7 +850,7 @@ class GroundingPage(QWidget):
             warn.append("！ 三绕组星形等值中压支路 X_M = %.4f（负值），"
                         "由 Uk 组合决定，数学上成立但请在计算书里注明。" % si.x_m)
         if si.x1_m > 1e8:
-            warn.append("！ 中压侧按无电源处理：X1M、X0M 取无穷大，中压母线故障电流由网络正算。")
+            warn.append("！ 中压侧按无电源处理：正序 M 支路断开（X1M=∞），零序两侧仍保留（X0M 已解出）。")
         warn.append("！ 已遍历高压、中压两侧故障，取 I_G 较大者：%s侧"
                     % ("中压" if infl.fault_side == "M" else "高压"))
         self.warn.setText("\n".join(warn))
@@ -1062,6 +1062,7 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
 
 
 

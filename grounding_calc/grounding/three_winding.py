@@ -232,11 +232,6 @@ def inflow_currents(si: SystemImpedance, u_h_kv: float, u_m_kv: float,
     """
     ib_h = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_h_kv))
     ib_m = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_m_kv))
-    no_mid = si.x1_m > 1e8
-    if no_mid:
-        z1f_m = _z1f(si.x1_m, si.x_t, si.x1_h)
-        z0_m = _z0_mid(si.x0_m, si.x_h, si.x_m, si.x_l, si.x0_h)
-        ik1_m_ka = 3.0 / (2.0 * z1f_m + z0_m) * ib_m
     best: Optional[ThreeInflow] = None
     for side, ik1 in (("H", ik1_h_ka), ("M", ik1_m_ka)):
         if ik1 <= 0:
@@ -279,14 +274,23 @@ def solve_system_impedance(
             raise ThreeSolveError("%s 必须大于 0" % name)
 
     if not mid_source:
-        # ── 中压侧无电源：X1H = 1/I_k3,H，X0H 由高压侧单相电流解 ──
+        # ── 中压侧无源（草稿口径）：正序 M 支路断开，零序两侧仍保留 ──
+        #    I_k3,H = 1/X1H           → X1H
+        #    I_k3,M = 1/(X1H + X_T)   → 校验
+        #    I_k1,H = 3/(2X1H + X0H∥[X_H + X_L∥(X_M+X0M)])
+        #    I_k1,M = 3/(2(X1H+X_T) + X0M∥[X_M + X_L∥(X_H+X0H)])
         x1h = 1.0 / i3h
-        g0h = 3.0 / i1h - 2.0 * x1h
-        branch = x_h + x_l          # X0M → ∞ 时，高压母线零序只剩 X_H + X_L
-        if g0h <= 0 or branch <= g0h:
-            raise ThreeSolveError("零序反推无正解：高压侧数据与变压器阻抗不匹配")
-        x0h = g0h * branch / (branch - g0h)
-        return SystemImpedance(x1_h=x1h, x0_h=x0h, x1_m=_NO_SOURCE, x0_m=_NO_SOURCE,
+        z1f_h = x1h
+        z1f_m = x1h + x_t
+        i1m_pu = ik1_m_ka / ib_m if ik1_m_ka else 0.0
+        if i1m_pu <= 0:
+            raise ThreeSolveError("中压侧无源时仍需输入 I_k1,M（零序网要用）")
+        g0h = 3.0 / i1h - 2.0 * z1f_h
+        g0m = 3.0 / i1m_pu - 2.0 * z1f_m
+        if g0h <= 0 or g0m <= 0:
+            raise ThreeSolveError("零序反推无正解：单相接地电流与三相短路电流不匹配")
+        x0h, x0m = _solve_zero(g0h, g0m, x_h, x_m, x_l)
+        return SystemImpedance(x1_h=x1h, x0_h=x0h, x1_m=_NO_SOURCE, x0_m=x0m,
                                x_h=x_h, x_m=x_m, x_l=x_l, x_t=x_t, iters=0)
 
     i3m = ik3_m_ka / ib_m
