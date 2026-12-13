@@ -1,0 +1,79 @@
+# -*- coding: utf-8 -*-
+"""三绕组 4→4 反推测试：正算→反推往返、边界与不自洽报错。"""
+import math
+
+import pytest
+
+from grounding.inflow import S_BASE_MVA, avg_voltage
+from grounding.three_winding import (
+    SystemImpedance,
+    ThreeSolveError,
+    TripleTransformer,
+    forward_currents,
+    solve_system_impedance,
+    star_branches,
+)
+
+
+def _trafo(count=2):
+    return TripleTransformer(capacity_mva=180, uk_hm=14, uk_hl=23, uk_ml=8, count=count)
+
+
+def test_star_branches():
+    t = _trafo(count=2)
+    x_h, x_m, x_l, x_t = star_branches(t)
+    k = S_BASE_MVA / 180.0 / 100.0 / 2.0
+    assert x_h == pytest.approx((14 + 23 - 8) / 2 * k, rel=1e-12)
+    assert x_m == pytest.approx((14 + 8 - 23) / 2 * k, rel=1e-12)
+    assert x_l == pytest.approx((23 + 8 - 14) / 2 * k, rel=1e-12)
+    assert x_t == pytest.approx(x_h + x_m, rel=1e-12)
+    assert x_t == pytest.approx(14 * S_BASE_MVA / 180.0 / 100.0 / 2.0, rel=1e-12)
+
+
+def test_roundtrip():
+    """正算四个电流，再反推，应回到原系统阻抗。"""
+    t = _trafo()
+    x_h, x_m, x_l, x_t = star_branches(t)
+    true = SystemImpedance(0.012, 0.020, 0.030, 0.045, x_h, x_m, x_l, x_t, 0)
+    i3h, i1h, i3m, i1m = forward_currents(true, 220.0, 110.0)
+
+    res = solve_system_impedance(i3h, i1h, i3m, i1m, 220.0, 110.0, t)
+    assert res.x1_h == pytest.approx(0.012, rel=1e-9)
+    assert res.x0_h == pytest.approx(0.020, rel=1e-9)
+    assert res.x1_m == pytest.approx(0.030, rel=1e-9)
+    assert res.x0_m == pytest.approx(0.045, rel=1e-9)
+
+
+def test_roundtrip_second_case():
+    """换一组系统阻抗与电压等级（110/35），同样往返一致。"""
+    t = TripleTransformer(capacity_mva=120, uk_hm=10.5, uk_hl=17.5, uk_ml=6.5, count=1)
+    x_h, x_m, x_l, x_t = star_branches(t)
+    true = SystemImpedance(0.025, 0.060, 0.080, 0.120, x_h, x_m, x_l, x_t, 0)
+    i3h, i1h, i3m, i1m = forward_currents(true, 110.0, 35.0)
+    res = solve_system_impedance(i3h, i1h, i3m, i1m, 110.0, 35.0, t)
+    assert res.x1_h == pytest.approx(0.025, rel=1e-8)
+    assert res.x0_h == pytest.approx(0.060, rel=1e-8)
+    assert res.x1_m == pytest.approx(0.080, rel=1e-8)
+    assert res.x0_m == pytest.approx(0.120, rel=1e-8)
+
+
+def test_rejects_non_positive_inputs():
+    t = _trafo()
+    with pytest.raises(ThreeSolveError):
+        solve_system_impedance(0.0, 20.0, 25.0, 30.0, 220.0, 110.0, t)
+    with pytest.raises(ThreeSolveError):
+        solve_system_impedance(24.0, -1.0, 25.0, 30.0, 220.0, 110.0, t)
+
+
+def test_inconsistent_data_raises():
+    """两条母线数据互相矛盾（一个说系统很强、一个说系统很弱）→ 报错。"""
+    t = _trafo()
+    with pytest.raises(ThreeSolveError):
+        solve_system_impedance(60.0, 5.0, 8.0, 200.0, 220.0, 110.0, t)
+
+
+def test_bad_transformer_rejected():
+    with pytest.raises(ValueError):
+        TripleTransformer(capacity_mva=0, uk_hm=14, uk_hl=23, uk_ml=8)
+    with pytest.raises(ValueError):
+        TripleTransformer(capacity_mva=180, uk_hm=-14, uk_hl=23, uk_ml=8)

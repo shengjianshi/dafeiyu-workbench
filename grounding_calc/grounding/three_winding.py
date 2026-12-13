@@ -1,0 +1,242 @@
+# -*- coding: utf-8 -*-
+"""三绕组 / 三电压等级：4 个短路电流反推两侧系统正序、零序电抗。
+
+模型（标幺，S_B = 100 MVA，各侧 U_B 取平均额定电压）：
+
+    高压母线 H、中压母线 M，T 侧（低压）无电源、按 delta 处理。
+
+正序（E = 1）：
+    I_k3,H* = 1 / [ X1H ∥ (X_T + X1M) ]
+    I_k3,M* = 1 / [ X1M ∥ (X_T + X1H) ]
+
+零序（高、中压中性点接地，低压 delta，星点经 X_L 接地）：
+    Z0H = X0H ∥ [ X_H + (X_L ∥ (X_M + X0M)) ]
+    Z0M = X0M ∥ [ X_M + (X_L ∥ (X_H + X0H)) ]
+    I_k1* = 3 / (2·Z1F + Z0)
+
+三绕组星形等值（由三个短路电压百分数换算，含台数）：
+    X_H = (Uk_hm + Uk_hl − Uk_ml)/2 · S_B/S_N/100 / N
+    X_M = (Uk_hm + Uk_ml − Uk_hl)/2 · S_B/S_N/100 / N
+    X_L = (Uk_hl + Uk_ml − Uk_hm)/2 · S_B/S_N/100 / N
+    X_T = X_H + X_M = Uk_hm · S_B/S_N/100 / N
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import List, Optional, Tuple
+
+from .inflow import S_BASE_MVA, avg_voltage
+
+
+class ThreeSolveError(ValueError):
+    """4 个短路电流不自洽，反推不出正的系统阻抗。"""
+
+
+@dataclass(frozen=True)
+class TripleTransformer:
+    """三绕组（含自耦）主变；Uk 为三个短路电压百分数。"""
+
+    capacity_mva: float
+    uk_hm: float
+    uk_hl: float
+    uk_ml: float
+    count: int = 1
+    wiring: str = "YNy0d11"
+
+    def __post_init__(self) -> None:
+        for name, value in (("容量", self.capacity_mva), ("Uk_hm", self.uk_hm),
+                            ("Uk_hl", self.uk_hl), ("Uk_ml", self.uk_ml)):
+            if value <= 0:
+                raise ValueError("%s 必须大于 0，收到 %g" % (name, value))
+        if self.count < 1:
+            raise ValueError("台数至少为 1")
+
+
+@dataclass(frozen=True)
+class SystemImpedance:
+    """反推结果（标幺）。"""
+
+    x1_h: float
+    x0_h: float
+    x1_m: float
+    x0_m: float
+    x_h: float
+    x_m: float
+    x_l: float
+    x_t: float
+    iters: int
+
+
+def star_branches(t: TripleTransformer, s_base: float = S_BASE_MVA) -> Tuple[float, float, float, float]:
+    """返回 (X_H, X_M, X_L, X_T)，标幺，已按台数并联。"""
+    k = s_base / t.capacity_mva / 100.0 / float(t.count)
+    x_h = (t.uk_hm + t.uk_hl - t.uk_ml) / 2.0 * k
+    x_m = (t.uk_hm + t.uk_ml - t.uk_hl) / 2.0 * k
+    x_l = (t.uk_hl + t.uk_ml - t.uk_hm) / 2.0 * k
+    x_t = x_h + x_m
+    return x_h, x_m, x_l, x_t
+
+
+def _par(*vals: float) -> float:
+    return 1.0 / sum(1.0 / v for v in vals)
+
+
+def _z1f(a: float, t: float, b: float) -> float:
+    """X1H ∥ (X_T + X1M)。"""
+    return _par(a, t + b)
+
+
+def _z0_high(x0h: float, x_h: float, x_m: float, x_l: float, x0m: float) -> float:
+    """高压母线看进去的零序等值。"""
+    inner = _par(x_l, x_m + x0m)
+    return _par(x0h, x_h + inner)
+
+
+def _z0_mid(x0m: float, x_h: float, x_m: float, x_l: float, x0h: float) -> float:
+    """中压母线看进去的零序等值。"""
+    inner = _par(x_l, x_h + x0h)
+    return _par(x0m, x_m + inner)
+
+
+def _solve2(func, x0: Tuple[float, float], tol: float = 1e-12,
+            max_iter: int = 300) -> Tuple[float, float, int]:
+    """二维牛顿（数值雅可比 + 线搜索），返回解与迭代次数。"""
+    x = [max(1e-9, float(x0[0])), max(1e-9, float(x0[1]))]
+    f = func(x[0], x[1])
+    for it in range(1, max_iter + 1):
+        if max(abs(f[0]), abs(f[1])) < tol:
+            return x[0], x[1], it
+        h = 1e-7 * max(1.0, abs(x[0])), 1e-7 * max(1.0, abs(x[1]))
+        f1 = func(x[0] + h[0], x[1])
+        f2 = func(x[0], x[1] + h[1])
+        j11 = (f1[0] - f[0]) / h[0]
+        j12 = (f1[1] - f[0]) / h[1]
+        j21 = (f2[0] - f[1]) / h[0]
+        j22 = (f2[1] - f[1]) / h[1]
+        det = j11 * j22 - j12 * j21
+        if abs(det) < 1e-18:
+            break
+        dx = (f[0] * j22 - f[1] * j12) / det
+        dy = (j11 * f[1] - j21 * f[0]) / det
+        alpha = 1.0
+        moved = False
+        for _ in range(40):
+            nx, ny = x[0] - alpha * dx, x[1] - alpha * dy
+            if nx > 1e-9 and ny > 1e-9:
+                nf = func(nx, ny)
+                if (max(abs(nf[0]), abs(nf[1]))
+                        < max(abs(f[0]), abs(f[1])) * (1.0 - 1e-3 * alpha)
+                        or max(abs(nf[0]), abs(nf[1])) < tol):
+                    x, f = [nx, ny], nf
+                    moved = True
+                    break
+            alpha *= 0.5
+        if not moved:
+            break
+    raise ThreeSolveError("反推不收敛：4 个短路电流可能不自洽")
+
+
+def _solve_positive(p: float, q: float, t: float) -> Tuple[float, float]:
+    """正序解析迭代：由 P(t+b)=a(t+b)、Q(t+a)=b(t+a) 交替解。
+
+    P = 1/I_k3,H*，Q = 1/I_k3,M*，t = X_T。
+    """
+    a, b = max(p, 1e-6), max(q, 1e-6)
+    for _ in range(500):
+        denom_b = t + b - p
+        denom_a = t + a - q
+        if denom_b <= 1e-9 or denom_a <= 1e-9:
+            raise ThreeSolveError("正序反推无正解：两侧三相短路电流与变压器阻抗不匹配")
+        na = p * (t + b) / denom_b
+        nb = q * (t + a) / denom_a
+        if abs(na - a) < 1e-14 and abs(nb - b) < 1e-14:
+            return na, nb
+        a, b = na, nb
+    raise ThreeSolveError("正序反推不收敛：短路电流数据可能不自洽")
+
+
+def _solve_zero(g0h: float, g0m: float, x_h: float, x_m: float,
+                x_l: float) -> Tuple[float, float]:
+    """零序闭式交替：
+
+        z0h 目标值固定为 g0h = 3/I_k1,H* − 2·Z1F_H，且 z0h = x0h ∥ A，
+        故 x0h = g0h·A/(A − g0h)，A = X_H + (X_L ∥ (X_M + x0m))；
+        中压侧同理。两式交替迭代到收敛。
+    """
+    x0h, x0m = g0h * 1.5, g0m * 1.5
+    for _ in range(2000):
+        a_side = x_h + _par(x_l, x_m + x0m)
+        if a_side <= g0h:
+            raise ThreeSolveError("零序反推无正解：高压侧数据不自洽（X0H 需要为负）")
+        n0h = g0h * a_side / (a_side - g0h)
+        b_side = x_m + _par(x_l, x_h + n0h)
+        if b_side <= g0m:
+            raise ThreeSolveError("零序反推无正解：中压侧数据不自洽（X0M 需要为负）")
+        n0m = g0m * b_side / (b_side - g0m)
+        # 阻尼，避免两侧来回振荡
+        n0h = 0.5 * (x0h + n0h)
+        n0m = 0.5 * (x0m + n0m)
+        if abs(n0h - x0h) < 1e-15 and abs(n0m - x0m) < 1e-15:
+            return n0h, n0m
+        x0h, x0m = n0h, n0m
+    raise ThreeSolveError("零序反推不收敛：两侧单相接地电流可能不自洽")
+
+
+def solve_system_impedance(
+    ik3_h_ka: float, ik1_h_ka: float, ik3_m_ka: float, ik1_m_ka: float,
+    u_h_kv: float, u_m_kv: float, trafo: TripleTransformer,
+) -> SystemImpedance:
+    """4 输入（两条母线的三相/单相电流）→ 4 输出（两侧系统 X1、X0）。"""
+    x_h, x_m, x_l, x_t = star_branches(trafo)
+
+    ib_h = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_h_kv))
+    ib_m = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_m_kv))
+    i3h = ik3_h_ka / ib_h
+    i3m = ik3_m_ka / ib_m
+    i1h = ik1_h_ka / ib_h
+    i1m = ik1_m_ka / ib_m
+    for name, value in (("I_k3,H", i3h), ("I_k1,H", i1h), ("I_k3,M", i3m), ("I_k1,M", i1m)):
+        if value <= 0:
+            raise ThreeSolveError("%s 必须大于 0" % name)
+
+    # ── ① 正序：两个三相短路方程（解析迭代）──
+    a, b = _solve_positive(1.0 / i3h, 1.0 / i3m, x_t)
+    z1f_h = _z1f(a, x_t, b)
+    z1f_m = _z1f(b, x_t, a)
+
+    # ── ② 零序：闭式交替迭代 ──
+    g0h = 3.0 / i1h - 2.0 * z1f_h
+    g0m = 3.0 / i1m - 2.0 * z1f_m
+    if g0h <= 0 or g0m <= 0:
+        raise ThreeSolveError("零序反推无正解：单相接地电流与三相短路电流不匹配")
+    x0h, x0m = _solve_zero(g0h, g0m, x_h, x_m, x_l)
+
+    return SystemImpedance(x1_h=a, x0_h=x0h, x1_m=b, x0_m=x0m,
+                           x_h=x_h, x_m=x_m, x_l=x_l, x_t=x_t, iters=0)
+
+
+def forward_currents(si: SystemImpedance, u_h_kv: float, u_m_kv: float) -> Tuple[float, float, float, float]:
+    """由系统阻抗正算四个短路电流（kA），用于校验反推。"""
+    ib_h = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_h_kv))
+    ib_m = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_m_kv))
+    z1f_h = _z1f(si.x1_h, si.x_t, si.x1_m)
+    z1f_m = _z1f(si.x1_m, si.x_t, si.x1_h)
+    z0h = _z0_high(si.x0_h, si.x_h, si.x_m, si.x_l, si.x0_m)
+    z0m = _z0_mid(si.x0_m, si.x_h, si.x_m, si.x_l, si.x0_h)
+    i3h = 1.0 / z1f_h * ib_h
+    i3m = 1.0 / z1f_m * ib_m
+    i1h = 3.0 / (2.0 * z1f_h + z0h) * ib_h
+    i1m = 3.0 / (2.0 * z1f_m + z0m) * ib_m
+    return i3h, i1h, i3m, i1m
+
+
+__all__ = [
+    "TripleTransformer",
+    "SystemImpedance",
+    "ThreeSolveError",
+    "star_branches",
+    "solve_system_impedance",
+    "forward_currents",
+]
+
