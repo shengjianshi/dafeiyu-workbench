@@ -183,6 +183,68 @@ def _solve_zero(g0h: float, g0m: float, x_h: float, x_m: float,
     raise ThreeSolveError("零序反推不收敛：两侧单相接地电流可能不自洽")
 
 
+@dataclass(frozen=True)
+class ThreeInflow:
+    """某侧故障下的入地电流链（全部 kA）。"""
+
+    fault_side: str            # "H" / "M"
+    ik1_ka: float
+    i0_ka: float               # 故障点零序电流 I_k1/3
+    i_n_hv: float              # 变压器高压绕组中性点电流
+    i_n_mv: float              # 变压器中压绕组中性点电流
+    i_z: float                 # 两侧合成（有名值相减）
+    ig_ka: float               # I_g
+    ig_ground_ka: float        # I_G = D_f·I_g
+
+
+def _fault_zero(si: SystemImpedance, fault: str, i1_pu: float) -> Tuple[float, float]:
+    """给故障侧与单相电流标幺，返回 (I_HV0, I_MV0) 标幺。"""
+    i0 = i1_pu / 3.0
+    if fault == "H":
+        z0 = _z0_high(si.x0_h, si.x_h, si.x_m, si.x_l, si.x0_m)
+        u_f = i0 * z0
+        inner = _par(si.x_l, si.x_m + si.x0_m)
+        u_n = u_f * inner / (si.x_h + inner)
+        i_h0 = (u_f - u_n) / si.x_h
+        u_m = u_n * si.x0_m / (si.x_m + si.x0_m)
+        i_m0 = (u_n - u_m) / si.x_m
+        return i_h0, i_m0
+    if fault == "M":
+        z0 = _z0_mid(si.x0_m, si.x_h, si.x_m, si.x_l, si.x0_h)
+        u_f = i0 * z0
+        inner = _par(si.x_l, si.x_h + si.x0_h)
+        u_n = u_f * inner / (si.x_m + inner)
+        i_m0 = (u_f - u_n) / si.x_m
+        u_h = u_n * si.x0_h / (si.x_h + si.x0_h)
+        i_h0 = (u_n - u_h) / si.x_h
+        return i_h0, i_m0
+    raise ValueError("fault 只能是 'H' 或 'M'")
+
+
+def inflow_currents(si: SystemImpedance, u_h_kv: float, u_m_kv: float,
+                    ik1_h_ka: float, ik1_m_ka: float,
+                    sf1: float = 0.5, sf2: float = 0.9) -> ThreeInflow:
+    """遍历高压、中压两侧故障，取 I_G 较大的一套。"""
+    ib_h = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_h_kv))
+    ib_m = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_m_kv))
+    best: Optional[ThreeInflow] = None
+    for side, ik1 in (("H", ik1_h_ka), ("M", ik1_m_ka)):
+        if ik1 <= 0:
+            raise ValueError("故障侧单相接地电流必须大于 0")
+        i1_pu = ik1 / (ib_h if side == "H" else ib_m)
+        i_h0, i_m0 = _fault_zero(si, side, i1_pu)
+        i_n_hv = 3.0 * i_h0 * ib_h
+        i_n_mv = 3.0 * i_m0 * ib_m
+        i_z = abs(i_n_hv - i_n_mv)
+        ig = max((ik1 - i_z) * sf1, i_z * sf2)
+        item = ThreeInflow(fault_side=side, ik1_ka=ik1, i0_ka=ik1 / 3.0,
+                           i_n_hv=i_n_hv, i_n_mv=i_n_mv, i_z=i_z,
+                           ig_ka=ig, ig_ground_ka=ig)
+        if best is None or item.ig_ground_ka > best.ig_ground_ka:
+            best = item
+    return best
+
+
 def solve_system_impedance(
     ik3_h_ka: float, ik1_h_ka: float, ik3_m_ka: float, ik1_m_ka: float,
     u_h_kv: float, u_m_kv: float, trafo: TripleTransformer,

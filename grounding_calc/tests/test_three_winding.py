@@ -10,6 +10,7 @@ from grounding.three_winding import (
     ThreeSolveError,
     TripleTransformer,
     forward_currents,
+    inflow_currents,
     solve_system_impedance,
     star_branches,
 )
@@ -77,3 +78,45 @@ def test_bad_transformer_rejected():
         TripleTransformer(capacity_mva=0, uk_hm=14, uk_hl=23, uk_ml=8)
     with pytest.raises(ValueError):
         TripleTransformer(capacity_mva=180, uk_hm=-14, uk_hl=23, uk_ml=8)
+
+
+def _solved():
+    t = _trafo()
+    x_h, x_m, x_l, x_t = star_branches(t)
+    true = SystemImpedance(0.012, 0.020, 0.030, 0.045, x_h, x_m, x_l, x_t, 0)
+    i3h, i1h, i3m, i1m = forward_currents(true, 220.0, 110.0)
+    return solve_system_impedance(i3h, i1h, i3m, i1m, 220.0, 110.0, t), i1h, i1m
+
+
+def test_inflow_chain_picks_larger_side():
+    """遍历两侧故障，取 I_G 较大者；算例中中压侧故障占优。"""
+    si, i1h, i1m = _solved()
+    r = inflow_currents(si, 220.0, 110.0, i1h, i1m, 0.5, 0.9)
+    assert r.fault_side == "M"
+    assert r.i_z < r.ik1_ka
+    assert r.ig_ground_ka == pytest.approx(
+        max((r.ik1_ka - r.i_z) * 0.5, r.i_z * 0.9), rel=1e-12)
+
+
+def test_inflow_zero_sequence_kcl():
+    """零序网 KCL：故障侧绕组电流 = 低压支路 + 另一侧绕组。"""
+    from grounding import three_winding as tw
+    import math
+    si, i1h, i1m = _solved()
+    ib_h = S_BASE_MVA / (math.sqrt(3) * avg_voltage(220.0))
+    ib_m = S_BASE_MVA / (math.sqrt(3) * avg_voltage(110.0))
+    r = inflow_currents(si, 220.0, 110.0, i1h, i1m)
+    i_h0 = r.i_n_hv / 3.0 / ib_h
+    i_m0 = r.i_n_mv / 3.0 / ib_m
+    z0 = tw._z0_mid(si.x0_m, si.x_h, si.x_m, si.x_l, si.x0_h)
+    u_f = (r.ik1_ka / 3.0 / ib_m) * z0
+    inner = tw._par(si.x_l, si.x_h + si.x0_h)
+    u_n = u_f * inner / (si.x_m + inner)
+    i_l0 = u_n / si.x_l
+    assert i_m0 == pytest.approx(i_l0 + i_h0, rel=1e-9)
+
+
+def test_inflow_rejects_zero_current():
+    si, i1h, i1m = _solved()
+    with pytest.raises(ValueError):
+        inflow_currents(si, 220.0, 110.0, 0.0, i1m)
