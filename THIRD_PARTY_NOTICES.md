@@ -14,7 +14,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 文件 | `neutral` / `sleep` / `pout` / `angry` / `smile` / `shy` / `sigh` / `bowl` / `hide`（九态，724×1140 透明 PNG，同一画框）+ `blink` 眨眼帧 |
+| 文件 | `neutral` / `sleep` / `pout` / `angry` / `smile` / `shy` / `sigh` / `bowl`（八态，724×1400 透明 PNG，同一画框）+ `blink` 眨眼帧 |
 | 形象作者 | B 站 UP **「ZipZipPipe」**、**「这个刀子真甜」** |
 | 表情差分 | 在上述立绘上用 即梦（Seedream 5.5）的「智能改图 / 局部重绘」生成，只重绘眼睛与嘴，其余像素保持原样 |
 | 处理 | 去白底、裁掉平台水印、统一归一化到同一画框；眨眼帧由 neutral 与 sleep 的眼睛区域合成 |

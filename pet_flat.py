@@ -46,8 +46,6 @@ WORD_TO_STATE = {
     "shy": "shy",
     "sigh": "sigh",
     "sorry": "sigh",
-    "hide": "hide",
-    "autism": "hide",
 }
 
 BREATH_PERIOD = 4.0
@@ -63,7 +61,7 @@ SLEEP_BREATH_AMPLITUDE = 0.012
 FADE = 0.18          # 只换脸的表情：短淡化
 CHAR_H = 1039         # 画布 724×1400 里人物主体的实际高度（缩放基准）
 # 各状态内容顶端离画布顶的距离不同（扣盆那张头顶多一只盆），气泡要按各自的内容高度贴
-CONTENT_H = {"hide": 1109}
+CONTENT_H = {}
 CONTENT_H_DEFAULT = 1041
 FADE_POSE = 0.48     # 换姿态（端碗 / 扣盆 / 睡着）用长一点的淡化，避免生硬跳帧
 BUBBLE_CPS = 26
@@ -99,7 +97,7 @@ class FlatPetWidget(QWidget):
         self._bboxes: dict[str, tuple[float, float, float, float]] = {}
 
         try:
-            for name in ("neutral", "sleep", "pout", "angry", "smile", "bowl", "shy", "sigh", "hide", "blink"):
+            for name in ("neutral", "sleep", "pout", "angry", "smile", "bowl", "shy", "sigh", "blink"):
                 p = self._pack / f"{name}.png"
                 if not p.exists():
                     continue
@@ -145,7 +143,7 @@ class FlatPetWidget(QWidget):
         self._prev = self._state
         self._switch_t0 = now
         # 姿态变化（端碗 / 扣盆 / 睡着）淡化久一点，纯换脸用短的
-        pose = {"bowl", "sleep", "hide"}
+        pose = {"bowl", "sleep"}
         self._fade = FADE_POSE if (name in pose or self._state in pose) else FADE
         self._state = name
         self.update()
