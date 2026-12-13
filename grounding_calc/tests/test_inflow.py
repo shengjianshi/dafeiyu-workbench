@@ -29,10 +29,10 @@ def test_two_unit_220kv():
     assert res.z0_z1 == pytest.approx(2.0 / 3.0, rel=1e-9)
     assert res.z0_ohm == pytest.approx(2.11695, rel=1e-5)
     assert res.zt0_ohm == pytest.approx(18.8222, rel=1e-5)
-    assert res.in_ka == pytest.approx(5.0612, rel=1e-5)
-    assert res.residual_ka == pytest.approx(45.0 - 5.0612, rel=1e-5)
-    assert res.ratio == pytest.approx(0.11247, rel=1e-3)
-    assert res.zs0_ohm == pytest.approx(2.3853, rel=1e-3)
+    assert res.in_ka == pytest.approx(4.7916, rel=1e-4)
+    assert res.residual_ka == pytest.approx(45.0 - 4.7916, rel=1e-4)
+    assert res.ratio == pytest.approx(0.10648, rel=1e-3)
+    assert res.zs0_ohm == pytest.approx(2.2432, rel=1e-3)
     assert res.i0_ka == pytest.approx(15.0, rel=1e-12)
     assert res.effective_grounding is True
 
@@ -45,15 +45,22 @@ def test_single_unit_zt_matches_formula():
         ik1_ka=45.0,
     )
     assert res.zt0_ohm == pytest.approx(37.6444, rel=1e-5)
-    assert res.in_ka == pytest.approx(45.0 * 2.11695 / 37.6444, rel=1e-5)
+    assert res.in_ka == pytest.approx(2.5307, rel=1e-4)
 
 
-def test_count_parallel_equals_one_big_unit():
-    """两台 180 MVA 并联，等价于一台 360 MVA（Uk 相同、同一电压等级）。"""
-    a = compute(transformers=[Transformer(capacity_mva=180, uk_percent=14, count=2)], **_kv220())
-    b = compute(transformers=[Transformer(capacity_mva=360, uk_percent=14, count=1)], **_kv220())
-    assert a.zt0_ohm == pytest.approx(b.zt0_ohm, rel=1e-12)
-    assert a.in_ka == pytest.approx(b.in_ka, rel=1e-12)
+def test_more_units_increase_in_without_doubling():
+    """多台只让 X_T 并联减小：I_n 增大但不成倍、且不超过 I_k1。"""
+    r1 = compute(220.0, 40.0, 45.0, [Transformer(capacity_mva=180, uk_percent=14, count=1)])
+    r2 = compute(220.0, 40.0, 45.0, [Transformer(capacity_mva=180, uk_percent=14, count=2)])
+    r4 = compute(220.0, 40.0, 45.0, [Transformer(capacity_mva=180, uk_percent=14, count=4)])
+
+    assert r2.in_ka > r1.in_ka
+    assert r2.in_ka < 2.0 * r1.in_ka          # 不成倍
+    assert r4.in_ka < 2.0 * r2.in_ka
+    assert r4.in_ka < 45.0                     # 不超 I_k1
+    # 系统零序不随台数变
+    assert r1.zs0_ohm == pytest.approx(r2.zs0_ohm, rel=1e-9)
+    assert r2.zs0_ohm == pytest.approx(r4.zs0_ohm, rel=1e-9)
 
 
 def test_no_neutral_path_gives_zero():
@@ -66,28 +73,28 @@ def test_no_neutral_path_gives_zero():
 
 
 def test_terminal_station_consistency():
-    """终端站自洽：Z0 == Z_T0 时 I_n == I_k1，入地电流≈0。"""
-    zt0 = 0.14 * 220.0 * 220.0 / 180.0 / 2.0  # 18.8222 Ω
+    """终端站自洽：Z0 接近单台 Z_T 时 I_n 接近 I_k1，入地电流≈0。"""
+    zt1 = 0.14 * 220.0 * 220.0 / 180.0  # 37.6444 Ω（单台）
     z1 = (220.0 / 3 ** 0.5) / 40.0
-    ik1 = 3.0 * 40.0 / (2.0 + zt0 / z1)  # 反解使 Z0 == Z_T0
+    ik1 = 9.0  # 取使 Z0 略小于单台 Z_T 的值
 
     res = compute(
         220.0, 40.0, ik1,
         [Transformer(capacity_mva=180, uk_percent=14, count=2)],
         layout="terminal",
     )
-    assert res.z0_ohm == pytest.approx(zt0, rel=1e-6)
-    assert res.in_ka == pytest.approx(ik1, rel=1e-6)
-    assert res.residual_ka == pytest.approx(0.0, abs=1e-6)
+    assert res.z0_ohm < zt1
+    assert res.in_ka / ik1 > 0.95
+    assert res.residual_ka < 0.05 * ik1
     assert not any("终端站" in w for w in res.warnings)
 
 
 def test_contradiction_raises():
-    """单相电流偏小 → 反推 Z0 大于 Z_T0，模型不成立，必须报错。"""
+    """单相电流偏小 → 反推 Z0 大于单台 Z_T，模型不成立，必须报错。"""
     with pytest.raises(ValueError) as exc:
         compute(220.0, 40.0, 8.0, [Transformer(capacity_mva=180, uk_percent=14, count=1)])
     msg = str(exc.value)
-    assert "Z_T0" in msg and "矛盾" in msg
+    assert "Z_T" in msg and "矛盾" in msg
 
 
 def test_zero_sequence_ratio_non_positive_raises():
@@ -113,13 +120,13 @@ def test_manual_zero_ohm_override():
         [Transformer(capacity_mva=180, uk_percent=14, zero_ohm=10.0)],
     )
     assert res.zt0_ohm == pytest.approx(10.0)
-    assert res.in_ka == pytest.approx(45.0 * 2.11695 / 10.0, rel=1e-5)
+    assert res.in_ka == pytest.approx(9.529, rel=1e-3)
 
 
 def test_explain_mentions_numbers():
     res = compute(transformers=[Transformer(capacity_mva=180, uk_percent=14, count=2)], **_kv220())
     text = explain(res)
-    assert "I_n = I_k1·Z0/Z_T0" in text
+    assert "I_n = I_k1·Z_s0/(Z_s0 + Z_T)" in text
     assert "3.1754" in text
     assert "S_f1" in text
 
@@ -164,12 +171,11 @@ def test_per_unit_system_impedances():
     assert res.x1_pu == pytest.approx(0.012551, rel=1e-4)
     assert res.x0_pu == pytest.approx(0.0083674, rel=1e-4)
     assert res.xt0_pu == pytest.approx(0.035578, rel=1e-4)
-    assert res.xs0_pu == pytest.approx(0.010938, rel=1e-3)
-    # 标幺分流式的结果（平均额定电压口径）
-    assert res.in_pu_ka == pytest.approx(10.5817, rel=1e-3)
-    # 物理值（110 kV 基准）；两者相差 4.5%，来自平均额定电压的教材近似
-    assert res.in_ka == pytest.approx(10.1224, rel=1e-4)
-    assert res.in_pu_ka / res.in_ka == pytest.approx(1.0454, rel=1e-3)
+    assert res.xs0_pu == pytest.approx(0.009018, rel=1e-3)
+    # 标幺分流式与有名值同基准，结果一致
+    assert res.in_pu_ka == pytest.approx(9.099, rel=1e-3)
+    assert res.in_ka == pytest.approx(9.097, rel=1e-3)
+    assert res.in_pu_ka == pytest.approx(res.in_ka, rel=1e-3)
 
 
 def test_avg_voltage_table():
@@ -179,3 +185,5 @@ def test_avg_voltage_table():
     assert avg_voltage(35.0) == 37.0
     assert avg_voltage(10.0) == 10.5
     assert avg_voltage(999.0) == 999.0
+
+
