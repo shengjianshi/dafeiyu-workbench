@@ -1,7 +1,7 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """接地页预览图：正序 / 零序等效图。
 
-零序等效图按主人草稿：故障点节点，左支路 X_s0（系统零序）到地、
+零序等效图：故障点节点，左支路 X_0（系统零序）到地、
 右支路 X_T（主变零序）到地，节点下方零序电流源 I_K⁽⁰⁾ 注入；
 分流到主变支路的电流 ×3 就是 I_n。
 """
@@ -167,7 +167,7 @@ class SequenceDiagram(QWidget):
         p.setPen(QPen(ACCENT))
         p.setFont(_font(9, True))
         if m.get("xs0_pu") is not None:
-            xx = draw_symbol(p, 140.0, y + 46.0, "X", "s0", "*", 9.0, ACCENT, True)
+            xx = draw_symbol(p, 140.0, y + 46.0, "X", "0", "*", 9.0, ACCENT, True)
             draw_text(p, 140.0 + xx, y + 46.0, " = %.5f" % m["xs0_pu"], 9.0, ACCENT, True)
 
         # 右支路：主变零序
@@ -214,8 +214,10 @@ class SequenceDiagram(QWidget):
 
         p.setPen(QPen(MUTED))
         p.setFont(_font(8.5))
-        p.drawText(QPointF(300.0, 250.0),
-                   "零序：X_s0 ∥ X_T，I_n = I_k1·X_s0*/(X_s0*+X_T*)")
+        p.drawText(QPointF(250.0, 250.0),
+                   "零序：X0∥XT = 3·I_B/I_k1 − 2·X_I（直接解），X_0 = X_T·(X0∥XT)/(X_T−X0∥XT)，"
+                   "I_n = I_k1·X_0/(X_0+X_T)")
+
 
 
 
