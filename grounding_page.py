@@ -319,6 +319,10 @@ class GroundingPage(QWidget):
         sub = QLabel("站内单相接地 · GB/T 50065-2011 附录 B")
         sub.setObjectName("panelSub")
         sub.setContentsMargins(0, 7, 0, 0)
+        self.export_btn = QPushButton("导出计算书")
+        self.export_btn.setObjectName("gTool")
+        self.export_btn.setCursor(Qt.PointingHandCursor)
+        self.export_btn.clicked.connect(self._export_book)
         back = QPushButton("退出")
         back.setObjectName("backBtn")
         back.setFixedSize(86, 32)
@@ -327,6 +331,7 @@ class GroundingPage(QWidget):
         head.addWidget(title)
         head.addWidget(sub)
         head.addStretch(1)
+        head.addWidget(self.export_btn)
         head.addWidget(back)
         root.addLayout(head)
 
@@ -366,6 +371,17 @@ class GroundingPage(QWidget):
         )
         lay.addLayout(self._row("三相短路电流 I<sub>k3</sub>", self.ik3))
         lay.addLayout(self._row("单相接地电流 I<sub>k1</sub>", self.ik1))
+        self.ik3m = self._spin(0.1, 200.0, 40.0, " kA", 2)
+        self.ik1m = self._spin(0.1, 200.0, 25.0, " kA", 2)
+        self.ik3m.setToolTip("中压侧母线三相短路电流")
+        self.ik1m.setToolTip("中压侧母线单相接地电流")
+        self.mid_curr_box = QWidget()
+        _mb = QVBoxLayout(self.mid_curr_box)
+        _mb.setContentsMargins(0, 0, 0, 0)
+        _mb.setSpacing(5)
+        _mb.addLayout(self._row("中压侧 I<sub>k3</sub>", self.ik3m))
+        _mb.addLayout(self._row("中压侧 I<sub>k1</sub>", self.ik1m))
+        lay.addWidget(self.mid_curr_box)
 
         lay.addSpacing(4)
         lay.addWidget(self._section("主变"))
@@ -397,17 +413,6 @@ class GroundingPage(QWidget):
         tp = QVBoxLayout(self.three_panel)
         tp.setContentsMargins(0, 0, 0, 0)
         tp.setSpacing(5)
-        self.ik3m = self._spin(0.1, 200.0, 40.0, " kA", 2)
-        self.ik1m = self._spin(0.1, 200.0, 25.0, " kA", 2)
-        self.ik3m.setToolTip("中压侧母线三相短路电流")
-        self.ik1m.setToolTip("中压侧母线单相接地电流")
-        self.mid_curr_box = QWidget()
-        _mb = QVBoxLayout(self.mid_curr_box)
-        _mb.setContentsMargins(0, 0, 0, 0)
-        _mb.setSpacing(5)
-        _mb.addLayout(self._row("中压侧 I<sub>k3</sub>", self.ik3m))
-        _mb.addLayout(self._row("中压侧 I<sub>k1</sub>", self.ik1m))
-        tp.addWidget(self.mid_curr_box)
         self.uk_hm = self._spin(0.0, 60.0, 14.0, " %", 2)
         self.uk_hl = self._spin(0.0, 60.0, 23.0, " %", 2)
         self.uk_ml = self._spin(0.0, 60.0, 8.0, " %", 2)
@@ -437,13 +442,6 @@ class GroundingPage(QWidget):
         )
         lay.addLayout(self._pair("S<sub>f1</sub> / S<sub>f2</sub>", self.sf1, self.sf2))
 
-        self.export_btn = QPushButton("导出计算书")
-        self.export_btn.setObjectName("gTool")
-        self.export_btn.setCursor(Qt.PointingHandCursor)
-        self.export_btn.clicked.connect(self._export_book)
-        btn_row = QHBoxLayout()
-        btn_row.addWidget(self.export_btn)
-        lay.addLayout(btn_row)
 
         lay.addStretch(1)
         self.msg = QLabel("")
@@ -719,6 +717,7 @@ class GroundingPage(QWidget):
     def _on_set_changed(self, *_args) -> None:
         n = int(self.count_combo.currentData() or 3)
         self.wiring_key = self._auto_wiring(n)
+        self._update_three_visibility()
         self._update_mode_hint()
         self._queue()
 
@@ -1229,6 +1228,7 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
 
 
 
