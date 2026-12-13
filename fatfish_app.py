@@ -384,7 +384,7 @@ class MainWindow(QMainWindow):
 
         self.clearance_btn = self._fn_card("净距计算", "配电装置海拔修正", self.open_clearance)
         self.insulation_btn = self._fn_card("绝缘水平", "Q/GDW 13001-2025", self.open_insulation)
-        self.grounding_btn = self._fn_card("接地计算", "入地电流 I_G（含 I_n 中间量）", self.open_grounding)
+        self.grounding_btn = self._fn_card("接地计算", "入地电流 I_G", self.open_grounding)
         self.about_btn = self._fn_card("关于", "版本 · 版权 · 制作", self.open_about)
 
         for col, widget in enumerate((self.clearance_btn, self.insulation_btn,
@@ -779,4 +779,5 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
 
