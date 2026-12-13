@@ -379,8 +379,6 @@ class GroundingPage(QWidget):
         )
         lay.addLayout(self._row("变压器台数", self.count))
 
-        self.wiring = QComboBox()
-        lay.addLayout(self._row("变压器接法", self.wiring))
 
         self.capacity = self._spin(1.0, 2000.0, 50.0, " MVA", 0)
         self.capacity.setToolTip("单台额定容量")
@@ -455,13 +453,12 @@ class GroundingPage(QWidget):
 
         self.count_combo.currentIndexChanged.connect(self._on_count_changed)
         self.set_combo.currentIndexChanged.connect(self._on_set_changed)
-        self.wiring.currentIndexChanged.connect(self._queue)
         for w in (self.ik3, self.ik1, self.capacity, self.uk, self.rn, self.zmanual,
                   self.sf1, self.sf2):
             w.valueChanged.connect(self._queue)
         self.count.valueChanged.connect(self._queue)
 
-        for combo in (self.count_combo, self.set_combo, self.wiring):
+        for combo in (self.count_combo, self.set_combo):
             self._style_combo(combo)
 
         self._fill_sets("110-10")
@@ -660,28 +657,22 @@ class GroundingPage(QWidget):
         self.set_combo.blockSignals(False)
         idx = self.set_combo.findData(default) if default else 0
         self.set_combo.setCurrentIndex(max(idx, 0))
-        self._fill_wirings(n)
+        self.wiring_key = self._auto_wiring(n)
         self._update_mode_hint()
+
+    def _auto_wiring(self, n: int) -> str:
+        """两级 → YNd11；三级按高压侧：≥330 自耦变，220/110 三圈变。"""
+        if n == 2:
+            return "YNd11"
+        combo = str(self.set_combo.currentData() or "")
+        lv = [float(v) for v in combo.split("-") if v]
+        return "YNin0d11" if (lv and lv[0] >= 330) else "YNy0d11"
 
     def _usable_wirings(self, n: int, set_key: str):
         info = _SET_INFO_TWO.get(set_key) if n == 2 else None
         if info:
             return info["wirings"]
         return _WIRINGS_BY_COUNT[n]
-
-    def _fill_wirings(self, n: int) -> None:
-        keep = self.wiring.currentData()
-        set_key = self.set_combo.currentData() or ""
-        self.wiring.blockSignals(True)
-        self.wiring.clear()
-        for key in self._usable_wirings(n, set_key):
-            label = _WIRING_SHORT.get(key, key)
-            self.wiring.addItem(label, key)
-            self.wiring.setItemData(self.wiring.count() - 1,
-                                    _WIRING_DESC.get(key, label), Qt.ToolTipRole)
-        self.wiring.blockSignals(False)
-        idx = self.wiring.findData(keep)
-        self.wiring.setCurrentIndex(idx if idx >= 0 else 0)
 
     def _update_mode_hint(self) -> None:
         if not hasattr(self, "mode_hint"):
@@ -727,7 +718,7 @@ class GroundingPage(QWidget):
 
     def _on_set_changed(self, *_args) -> None:
         n = int(self.count_combo.currentData() or 3)
-        self._fill_wirings(n)
+        self.wiring_key = self._auto_wiring(n)
         self._update_mode_hint()
         self._queue()
 
@@ -744,7 +735,7 @@ class GroundingPage(QWidget):
             count=int(self.count.value()),
             capacity_mva=float(self.capacity.value()),
             uk_percent=float(self.uk.value()),
-            wiring=self.wiring.currentData() or "YNd11",
+            wiring=getattr(self, "wiring_key", "YNd11"),
             neutral_resistor_ohm=float(self.rn.value()),
             zero_ohm=(float(self.zmanual.value()) if self.zmanual.value() > 0 else None),
             sf1=float(self.sf1.value()),
@@ -1238,6 +1229,7 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
 
 
 
