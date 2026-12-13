@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """接地页预览图：正序 / 零序等效图。
 
 零序等效图按主人草稿：故障点节点，左支路 X_s0（系统零序）到地、
@@ -88,6 +88,18 @@ class SequenceDiagram(QWidget):
         p.setPen(QPen(INK))
         p.drawText(rect, Qt.AlignCenter, label)
 
+    @staticmethod
+    def _reactor(p: QPainter, x0: float, y: float, w: float, coils: int = 3) -> None:
+        """电抗符号：连续半圆（波浪），避免方框被当成电阻。"""
+        seg = w / float(coils)
+        path = QPainterPath(QPointF(x0, y))
+        for i in range(coils):
+            cx = x0 + seg * (i + 0.5)
+            path.arcTo(QRectF(cx - seg / 2.0, y - seg / 2.0, seg, seg), 180, -180)
+        p.setPen(QPen(INK, 1.6))
+        p.setBrush(Qt.NoBrush)
+        p.drawPath(path)
+
     # ------------------------------------------------------------------
     def _positive(self, p: QPainter, m: dict) -> None:
         y = 130.0
@@ -105,11 +117,11 @@ class SequenceDiagram(QWidget):
 
         p.setPen(QPen(INK, 1.6))
         p.drawLine(QPointF(src.x() + r, y), QPointF(240.0, y))
-        self._block(p, 240.0, y, 120.0, 30.0, "X_s1*")
+        self._reactor(p, 240.0, y, 120.0)
         p.setPen(QPen(ACCENT))
         p.setFont(_font(9, True))
         if m.get("x1_pu") is not None:
-            p.drawText(QPointF(240.0, y - 24.0), "X_s1* = %.5f" % m["x1_pu"])
+            p.drawText(QPointF(240.0, y - 40.0), "X_s1* = %.5f" % m["x1_pu"])
 
         p.setPen(QPen(INK, 1.6))
         p.drawLine(QPointF(360.0, y), QPointF(520.0, y))
@@ -143,7 +155,7 @@ class SequenceDiagram(QWidget):
         # 左支路：系统零序
         p.setPen(QPen(INK, 1.6))
         p.drawLine(QPointF(node.x(), y), QPointF(260.0, y))
-        self._block(p, 140.0, y, 120.0, 28.0, "X_s0*")
+        self._reactor(p, 140.0, y, 120.0)
         p.drawLine(QPointF(140.0, y), QPointF(80.0, y))
         p.drawLine(QPointF(80.0, y), QPointF(80.0, y + 60.0))
         _earth(p, 80.0, y + 60.0)
@@ -155,7 +167,7 @@ class SequenceDiagram(QWidget):
         # 右支路：主变零序
         p.setPen(QPen(INK, 1.6))
         p.drawLine(QPointF(node.x(), y), QPointF(640.0, y))
-        self._block(p, 640.0, y, 120.0, 28.0, "X_T*")
+        self._reactor(p, 640.0, y, 120.0)
         p.drawLine(QPointF(760.0, y), QPointF(820.0, y))
         p.drawLine(QPointF(820.0, y), QPointF(820.0, y + 60.0))
         _earth(p, 820.0, y + 60.0)
@@ -185,10 +197,12 @@ class SequenceDiagram(QWidget):
         if m.get("in_ka") is not None:
             p.setPen(QPen(FAULT))
             p.setFont(_font(9, True))
-            p.drawText(QPointF(640.0, y - 22.0), "I_n = 3·I_T⁽⁰⁾ = %.2f kA" % m["in_ka"])
+            p.drawText(QPointF(640.0, y - 44.0), "I_n = 3·I_T⁽⁰⁾ = %.2f kA" % m["in_ka"])
 
         p.setPen(QPen(MUTED))
         p.setFont(_font(8.5))
         p.drawText(QPointF(300.0, 250.0),
                    "零序：X_s0 ∥ X_T，I_n = I_k1·X_s0*/(X_s0*+X_T*)")
+
+
 
