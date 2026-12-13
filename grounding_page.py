@@ -139,6 +139,14 @@ QWidget#groundingPage QLabel#gChip {
     color: #2F6E52; background: #E6F4EC; border: 1px solid #BEDDCB;
     border-radius: 7px; padding: 3px 10px;
     font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QWidget#groundingPage QLabel#gBanner {
+    background: #FBEDE7; color: #A8563C; border: 1px solid #EFC8B8;
+    border-radius: 8px; padding: 6px 12px; font-family: "Microsoft YaHei UI";
+    font-size: 10pt; font-weight: 600; }
+QWidget#groundingPage QLabel#gBannerOk {
+    background: #E6F4EC; color: #2F6E52; border: 1px solid #BEDDCB;
+    border-radius: 8px; padding: 6px 12px; font-family: "Microsoft YaHei UI";
+    font-size: 10pt; font-weight: 600; }
 QWidget#groundingPage QLabel#gChipWarn {
     color: #A8563C; background: #FBEDE7; border: 1px solid #EFC8B8;
     border-radius: 7px; padding: 3px 10px;
@@ -471,6 +479,13 @@ class GroundingPage(QWidget):
         big_row.addWidget(self.chip, 0, Qt.AlignBottom)
         big_row.addStretch(1)
         lay.addLayout(big_row)
+
+        # 中压侧有无源、非常规口径时的醒目提示条
+        self.banner = QLabel("")
+        self.banner.setObjectName("gBannerOk")
+        self.banner.setWordWrap(True)
+        self.banner.setVisible(False)
+        lay.addWidget(self.banner)
 
         self.formula = QLabel(_FORMULA_HTML)
         self.formula.setTextFormat(Qt.RichText)
@@ -837,9 +852,15 @@ class GroundingPage(QWidget):
                         "由 Uk 组合决定，数学上成立但请在计算书里注明。" % si.x_m)
         mode = getattr(self, "_three_mode", "有源")
         if mode == "无源":
-            warn.append("！ 自动判别为中压侧无电源：正序 M 支路断开（X1M=∞），零序两侧仍保留。")
+            self.banner.setObjectName("gBanner")
+            self.banner.setText("中压侧无电源：正序 M 支路断开（X1M = ∞），零序两侧保留 —— "
+                                "中压母线故障电流仅由 330 侧经变压器提供")
         else:
-            warn.append("！ 自动判别为中压侧有电源：4→4 反推 X1H/X0H/X1M/X0M。")
+            self.banner.setObjectName("gBannerOk")
+            self.banner.setText("中压侧有电源：按 4→4 反推 X1H / X0H / X1M / X0M")
+        self.banner.style().unpolish(self.banner)
+        self.banner.style().polish(self.banner)
+        self.banner.setVisible(True)
         warn.append("！ 已遍历高压、中压两侧故障，取 I_G 较大者：%s侧"
                     % ("中压" if infl.fault_side == "M" else "高压"))
         self.warn.setText("\n".join(warn))
@@ -940,6 +961,7 @@ class GroundingPage(QWidget):
         """两级都非有效接地：不算 I_n，直接给出 4.2.1-2 的选取原则。"""
         self._result = None
         self.big.setText("—")
+        self.banner.setVisible(False)
         self.unit.setVisible(False)
         self.formula.setText("本组合不计算 I<sub>n</sub>，按 4.2.1-2 选取入地电流 I<sub>g</sub>")
         self.formula.setTextFormat(Qt.RichText)
@@ -975,6 +997,7 @@ class GroundingPage(QWidget):
     def _show_error(self, message: str, short: str = "数据不自洽，暂不出数。") -> None:
         self._result = None
         self.big.setText("—")
+        self.banner.setVisible(False)
         self.unit.setVisible(True)
         self.formula.setText(_FORMULA_HTML)
         self.formula.setTextFormat(Qt.RichText)
@@ -1051,6 +1074,8 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
+
 
 
 
