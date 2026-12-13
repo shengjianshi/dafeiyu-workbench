@@ -81,6 +81,15 @@ QWidget#groundingPage QFrame#gCard {
 QWidget#groundingPage QScrollArea#gParamScroll,
 QWidget#groundingPage QScrollArea#gResultScroll {
     background: transparent; border: none; }
+QWidget#groundingPage QScrollBar:vertical {
+    width: 10px; background: transparent; margin: 0; }
+QWidget#groundingPage QScrollBar::handle:vertical {
+    background: #CBD9D7; border-radius: 5px; min-height: 28px; }
+QWidget#groundingPage QScrollBar::handle:vertical:hover { background: #A9C6C3; }
+QWidget#groundingPage QScrollBar::add-line:vertical,
+QWidget#groundingPage QScrollBar::sub-line:vertical { height: 0; }
+QWidget#groundingPage QScrollBar::add-page:vertical,
+QWidget#groundingPage QScrollBar::sub-page:vertical { background: transparent; }
 QWidget#groundingPage QLabel#gField {
     color: #477C79; font-family: "Microsoft YaHei UI"; font-size: 9.5pt; }
 QWidget#groundingPage QLabel#gSection {
@@ -331,7 +340,7 @@ class GroundingPage(QWidget):
         scroll.setFrameShape(QFrame.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         scroll.viewport().setStyleSheet("background: transparent;")
-        scroll.setFixedWidth(366)
+        scroll.setFixedWidth(384)
         scroll.setWidget(card)
         return scroll
 
@@ -448,7 +457,7 @@ class GroundingPage(QWidget):
         row.setSpacing(8)
         lab = QLabel(label)
         lab.setObjectName("gField")
-        lab.setFixedWidth(152)
+        lab.setFixedWidth(132)
         row.addWidget(lab)
         row.addWidget(widget, 1)
         return row
@@ -458,7 +467,7 @@ class GroundingPage(QWidget):
         row.setSpacing(6)
         lab = QLabel(label)
         lab.setObjectName("gField")
-        lab.setFixedWidth(152)
+        lab.setFixedWidth(132)
         row.addWidget(lab)
         row.addWidget(left, 1)
         row.addWidget(right, 1)
@@ -688,3 +697,4 @@ class GroundingPage(QWidget):
         else:
             self.level_hint.setText("")
         self.msg.setText("已算：I_n = %.3f kA" % res.in_ka)
+
