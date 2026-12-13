@@ -61,6 +61,8 @@ except Exception as exc:                      # pragma: no cover
     compute = None
     _IMPORT_ERROR = str(exc)
 
+from grounding_preview import SystemDiagram  # noqa: E402
+
 
 _STYLE = """
 QWidget#groundingPage { background: #F0F8F7; }
@@ -76,7 +78,8 @@ QWidget#groundingPage QPushButton#backBtn:hover {
 QWidget#groundingPage QPushButton#backBtn:pressed { background: #E3F4F2; }
 QWidget#groundingPage QFrame#gCard {
     background: #FFFFFF; border: 1px solid #D3E7E5; border-radius: 12px; }
-QWidget#groundingPage QScrollArea#gParamScroll {
+QWidget#groundingPage QScrollArea#gParamScroll,
+QWidget#groundingPage QScrollArea#gResultScroll {
     background: transparent; border: none; }
 QWidget#groundingPage QLabel#gField {
     color: #477C79; font-family: "Microsoft YaHei UI"; font-size: 9.5pt; }
@@ -274,10 +277,6 @@ class GroundingPage(QWidget):
         self.set_combo = QComboBox()
         lay.addLayout(self._row("电压等级组合", self.set_combo))
 
-        self.fault_combo = QComboBox()
-        self.fault_combo.setToolTip("按这个电压等级母线上的单相接地算 I_n")
-        lay.addLayout(self._row("故障点电压等级", self.fault_combo))
-
         self.ik3 = self._spin(0.1, 200.0, 40.0, " kA", 2)
         self.ik1 = self._spin(0.1, 200.0, 45.0, " kA", 2)
         lay.addLayout(self._row("三相短路电流 I_k3", self.ik3))
@@ -315,13 +314,12 @@ class GroundingPage(QWidget):
 
         self.count_combo.currentIndexChanged.connect(self._on_count_changed)
         self.set_combo.currentIndexChanged.connect(self._on_set_changed)
-        self.fault_combo.currentIndexChanged.connect(self._queue)
         self.wiring.currentIndexChanged.connect(self._queue)
         for w in (self.ik3, self.ik1, self.capacity, self.uk, self.rn, self.zmanual):
             w.valueChanged.connect(self._queue)
         self.count.valueChanged.connect(self._queue)
 
-        for combo in (self.count_combo, self.set_combo, self.fault_combo, self.wiring):
+        for combo in (self.count_combo, self.set_combo, self.wiring):
             self._style_combo(combo)
 
         self._fill_sets("220-110-35")
@@ -374,6 +372,11 @@ class GroundingPage(QWidget):
         formula.setObjectName("gFormula")
         lay.addWidget(formula)
 
+        self.level_hint = QLabel("")
+        self.level_hint.setObjectName("gNote")
+        self.level_hint.setWordWrap(True)
+        lay.addWidget(self.level_hint)
+
         grid = QGridLayout()
         grid.setHorizontalSpacing(8)
         grid.setVerticalSpacing(6)
@@ -405,16 +408,27 @@ class GroundingPage(QWidget):
         next_step.setObjectName("gFormula")
         next_step.setWordWrap(True)
         lay.addWidget(next_step)
-        return card
+
+        # 窗口压到最小高度时，结果区也要能滚，不然几行字会叠在一起
+        scroll = QScrollArea()
+        scroll.setObjectName("gResultScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.viewport().setStyleSheet("background: transparent;")
+        scroll.setWidget(card)
+        return scroll
 
     # ------------------------------------------------------------------
-    # 下：预览（占位）
+    # 下：预览（系统简图已接，两张等效图待画）
     # ------------------------------------------------------------------
     def _build_preview(self) -> QWidget:
         self.preview = QTabWidget()
         self.preview.setObjectName("gPreview")
         self.preview.setMinimumHeight(190)
-        for name in ("系统示意图", "正序等效图", "零序等效图"):
+        self.system_diagram = SystemDiagram()
+        self.preview.addTab(self.system_diagram, "系统简图")
+        for name in ("正序等效图", "零序等效图"):
             page = QLabel("%s · 待接入绘图\n（下一步按主人要求逐张画）" % name)
             page.setObjectName("gPlaceholder")
             page.setAlignment(Qt.AlignCenter)
@@ -485,7 +499,7 @@ class GroundingPage(QWidget):
         idx = self.set_combo.findData(default) if default else 0
         self.set_combo.setCurrentIndex(max(idx, 0))
         self._fill_wirings(n)
-        self._fill_fault_levels()
+        self._update_mode_hint()
 
     def _usable_wirings(self, n: int, set_key: str):
         info = _SET_INFO_TWO.get(set_key) if n == 2 else None
@@ -506,29 +520,6 @@ class GroundingPage(QWidget):
         self.wiring.blockSignals(False)
         idx = self.wiring.findData(keep)
         self.wiring.setCurrentIndex(idx if idx >= 0 else 0)
-
-    def _fill_fault_levels(self) -> None:
-        n = int(self.count_combo.currentData() or 3)
-        key = self.set_combo.currentData() or ""
-        levels = [v for v in str(key).split("-") if v]
-        info = _SET_INFO_TWO.get(key) if n == 2 else None
-        allowed = info["fault"] if info else tuple(float(v) for v in levels)
-
-        keep = self.fault_combo.currentData()
-        self.fault_combo.blockSignals(True)
-        self.fault_combo.clear()
-        for v in levels:
-            if float(v) in allowed:
-                self.fault_combo.addItem("%s kV" % v, float(v))
-        no_inflow = self.fault_combo.count() == 0
-        if no_inflow:
-            self.fault_combo.addItem("（不适用）", None)
-        self.fault_combo.setEnabled(not no_inflow)
-        self.fault_combo.blockSignals(False)
-        idx = self.fault_combo.findData(keep)
-        self.fault_combo.setCurrentIndex(idx if idx >= 0 else 0)
-        self._update_mode_hint()
-        self._queue()
 
     def _update_mode_hint(self) -> None:
         if not hasattr(self, "mode_hint"):
@@ -553,7 +544,10 @@ class GroundingPage(QWidget):
         self._queue()
 
     def _on_set_changed(self, *_args) -> None:
-        self._fill_fault_levels()
+        n = int(self.count_combo.currentData() or 3)
+        self._fill_wirings(n)
+        self._update_mode_hint()
+        self._queue()
 
     # ------------------------------------------------------------------
     # 计算
@@ -563,7 +557,6 @@ class GroundingPage(QWidget):
         return dict(
             voltage_count=int(self.count_combo.currentData() or 3),
             voltage_set=self.set_combo.currentData() or "",
-            voltage_kv=float(self.fault_combo.currentData() or 0.0),
             ik3_ka=float(self.ik3.value()),
             ik1_ka=float(self.ik1.value()),
             count=int(self.count.value()),
@@ -574,33 +567,69 @@ class GroundingPage(QWidget):
             zero_ohm=(float(self.zmanual.value()) if self.zmanual.value() > 0 else None),
         )
 
+    def _fault_levels(self):
+        """能按 4.2.1-1 算 I_n 的电压等级（只含有效接地的级）。"""
+        n = int(self.count_combo.currentData() or 3)
+        key = self.set_combo.currentData() or ""
+        levels = tuple(float(v) for v in str(key).split("-") if v)
+        info = _SET_INFO_TWO.get(key) if n == 2 else None
+        if info:
+            return info["fault"]
+        if n == 3:
+            # 三级组合的「各级接地方式」还没接表，先只按最高级出数，等主人定
+            return levels[:1]
+        return levels
+
+    def _transformers(self, kw):
+        return [Transformer(
+            capacity_mva=kw["capacity_mva"],
+            uk_percent=kw["uk_percent"],
+            count=kw["count"],
+            wiring=kw["wiring"],
+            neutral_resistor_ohm=kw["neutral_resistor_ohm"],
+            zero_ohm=kw["zero_ohm"],
+        )]
+
     def _recompute(self) -> None:
         if compute is None or Transformer is None:
             self._show_error("计算内核未加载：" + _IMPORT_ERROR)
             return
         kw = self.inputs()
-        if not kw["voltage_kv"]:
+        levels = self._fault_levels()
+        if not levels:
             self._show_error(
-                "该组合的两级都是非有效接地系统（35/10 kV），不按 4.2.1-1 的 I_n 计算；"
+                "该组合没有有效接地系统（35/10 kV 两级都非有效），不按 4.2.1-1 的 I_n 计算；"
                 "应改按 4.2.1-2：R ≤ 120/I_g 且 ≤4Ω。",
                 short="该组合不适用 I_n 计算。",
             )
             return
-        try:
-            t = Transformer(
-                capacity_mva=kw["capacity_mva"],
-                uk_percent=kw["uk_percent"],
-                count=kw["count"],
-                wiring=kw["wiring"],
-                neutral_resistor_ohm=kw["neutral_resistor_ohm"],
-                zero_ohm=kw["zero_ohm"],
-            )
-            res = compute(kw["voltage_kv"], kw["ik3_ka"], kw["ik1_ka"], [t])
-        except ValueError as exc:
-            self._show_error(str(exc))
-            return
-        self._result = res
-        self._show_result(res)
+
+        results = []
+        for v in levels:
+            try:
+                res = compute(v, kw["ik3_ka"], kw["ik1_ka"], self._transformers(kw))
+            except ValueError as exc:
+                self._show_error("（%g kV 级）%s" % (v, str(exc)))
+                return
+            results.append(res)
+        best = max(results, key=lambda r: r.in_ka)
+        self._result = best
+        self._results = results
+        self._show_result(best, results)
+        if hasattr(self, "system_diagram"):
+            self.system_diagram.set_model(self._diagram_model(kw, best))
+
+    def _diagram_model(self, kw, res) -> dict:
+        key = self.set_combo.currentData() or ""
+        levels = tuple(float(v) for v in str(key).split("-") if v)
+        return dict(
+            levels=levels,
+            wiring=kw["wiring"],
+            ik1=kw["ik1_ka"],
+            in_=res.in_ka,
+            trafo="%d×%g MVA" % (kw["count"], kw["capacity_mva"]),
+            uk=kw["uk_percent"],
+        )
 
     def _show_error(self, message: str, short: str = "数据不自洽，暂不出数。") -> None:
         self._result = None
@@ -611,8 +640,12 @@ class GroundingPage(QWidget):
         self.warn.setText("！ " + message.replace("\n", "  "))
         self.note.setText("")
         self.msg.setText(short)
+        if hasattr(self, "level_hint"):
+            self.level_hint.setText("")
+        if hasattr(self, "system_diagram"):
+            self.system_diagram.set_model(None)
 
-    def _show_result(self, res) -> None:
+    def _show_result(self, res, results=()) -> None:
         self.big.setText("%.2f" % res.in_ka)
         if res.effective_grounding:
             self.chip.setObjectName("gChip")
@@ -644,4 +677,14 @@ class GroundingPage(QWidget):
             "I_n = I_k1·Z0/Z_T0；Z0/Z1 = 3·I_k3/I_k1 − 2。"
             "规范未给 I_n 算法，此为工程近似，模型前提见内核说明。"
         )
+        if len(results) > 1:
+            self.level_hint.setText(
+                "各级 I_n："
+                + " ｜ ".join("%g kV → %.3f kA" % (r.voltage_kv, r.in_ka) for r in results)
+                + "，取最大（%g kV）" % res.voltage_kv
+            )
+        elif results:
+            self.level_hint.setText("计算级别：%g kV（该组合只有这一级是有效接地）" % res.voltage_kv)
+        else:
+            self.level_hint.setText("")
         self.msg.setText("已算：I_n = %.3f kA" % res.in_ka)
