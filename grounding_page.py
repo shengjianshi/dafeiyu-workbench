@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """接地计算页面：入地电流 I_n（站内单相接地）。
 
 界面分三块：
@@ -380,7 +380,7 @@ class GroundingPage(QWidget):
         big_row.addStretch(1)
         lay.addLayout(big_row)
 
-        formula = QLabel("I_n = I_k1 · Z0 / Z_T0")
+        formula = QLabel("I_n = I_k1 · X_s0* / (X_s0* + X_T*)")
         formula.setObjectName("gFormula")
         lay.addWidget(formula)
 
@@ -701,10 +701,10 @@ class GroundingPage(QWidget):
 
         self.warn.setText("\n".join("！ " + w for w in res.warnings))
         self.note.setText(
-            "电抗统一用标幺值：S_B=100 MVA、U_B=%g kV（平均额定电压）；"
-            "X_s1*=1/I_k3*（三相只看高压侧、主变不在正序路径），"
+            "电抗统一用标幺值：S_B=100 MVA、U_B=%g kV（故障侧标称电压）；"
+            "X_s1*=1/I_k3*（三相只看高压侧、主变不在正序路径），X_s0*=X⁰*·X_T*/(X_T*−X⁰*)，"
             "X_T*=(Uk%%/100)(S_B/S_N)，X_s0*=X⁰*·X_T*/(X_T*−X⁰*)。"
-            "I_n = I_k1·X⁰*/X_T*（与有名值比值一致）。"
+            "I_n = I_k1·X_s0*/(X_s0*+X_T*)（= I_k1·X⁰*/X_T*，与实测电流一致）。"
             % res.u_base_kv
         )
         if len(results) > 1:
@@ -718,4 +718,6 @@ class GroundingPage(QWidget):
         else:
             self.level_hint.setText("")
         self.msg.setText("已算：I_n = %.3f kA" % res.in_ka)
+
+
 

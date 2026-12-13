@@ -1,4 +1,4 @@
-"""经接地网入地故障电流——流经本站设备中性点的电流 I_n。
+﻿"""经接地网入地故障电流——流经本站设备中性点的电流 I_n。
 
 依据：GB/T 50065-2011 附录 B。附录 B 把 I_n 当作**已知输入**：
 
@@ -286,6 +286,19 @@ class InflowResult:
     def ik1_pu(self) -> Optional[float]:
         return None if not self.i_base_ka else self.ik1_ka / self.i_base_ka
 
+    @property
+    def in_pu_ka(self) -> Optional[float]:
+        """草稿的显式分流式：I_n = I_k1·X_s0*/(X_s0*+X_T*)。
+
+        与 ``in_ka``（有名值）在电流基准一致时相同；按平均额定电压折算标幺时
+        会差 U_B/U_n 一档（同 U_B 口径下的系统误差）。
+        """
+        x0 = self.xs0_pu
+        xt = self.xt0_pu
+        if x0 is None or xt is None or (x0 + xt) <= 0.0:
+            return None
+        return self.ik1_ka * x0 / (x0 + xt)
+
 
 # ---------------------------------------------------------------------------
 # 计算
@@ -398,12 +411,14 @@ def compute(
             % (100.0 * in_ka / ik1)
         )
 
-    u_base = avg_voltage(u)
+    # 基准电压取故障侧标称电压（不用平均额定电压）：输入的 I_k3/I_k1 是该电压下的实测值，
+    # 混用平均额定电压会让 X_T*（Uk% 归算）与 X_s1* 不同基准，I_n 偏 4% 左右。
+    u_base = float(u)
     i_base = S_BASE_MVA / (sqrt(3.0) * u_base)
     z_base = u_base * u_base / S_BASE_MVA
 
     notes.append(
-        "标幺基准：S_B = %g MVA，U_B = %g kV（平均额定电压），I_B = %.4f kA，Z_B = %.3f Ω；"
+        "标幺基准：S_B = %g MVA，U_B = %g kV（故障侧标称电压），I_B = %.4f kA，Z_B = %.3f Ω；"
         "X_s1* = 1/I_k3*，X_T* = (U_k%%/100)·(S_B/S_N)，X_s0* = X⁰*·X_T*/(X_T* − X⁰*)"
         % (S_BASE_MVA, u_base, i_base, z_base)
     )
@@ -464,3 +479,4 @@ def explain(res: InflowResult) -> str:
     for w in res.warnings:
         lines.append("! " + w)
     return "\n".join(lines)
+
