@@ -346,18 +346,20 @@ def compute(
     i_base = S_BASE_MVA / (sqrt(3.0) * u_base)
     z_base = u_base * u_base / S_BASE_MVA
 
-    # 全部电抗用标幺值：X* = Z / Z_B
-    x1_pu = i_base / ik3                     # 系统正序 = 1/I_k3*
-    ratio = 3.0 * ik3 / ik1 - 2.0            # Z0/Z1
-    if ratio <= _TOL:
-        raise ValueError(
-            "零序阻抗比 Z0/Z1 = 3·I_k3/I_k1 − 2 = %.4g ≤ 0，数据不合理：\n"
-            "单相接地电流不可能大于三相短路电流的 1.5 倍，请核对三相 / 单相两个电流。"
-            % ratio
-        )
-    x0_pu = ratio * x1_pu                    # 零序并联总（标幺）
+    # ① 由三相短路得系统正序电抗：I_k3/I_B = 1/X_I  →  X_I = I_B/I_k3
+    x1_pu = i_base / ik3
 
-    # ── ① 台数先折算：单台 X_T1* → N 台并联的 X_T并*（后续所有公式都用 X_T并*）──
+    # ② 由单相接地式直接解零序并联总：I_B/I_k1 = (2X_I + X0∥XT)/3
+    #    →  X0∥XT = 3·I_B/I_k1 − 2·X_I
+    x0_par = 3.0 * i_base / ik1 - 2.0 * x1_pu
+    if x0_par <= _TOL:
+        raise ValueError(
+            "零序并联总电抗 X0∥XT = 3·I_B/I_k1 − 2·X_I = %.6f ≤ 0，数据不合理：\n"
+            "单相接地电流不可能大于三相短路电流的 1.5 倍，请核对三相 / 单相两个电流。"
+            % x0_par
+        )
+
+    # ③ 台数先折算：X_T1 → X_T = X_T1/N（台数只影响 X_T）
     xt1_list: List[Optional[float]] = []
     xt_list: List[Optional[float]] = []
     for t in transformers:
@@ -369,35 +371,33 @@ def compute(
             x_pu = x_ohm / z_base
             xt1_list.append(x_pu)
             xt_list.append(x_pu / float(t.count))
-    xt1 = _parallel(xt1_list)                # 单台等效标幺
-    xt = _parallel(xt_list)                  # X_T并*
+    xt1 = _parallel(xt1_list)                # 单台
+    xt = _parallel(xt_list)                  # X_T = X_T1/N
 
-    if xt1 is not None and xt1 < x0_pu * (1.0 - 1e-9):
+    if xt is not None and xt <= x0_par * (1.0 + 1e-12):
         raise ValueError(
-            "主变中性点支路零序电抗 X_T1* = %.5f ≤ 零序并联总 X⁰* = %.5f，两者矛盾：\n"
+            "主变零序电抗 X_T = %.6f ≤ 零序并联总 X0∥XT = %.6f，两者矛盾：\n"
             "（并联等效必然小于任一分支）请核对——\n"
             "  1) 单相短路电流是否偏小，或三相短路电流是否偏大；\n"
             "  2) 主变容量 / Uk%% 是否填错（容量偏大会把 X_T 压小）；\n"
             "  3) 是否漏了其他中性点接地设备（站用变、接地变、发电机等）。"
-            % (xt1, x0_pu)
+            % (xt, x0_par)
         )
 
-    # ── ② 系统零序：用单台 X_T1* 反推（X_s0 是系统参数，不随台数变）──
+    # ④ 解系统零序：X0∥XT = X_0·X_T/(X_0+X_T)  →  X_0 = X_T·(X0∥XT)/(X_T − X0∥XT)
     xs0 = None
-    if xt1 is not None and (xt1 - x0_pu) > x0_pu * 1e-9:
-        xs0 = x0_pu * xt1 / (xt1 - x0_pu)
+    if xt is not None and (xt - x0_par) > x0_par * 1e-9:
+        xs0 = xt * x0_par / (xt - x0_par)
 
-    # ── ③ 入地电流：I_n* = I_k1*·X_s0*/(X_s0*+X_T并*)，再乘 I_B ──
-    in_pu = 0.0
-    if xs0 is not None and xt is not None:
-        in_pu = (ik1 / i_base) * xs0 / (xs0 + xt)
-    in_ka = in_pu * i_base
+    # ⑤ 入地电流：I_n = I_k1·X_0/(X_0 + X_T)
+    in_ka = 0.0 if (xs0 is None or xt is None) else ik1 * xs0 / (xs0 + xt)
     residual = ik1 - in_ka
 
     z1 = x1_pu * z_base
-    z0 = x0_pu * z_base
+    z0 = x0_par * z_base
     zt0 = None if xt is None else xt * z_base
     zs0 = None if xs0 is None else xs0 * z_base
+    ratio = (z0 / z1) if z1 else 0.0
 
     notes: List[str] = [
         "依据 GB/T 50065-2011 附录 B：(B.0.1-1) I_g = (I_max − I_n)·S_f1，"
@@ -505,6 +505,8 @@ def explain(res: InflowResult) -> str:
     for w in res.warnings:
         lines.append("! " + w)
     return "\n".join(lines)
+
+
 
 
 

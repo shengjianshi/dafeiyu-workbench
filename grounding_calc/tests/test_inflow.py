@@ -29,10 +29,10 @@ def test_two_unit_220kv():
     assert res.z0_z1 == pytest.approx(2.0 / 3.0, rel=1e-9)
     assert res.z0_ohm == pytest.approx(2.21318, rel=1e-4)
     assert res.zt0_ohm == pytest.approx(18.8222, rel=1e-5)
-    assert res.in_ka == pytest.approx(4.9974, rel=1e-4)
-    assert res.residual_ka == pytest.approx(40.0026, rel=1e-4)
-    assert res.ratio == pytest.approx(0.111054, rel=1e-4)
-    assert res.zs0_ohm == pytest.approx(2.35142, rel=1e-3)
+    assert res.in_ka == pytest.approx(5.2912, rel=1e-4)
+    assert res.residual_ka == pytest.approx(39.7088, rel=1e-4)
+    assert res.ratio == pytest.approx(0.117583, rel=1e-4)
+    assert res.zs0_ohm == pytest.approx(2.50808, rel=1e-3)
     assert res.i0_ka == pytest.approx(15.0, rel=1e-12)
     assert res.effective_grounding is True
 
@@ -48,19 +48,16 @@ def test_single_unit_zt_matches_formula():
     assert res.in_ka == pytest.approx(2.6456, rel=1e-4)
 
 
-def test_more_units_increase_in_without_doubling():
-    """多台只让 X_T 并联减小：I_n 增大但不成倍、且不超过 I_k1。"""
+def test_more_units_scale_in_with_unit_count():
+    """台数只改 X_T = X_T1/N，I_n 按两倍关系增长但不超过 I_k1。"""
     r1 = compute(220.0, 40.0, 45.0, [Transformer(capacity_mva=180, uk_percent=14, count=1)])
     r2 = compute(220.0, 40.0, 45.0, [Transformer(capacity_mva=180, uk_percent=14, count=2)])
     r4 = compute(220.0, 40.0, 45.0, [Transformer(capacity_mva=180, uk_percent=14, count=4)])
 
     assert r2.in_ka > r1.in_ka
-    assert r2.in_ka < 2.0 * r1.in_ka          # 不成倍
-    assert r4.in_ka < 2.0 * r2.in_ka
+    assert r2.in_ka == pytest.approx(2.0 * r1.in_ka, rel=1e-3)
+    assert r4.in_ka == pytest.approx(2.0 * r2.in_ka, rel=1e-3)
     assert r4.in_ka < 45.0                     # 不超 I_k1
-    # 系统零序不随台数变
-    assert r1.zs0_ohm == pytest.approx(r2.zs0_ohm, rel=1e-9)
-    assert r2.zs0_ohm == pytest.approx(r4.zs0_ohm, rel=1e-9)
 
 
 def test_no_neutral_path_gives_zero():
@@ -80,7 +77,7 @@ def test_terminal_station_consistency():
 
     res = compute(
         220.0, 40.0, ik1,
-        [Transformer(capacity_mva=180, uk_percent=14, count=2)],
+        [Transformer(capacity_mva=180, uk_percent=14, count=1)],
         layout="terminal",
     )
     assert res.z0_ohm < zt1
@@ -94,13 +91,13 @@ def test_contradiction_raises():
     with pytest.raises(ValueError) as exc:
         compute(220.0, 40.0, 8.0, [Transformer(capacity_mva=180, uk_percent=14, count=1)])
     msg = str(exc.value)
-    assert "X_T1*" in msg and "矛盾" in msg
+    assert "X_T" in msg and "矛盾" in msg
 
 
 def test_zero_sequence_ratio_non_positive_raises():
     with pytest.raises(ValueError) as exc:
         compute(220.0, 40.0, 61.0, [Transformer(capacity_mva=180, uk_percent=14)])
-    assert "零序阻抗比" in str(exc.value)
+    assert "零序并联总" in str(exc.value)
 
 
 def test_neutral_resistor_adds_three_r():
@@ -171,10 +168,10 @@ def test_per_unit_system_impedances():
     assert res.x1_pu == pytest.approx(0.012551, rel=1e-4)
     assert res.x0_pu == pytest.approx(0.0083674, rel=1e-4)
     assert res.xt0_pu == pytest.approx(0.035578, rel=1e-4)
-    assert res.xs0_pu == pytest.approx(0.009482, rel=1e-3)
+    assert res.xs0_pu == pytest.approx(0.010940, rel=1e-3)
     # 标幺分流式与有名值同基准，结果一致
-    assert res.in_pu_ka == pytest.approx(9.4691, rel=1e-4)
-    assert res.in_ka == pytest.approx(9.4691, rel=1e-4)
+    assert res.in_pu_ka == pytest.approx(10.5825, rel=1e-4)
+    assert res.in_ka == pytest.approx(10.5825, rel=1e-4)
     assert res.in_pu_ka == pytest.approx(res.in_ka, rel=1e-3)
 
 
@@ -185,6 +182,8 @@ def test_avg_voltage_table():
     assert avg_voltage(35.0) == 37.0
     assert avg_voltage(10.0) == 10.5
     assert avg_voltage(999.0) == 999.0
+
+
 
 
 

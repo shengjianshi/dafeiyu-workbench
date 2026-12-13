@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """接地计算页面：入地电流 I_n（站内单相接地）。
 
 界面分三块：
@@ -727,7 +727,7 @@ class GroundingPage(QWidget):
             "电抗统一用标幺值（教材口径）：S<sub>B</sub>=100 MVA、U<sub>B</sub>=%g kV（平均额定电压）；"
             "X<sub>T</sub><sup>*</sup>=(U<sub>k</sub>%%/100)(S<sub>B</sub>/S<sub>N</sub>)(U<sub>N</sub>/U<sub>B</sub>)²；"
             "X<sub>s1</sub><sup>*</sup>=1/I<sub>k3</sub><sup>*</sup>（三相只看高压侧、主变不在正序路径）；"
-            "X<sub>s0</sub><sup>*</sup> 由单台 X<sub>T</sub> 反推、不随台数变；多台只让 X<sub>T</sub><sup>*</sup> 并联减小；"
+            "X<sub>s0</sub><sup>*</sup>=X<sub>T</sub><sup>*</sup>·X<sup>(0)*</sup>/(X<sub>T</sub><sup>*</sup>−X<sup>(0)*</sup>)（X<sub>T</sub><sup>*</sup>=X<sub>T1</sub><sup>*</sup>/N，随台数变）；"
             "I<sub>n</sub> = I<sub>k1</sub>·X<sub>s0</sub><sup>*</sup>/(X<sub>s0</sub><sup>*</sup>+X<sub>T</sub><sup>*</sup>)；"
             "与 110 kV 基准的物理值差约 4.5%%（平均额定电压近似）。"
             % res.u_base_kv
@@ -744,6 +744,7 @@ class GroundingPage(QWidget):
         else:
             self.level_hint.setText("")
         self.msg.setText("已算：I_n = %.3f kA（物理校核 %.3f kA）" % (shown, res.in_ka))
+
 
 
 
