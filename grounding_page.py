@@ -663,8 +663,8 @@ class GroundingPage(QWidget):
 
     #: 切换电压等级时套用的示例数据（330-110-35 主算例）
     _SAMPLES = {
-        "330-110-35": dict(ik3=24.5624, ik1=21.4254, ik3m=26.6003, ik1m=30.5388,
-                           count=2, capacity=180.0, uk_hm=14.0, uk_hl=23.0, uk_ml=8.0),
+        "330-110-35": dict(ik3=17.24, ik1=17.05, ik3m=27.33, ik1m=32.99,
+                           count=3, capacity=360.0, uk_hm=10.5, uk_hl=24.0, uk_ml=13.0),
     }
 
     def _apply_sample_defaults(self, combo) -> None:
@@ -852,10 +852,11 @@ class GroundingPage(QWidget):
                 kw["ik3m_ka"] if mid_grounded else 0.0,
                 kw["ik1m_ka"] if mid_grounded else 0.0,
                 u_h, u_m, trafo, mid_zero_grounded=mid_grounded)
+            mid_eff = bool(mid_grounded and (si.x0_m < 1e8))
             items = inflow_currents_all(si, u_h, u_m, kw["ik1_ka"], kw["ik1m_ka"],
                                         kw["sf1"], kw["sf2"],
                                         u_l_kv=(levels[2] if len(levels) > 2 else None),
-                                        mid_grounded=mid_grounded)
+                                        mid_grounded=mid_eff)
             infl = max(items, key=lambda x: x.ig_ground_ka)
         except ValueError as exc:
             self._set_diagrams(kw, None)
@@ -865,7 +866,7 @@ class GroundingPage(QWidget):
         self._last_kw = kw
         self._three = infl
         self._three_items = items
-        self._three_mid_grounded = mid_grounded
+        self._three_mid_grounded = mid_eff
         self._three_si = si
         self._three_mode = mode
         self._ground = None
@@ -1248,6 +1249,8 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
+
 
 
 

@@ -453,10 +453,19 @@ def solve_auto(
             return si, "有源"
     except ThreeSolveError:
         pass
-    si2 = solve_system_impedance(
+    try:
+        si2 = solve_system_impedance(
+            ik3_h_ka, ik1_h_ka, ik3_m_ka, ik1_m_ka, u_h_kv, u_m_kv, trafo,
+            mid_source=False, mid_zero_grounded=mid_zero_grounded)
+        return si2, "无源"
+    except ThreeSolveError:
+        if not mid_zero_grounded:
+            raise
+    # 最后一招：中压侧零序也断开（如 110-35-10 那种非有效接地）
+    si3 = solve_system_impedance(
         ik3_h_ka, ik1_h_ka, ik3_m_ka, ik1_m_ka, u_h_kv, u_m_kv, trafo,
-        mid_source=False, mid_zero_grounded=mid_zero_grounded)
-    return si2, "无源"
+        mid_source=False, mid_zero_grounded=False)
+    return si3, "无源"
 
 
 __all__ = [
