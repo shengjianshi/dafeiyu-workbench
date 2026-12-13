@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """三绕组 4→4 反推测试：正算→反推往返、边界与不自洽报错。"""
 import math
 
@@ -120,3 +120,24 @@ def test_inflow_rejects_zero_current():
     si, i1h, i1m = _solved()
     with pytest.raises(ValueError):
         inflow_currents(si, 220.0, 110.0, 0.0, i1m)
+
+
+def test_no_mid_source_degrades_to_2x2():
+    """中压侧无电源：只解 X1H/X0H，中压故障电流由网络正算。"""
+    t = _trafo()
+    x_h, x_m, x_l, x_t = star_branches(t)
+    ib_h = S_BASE_MVA / (math.sqrt(3) * avg_voltage(220.0))
+    x1h, x0h = 0.012, 0.020
+    i3h = ib_h / x1h
+    z0h = 1.0 / (1.0 / x0h + 1.0 / (x_h + x_l))
+    i1h = 3.0 / (2.0 * x1h + z0h) * ib_h
+
+    si = solve_system_impedance(i3h, i1h, 0.0, 0.0, 220.0, 110.0, t, mid_source=False)
+    assert si.x1_h == pytest.approx(x1h, rel=1e-9)
+    assert si.x0_h == pytest.approx(x0h, rel=1e-9)
+    assert si.x1_m > 1e8 and si.x0_m > 1e8
+
+    r = inflow_currents(si, 220.0, 110.0, i1h, 0.0)
+    assert r.fault_side == "M"
+    # 中压无电源时，中压母线故障电流全部经中压中性点
+    assert r.i_n_mv == pytest.approx(r.ik1_ka, rel=1e-9)

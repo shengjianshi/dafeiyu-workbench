@@ -138,18 +138,20 @@ def _solve2(func, x0: Tuple[float, float], tol: float = 1e-12,
 
 
 def _solve_positive(p: float, q: float, t: float) -> Tuple[float, float]:
-    """正序解析迭代：由 P(t+b)=a(t+b)、Q(t+a)=b(t+a) 交替解。
+    """正序解析迭代（Gauss-Seidel，先用新 a 再解 b）。
 
     P = 1/I_k3,H*，Q = 1/I_k3,M*，t = X_T。
     """
     a, b = max(p, 1e-6), max(q, 1e-6)
     for _ in range(500):
         denom_b = t + b - p
-        denom_a = t + a - q
-        if denom_b <= 1e-9 or denom_a <= 1e-9:
+        if denom_b <= 1e-12:
             raise ThreeSolveError("正序反推无正解：两侧三相短路电流与变压器阻抗不匹配")
         na = p * (t + b) / denom_b
-        nb = q * (t + a) / denom_a
+        denom_a = t + na - q
+        if denom_a <= 1e-12:
+            raise ThreeSolveError("正序反推无正解：两侧三相短路电流与变压器阻抗不匹配")
+        nb = q * (t + na) / denom_a
         if abs(na - a) < 1e-14 and abs(nb - b) < 1e-14:
             return na, nb
         a, b = na, nb
@@ -224,9 +226,17 @@ def _fault_zero(si: SystemImpedance, fault: str, i1_pu: float) -> Tuple[float, f
 def inflow_currents(si: SystemImpedance, u_h_kv: float, u_m_kv: float,
                     ik1_h_ka: float, ik1_m_ka: float,
                     sf1: float = 0.5, sf2: float = 0.9) -> ThreeInflow:
-    """遍历高压、中压两侧故障，取 I_G 较大的一套。"""
+    """遍历高压、中压两侧故障，取 I_G 较大的一套。
+
+    中压侧无电源（x1_m 为 _NO_SOURCE）时，中压母线故障电流由网络正算。
+    """
     ib_h = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_h_kv))
     ib_m = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_m_kv))
+    no_mid = si.x1_m > 1e8
+    if no_mid:
+        z1f_m = _z1f(si.x1_m, si.x_t, si.x1_h)
+        z0_m = _z0_mid(si.x0_m, si.x_h, si.x_m, si.x_l, si.x0_h)
+        ik1_m_ka = 3.0 / (2.0 * z1f_m + z0_m) * ib_m
     best: Optional[ThreeInflow] = None
     for side, ik1 in (("H", ik1_h_ka), ("M", ik1_m_ka)):
         if ik1 <= 0:
@@ -245,20 +255,43 @@ def inflow_currents(si: SystemImpedance, u_h_kv: float, u_m_kv: float,
     return best
 
 
+_NO_SOURCE = 1e9      # 表示"该侧无电源"的等效电抗（并联时几乎不起作用）
+
+
 def solve_system_impedance(
     ik3_h_ka: float, ik1_h_ka: float, ik3_m_ka: float, ik1_m_ka: float,
     u_h_kv: float, u_m_kv: float, trafo: TripleTransformer,
+    mid_source: bool = True,
 ) -> SystemImpedance:
-    """4 输入（两条母线的三相/单相电流）→ 4 输出（两侧系统 X1、X0）。"""
+    """4 输入（两条母线三相/单相电流）→ 4 输出；中压无电源时退化为 2→2。
+
+    mid_source=False 时只用高压侧两个电流解 X1H、X0H，
+    中压侧系统电抗取 _NO_SOURCE（等效无穷大），中压母线故障电流由网络正算。
+    """
     x_h, x_m, x_l, x_t = star_branches(trafo)
 
     ib_h = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_h_kv))
     ib_m = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_m_kv))
     i3h = ik3_h_ka / ib_h
-    i3m = ik3_m_ka / ib_m
     i1h = ik1_h_ka / ib_h
+    for name, value in (("I_k3,H", i3h), ("I_k1,H", i1h)):
+        if value <= 0:
+            raise ThreeSolveError("%s 必须大于 0" % name)
+
+    if not mid_source:
+        # ── 中压侧无电源：X1H = 1/I_k3,H，X0H 由高压侧单相电流解 ──
+        x1h = 1.0 / i3h
+        g0h = 3.0 / i1h - 2.0 * x1h
+        branch = x_h + x_l          # X0M → ∞ 时，高压母线零序只剩 X_H + X_L
+        if g0h <= 0 or branch <= g0h:
+            raise ThreeSolveError("零序反推无正解：高压侧数据与变压器阻抗不匹配")
+        x0h = g0h * branch / (branch - g0h)
+        return SystemImpedance(x1_h=x1h, x0_h=x0h, x1_m=_NO_SOURCE, x0_m=_NO_SOURCE,
+                               x_h=x_h, x_m=x_m, x_l=x_l, x_t=x_t, iters=0)
+
+    i3m = ik3_m_ka / ib_m
     i1m = ik1_m_ka / ib_m
-    for name, value in (("I_k3,H", i3h), ("I_k1,H", i1h), ("I_k3,M", i3m), ("I_k1,M", i1m)):
+    for name, value in (("I_k3,M", i3m), ("I_k1,M", i1m)):
         if value <= 0:
             raise ThreeSolveError("%s 必须大于 0" % name)
 
