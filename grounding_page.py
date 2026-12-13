@@ -369,8 +369,8 @@ class GroundingPage(QWidget):
             "该接线下的单相接地实测电流。\n"
             "改台数时要一起改，否则反推的系统零序会跟着变。"
         )
-        lay.addLayout(self._row("三相短路电流 I<sub>k3</sub>", self.ik3))
-        lay.addLayout(self._row("单相接地电流 I<sub>k1</sub>", self.ik1))
+        lay.addLayout(self._row("高压侧三相短路", self.ik3))
+        lay.addLayout(self._row("高压侧单相短路", self.ik1))
         self.ik3m = self._spin(0.1, 200.0, 40.0, " kA", 2)
         self.ik1m = self._spin(0.1, 200.0, 25.0, " kA", 2)
         self.ik3m.setToolTip("中压侧母线三相短路电流")
@@ -379,8 +379,8 @@ class GroundingPage(QWidget):
         _mb = QVBoxLayout(self.mid_curr_box)
         _mb.setContentsMargins(0, 0, 0, 0)
         _mb.setSpacing(5)
-        _mb.addLayout(self._row("中压侧 I<sub>k3</sub>", self.ik3m))
-        _mb.addLayout(self._row("中压侧 I<sub>k1</sub>", self.ik1m))
+        _mb.addLayout(self._row("中压侧三相短路", self.ik3m))
+        _mb.addLayout(self._row("中压侧单相短路", self.ik1m))
         lay.addWidget(self.mid_curr_box)
 
         lay.addSpacing(4)
@@ -1228,6 +1228,7 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
 
 
 
