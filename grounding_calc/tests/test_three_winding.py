@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """三绕组 4→4 反推测试：正算→反推往返、边界与不自洽报错。"""
 import math
 
@@ -150,3 +150,12 @@ def test_no_mid_source_degrades_to_2x2():
 
 
 
+
+
+def test_sequence_voltages_sum_zero():
+    """单相接地：短路点 A 相 U_A1 + U_A2 + U_A0 = 0。"""
+    si, i1h, i1m = _solved()
+    r = inflow_currents(si, 220.0, 110.0, i1h, i1m, 0.5, 0.9, u_l_kv=35.0)
+    assert abs(r.ua_sum_kv) < 1e-6
+    assert r.ua1_kv > 0 > r.ua2_kv
+    assert r.ua0_kv < 0

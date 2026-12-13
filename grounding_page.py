@@ -200,9 +200,17 @@ _DETAIL_THREE = (
     ("x0h", "X<sub>0H</sub>"),
     ("x1m", "X<sub>1M</sub>"),
     ("x0m", "X<sub>0M</sub>"),
+    ("i_hv0", "I<sub>HV0</sub>"),
+    ("i_mv0", "I<sub>MV0</sub>"),
+    ("i_l0", "I<sub>L0</sub>"),
+    ("i_sys_h0", "I<sub>sysH0</sub>"),
+    ("i_sys_m0", "I<sub>sysM0</sub>"),
     ("i_n_hv", "I<sub>n</sub>(高压侧)"),
     ("i_n_mv", "I<sub>n</sub>(中压侧)"),
     ("i_z", "I<sub>z</sub>"),
+    ("ua1", "U<sub>A1</sub>"),
+    ("ua2", "U<sub>A2</sub>"),
+    ("ua0", "U<sub>A0</sub>"),
     ("iground3", "I<sub>G</sub>"),
 )
 
@@ -817,7 +825,8 @@ class GroundingPage(QWidget):
                 kw["ik3_ka"], kw["ik1_ka"], kw["ik3m_ka"], kw["ik1m_ka"],
                 u_h, u_m, trafo)
             infl = inflow_currents(si, u_h, u_m, kw["ik1_ka"], kw["ik1m_ka"],
-                                   kw["sf1"], kw["sf2"])
+                                   kw["sf1"], kw["sf2"],
+                                   u_l_kv=(levels[2] if len(levels) > 2 else None))
         except ValueError as exc:
             self._set_diagrams(kw, None)
             self._show_error(str(exc))
@@ -865,9 +874,17 @@ class GroundingPage(QWidget):
         d["x0h"].setText("%.5f" % si.x0_h)
         d["x1m"].setText("∞" if si.x1_m > 1e8 else "%.5f" % si.x1_m)
         d["x0m"].setText("%.5f" % si.x0_m)
+        d["i_hv0"].setText("%.4f kA" % infl.i_hv0_ka)
+        d["i_mv0"].setText("%.4f kA" % infl.i_mv0_ka)
+        d["i_l0"].setText("%.4f kA" % infl.i_l0_ka)
+        d["i_sys_h0"].setText("%.4f kA" % infl.i_sys_h0_ka)
+        d["i_sys_m0"].setText("%.4f kA" % infl.i_sys_m0_ka)
         d["i_n_hv"].setText("%.4f kA" % infl.i_n_hv)
         d["i_n_mv"].setText("%.4f kA" % infl.i_n_mv)
         d["i_z"].setText("%.4f kA" % infl.i_z)
+        d["ua1"].setText("%+.2f kV" % infl.ua1_kv)
+        d["ua2"].setText("%+.2f kV" % infl.ua2_kv)
+        d["ua0"].setText("%+.2f kV" % infl.ua0_kv)
         d["iground3"].setText("%.4f kA" % infl.ig_ground_ka)
         warn = []
         if si.x_m < 0:
@@ -1099,6 +1116,9 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
+
+
 
 
 
