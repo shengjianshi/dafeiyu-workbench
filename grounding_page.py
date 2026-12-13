@@ -606,6 +606,8 @@ class GroundingPage(QWidget):
         kw = self.inputs()
         levels = self._fault_levels()
         if not levels:
+            if hasattr(self, "system_diagram"):
+                self.system_diagram.set_model(self._diagram_model(kw, None))
             self._show_error(
                 "该组合没有有效接地系统（35/10 kV 两级都非有效），不按 4.2.1-1 的 I_n 计算；"
                 "应改按 4.2.1-2：R ≤ 120/I_g 且 ≤4Ω。",
@@ -618,6 +620,8 @@ class GroundingPage(QWidget):
             try:
                 res = compute(v, kw["ik3_ka"], kw["ik1_ka"], self._transformers(kw))
             except ValueError as exc:
+                if hasattr(self, "system_diagram"):
+                    self.system_diagram.set_model(self._diagram_model(kw, None))
                 self._show_error("（%g kV 级）%s" % (v, str(exc)))
                 return
             results.append(res)
@@ -631,11 +635,21 @@ class GroundingPage(QWidget):
     def _diagram_model(self, kw, res) -> dict:
         key = self.set_combo.currentData() or ""
         levels = tuple(float(v) for v in str(key).split("-") if v)
+        wiring = kw["wiring"]
+        if wiring in ("YNin0d11", "YNa0d11"):
+            kind = "auto"
+        elif wiring in ("YNy0d11", "YNyn0d11") or len(levels) >= 3:
+            kind = "triple"
+        else:
+            kind = "double"
         return dict(
             levels=levels,
-            wiring=kw["wiring"],
+            wiring=wiring,
+            kind=kind,
+            ground_hv=levels[0] >= 110.0,
+            ground_mv=bool(len(levels) >= 3 and levels[1] >= 110.0),
             ik1=kw["ik1_ka"],
-            in_=res.in_ka,
+            in_=(None if res is None else res.in_ka),
             trafo="%d×%g MVA" % (kw["count"], kw["capacity_mva"]),
             uk=kw["uk_percent"],
         )
@@ -651,8 +665,6 @@ class GroundingPage(QWidget):
         self.msg.setText(short)
         if hasattr(self, "level_hint"):
             self.level_hint.setText("")
-        if hasattr(self, "system_diagram"):
-            self.system_diagram.set_model(None)
 
     def _show_result(self, res, results=()) -> None:
         self.big.setText("%.2f" % res.in_ka)
