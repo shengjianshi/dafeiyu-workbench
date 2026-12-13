@@ -839,9 +839,17 @@ class GroundingPage(QWidget):
             self.system_diagram.set_model(
                 self._diagram_model(kw, None, None, in_g=infl.ig_ground_ka))
         if hasattr(self, "pos_diagram"):
-            self.pos_diagram.set_model(None)
+            self.pos_diagram.set_model(self._pos_model_three(si, kw))
             self.zero_diagram.set_model(None)
         self._show_three(kw, si, infl)
+
+    def _pos_model_three(self, si, kw) -> dict:
+        return dict(
+            x1h=si.x1_h, x_h=si.x_h, x_m=si.x_m,
+            x1m=(None if si.x1_m > 1e8 else si.x1_m),
+            ik3h=kw["ik3_ka"], ik3m=kw["ik3m_ka"],
+            source=(si.x1_m < 1e8),
+        )
 
     def _show_three(self, kw, si, infl) -> None:
         levels = tuple(float(v) for v in str(kw["voltage_set"]).split("-") if v)
@@ -1112,6 +1120,7 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
 
 
 

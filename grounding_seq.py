@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """接地页预览图：正序 / 零序等效图。
 
 零序等效图：故障点节点，左支路 X_0（系统零序）到地、
@@ -103,6 +103,10 @@ class SequenceDiagram(QWidget):
 
     # ------------------------------------------------------------------
     def _positive(self, p: QPainter, m: dict) -> None:
+        """正序等效图。三绕组模型（含 X_H/X_M 与两个故障点）走 _positive_three。"""
+        if m.get("x1h") is not None:
+            self._positive_three(p, m)
+            return
         y = 130.0
         src = QPointF(110.0, y)
         r = 24.0
@@ -148,6 +152,95 @@ class SequenceDiagram(QWidget):
         p.setFont(_font(8.5))
         p.drawText(QPointF(240.0, 250.0),
                    "正序：只取系统侧，主变不进正序（低压侧不参与）")
+
+    # ------------------------------------------------------------------
+    def _positive_three(self, p: QPainter, m: dict) -> None:
+        """三绕组正序等效：E—X1H—H母线—X_H—星点—X_M—M母线—X1M（有源再接 E）。"""
+        y = 120.0
+        src_x, r = 60.0, 18.0
+
+        def node(x: float, color=None) -> None:
+            p.setPen(QPen(color or INK, 1.6))
+            p.setBrush(color or INK)
+            p.drawEllipse(QPointF(x, y), 2.6, 2.6)
+            p.setBrush(Qt.NoBrush)
+
+        def reactor(x0: float, w: float, label: str, value) -> None:
+            p.setPen(QPen(INK, 1.6))
+            p.setBrush(Qt.NoBrush)
+            seg = w / 3.0
+            path = QPainterPath(QPointF(x0, y))
+            for i in range(3):
+                cx = x0 + seg * (i + 0.5)
+                path.arcTo(QRectF(cx - seg / 2.0, y - seg / 2.0, seg, seg), 180, -180)
+            p.drawPath(path)
+            xx = draw_symbol(p, x0, y - 34.0, label[0], label[1:], "*", 9.0, ACCENT, True)
+            if value is None:
+                draw_text(p, x0 + xx, y - 34.0, " = ∞", 9.0, ACCENT, True)
+            else:
+                draw_text(p, x0 + xx, y - 34.0, " = %.5f" % value, 9.0, ACCENT, True)
+
+        def fault(x: float, side: str, ik3: float) -> None:
+            p.setPen(QPen(FAULT, 2.0))
+            p.setBrush(FAULT)
+            p.drawEllipse(QPointF(x, y), 3.0, 3.0)
+            p.setBrush(Qt.NoBrush)
+            p.drawLine(QPointF(x, y + 3.0), QPointF(x, y + 52.0))
+            p.setFont(_font(9, True))
+            p.drawText(QPointF(x + 6, y + 16), "k")
+            _earth(p, x, y + 52.0)
+            xx = draw_symbol(p, x + 6, y + 34.0, "I", "k3," + side, "", 8.5, FAULT)
+            draw_text(p, x + 6 + xx, y + 34.0, " = %.2f kA" % ik3, 8.5, FAULT)
+
+        # 高压侧电源 + X1H
+        p.setPen(QPen(INK, 1.6))
+        p.setBrush(WHITE)
+        p.drawEllipse(QPointF(src_x, y), r, r)
+        p.setFont(_font(10, True))
+        p.drawText(QPointF(src_x - 6, y + 6), "E")
+        p.drawLine(QPointF(src_x + r, y), QPointF(110.0, y))
+        reactor(110.0, 80.0, "X1H", m.get("x1h"))
+        node(190.0)
+        fault(230.0, "H", m.get("ik3h", 0.0))
+
+        # H 母线 → X_H → 星点
+        p.setPen(QPen(INK, 1.6))
+        p.drawLine(QPointF(190.0, y), QPointF(250.0, y))
+        reactor(250.0, 80.0, "X_H", m.get("x_h"))
+        node(330.0)
+
+        # 星点 → X_M → M 母线
+        p.drawLine(QPointF(330.0, y), QPointF(370.0, y))
+        reactor(370.0, 80.0, "X_M", m.get("x_m"))
+        node(450.0)
+        fault(490.0, "M", m.get("ik3m", 0.0))
+
+        # M 母线 → X1M → 有源/断开
+        p.setPen(QPen(INK, 1.6))
+        p.drawLine(QPointF(450.0, y), QPointF(530.0, y))
+        if m.get("source", True):
+            reactor(530.0, 80.0, "X1M", m.get("x1m"))
+            p.drawLine(QPointF(610.0, y), QPointF(650.0, y))
+            p.setBrush(WHITE)
+            p.drawEllipse(QPointF(668.0, y), 18.0, 18.0)
+            p.setFont(_font(10, True))
+            p.drawText(QPointF(662.0, y + 6), "E")
+        else:
+            reactor(530.0, 80.0, "X1M", None)
+            p.setPen(QPen(INK, 1.6))
+            p.drawLine(QPointF(610.0, y), QPointF(632.0, y))
+            p.drawLine(QPointF(640.0, y - 10.0), QPointF(640.0, y + 10.0))
+            p.drawLine(QPointF(650.0, y - 10.0), QPointF(650.0, y + 10.0))
+            p.setFont(_font(8.5))
+            p.setPen(QPen(MUTED))
+            p.drawText(QPointF(636.0, y + 32.0), "无源")
+
+        p.setFont(_font(8.5))
+        p.setPen(QPen(MUTED))
+        note = ("正序：低压侧不参与；中压侧有源，右端接 E"
+                if m.get("source", True)
+                else "正序：低压侧不参与；中压侧无源，右端断开（X1M = ∞）")
+        p.drawText(QPointF(250.0, 250.0), note)
 
     # ------------------------------------------------------------------
     def _zero(self, p: QPainter, m: dict) -> None:
@@ -236,6 +329,8 @@ class SequenceDiagram(QWidget):
                  ("", "", "", "·"), ("X", "0", "*", ""),
                  ("", "", "", "/("), ("X", "0", "*", ""), ("", "", "", " + "),
                  ("X", "T", "*", ""), ("", "", "", ")")], 470.0, 258.0)
+
+
 
 
 
