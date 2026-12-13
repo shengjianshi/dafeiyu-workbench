@@ -151,6 +151,12 @@ QWidget#groundingPage QLabel#gPlaceholder {
 """
 
 #: 结果区细项（一次建好，之后只改数值）；标签用符号，单位放在值里，窄窗也不挤
+_FORMULA_HTML = ("I<sub>n</sub> = I<sub>k1</sub> · X<sub>s0</sub><sup>*</sup> / "
+                 "(X<sub>s0</sub><sup>*</sup> + X<sub>T</sub><sup>*</sup>)")
+
+_NEXT_STEP_HTML = ("下一步：I<sub>g</sub> = (I<sub>max</sub> − I<sub>n</sub>)·S<sub>f1</sub>  →  "
+                   "I<sub>G</sub> = D<sub>f</sub>·I<sub>g</sub>")
+
 _DETAIL_ROWS = (
     ("u_ph", "U<sub>ph</sub>"),
     ("ratio", "Z<sub>0</sub>/Z<sub>1</sub>"),
@@ -386,23 +392,23 @@ class GroundingPage(QWidget):
         big_row.setSpacing(8)
         self.big = QLabel("—")
         self.big.setObjectName("gBig")
-        unit = QLabel("kA")
-        unit.setObjectName("gBigUnit")
-        unit.setContentsMargins(0, 14, 0, 0)
+        self.unit = QLabel("kA")
+        self.unit.setObjectName("gBigUnit")
+        self.unit.setContentsMargins(0, 14, 0, 0)
         self.chip = QLabel("")
         self.chip.setObjectName("gChip")
         self.chip.setContentsMargins(0, 14, 0, 0)
         big_row.addWidget(self.big)
-        big_row.addWidget(unit)
+        big_row.addWidget(self.unit)
         big_row.addSpacing(12)
         big_row.addWidget(self.chip, 0, Qt.AlignBottom)
         big_row.addStretch(1)
         lay.addLayout(big_row)
 
-        formula = QLabel("I<sub>n</sub> = I<sub>k1</sub> · X<sub>s0</sub><sup>*</sup> / (X<sub>s0</sub><sup>*</sup> + X<sub>T</sub><sup>*</sup>)")
-        formula.setTextFormat(Qt.RichText)
-        formula.setObjectName("gFormula")
-        lay.addWidget(formula)
+        self.formula = QLabel(_FORMULA_HTML)
+        self.formula.setTextFormat(Qt.RichText)
+        self.formula.setObjectName("gFormula")
+        lay.addWidget(self.formula)
 
         self.level_hint = QLabel("")
         self.level_hint.setObjectName("gNote")
@@ -437,11 +443,11 @@ class GroundingPage(QWidget):
         lay.addWidget(self.note)
 
         lay.addStretch(1)
-        next_step = QLabel("下一步：I<sub>g</sub> = (I<sub>max</sub> − I<sub>n</sub>)·S<sub>f1</sub>  →  I<sub>G</sub> = D<sub>f</sub>·I<sub>g</sub>")
-        next_step.setTextFormat(Qt.RichText)
-        next_step.setObjectName("gFormula")
-        next_step.setWordWrap(True)
-        lay.addWidget(next_step)
+        self.next_step = QLabel(_NEXT_STEP_HTML)
+        self.next_step.setTextFormat(Qt.RichText)
+        self.next_step.setObjectName("gFormula")
+        self.next_step.setWordWrap(True)
+        lay.addWidget(self.next_step)
 
         self.export_btn = QPushButton("导出计算书")
         self.export_btn.setObjectName("gTool")
@@ -641,12 +647,13 @@ class GroundingPage(QWidget):
         kw = self.inputs()
         levels = self._fault_levels()
         if not levels:
-            self._set_diagrams(kw, None)
-            self._show_error(
-                "该组合没有有效接地系统（35/10 kV 两级都非有效），不按 4.2.1-1 的 I_n 计算；"
-                "应改按 4.2.1-2：R ≤ 120/I_g 且 ≤4Ω。",
-                short="该组合不适用 I_n 计算。",
-            )
+            # 仍画系统简图（参数有），等效图不适用
+            if hasattr(self, "system_diagram"):
+                self.system_diagram.set_model(self._diagram_model(kw, None))
+            if hasattr(self, "pos_diagram"):
+                self.pos_diagram.set_model(None)
+                self.zero_diagram.set_model(None)
+            self._show_rule()
             return
 
         results = []
@@ -739,9 +746,48 @@ class GroundingPage(QWidget):
             uk=kw["uk_percent"],
         )
 
+    def _show_rule(self) -> None:
+        """两级都非有效接地：不算 I_n，直接给出 4.2.1-2 的选取原则。"""
+        self._result = None
+        self.big.setText("—")
+        self.unit.setVisible(False)
+        self.formula.setText("本组合不计算 I<sub>n</sub>，按 4.2.1-2 选取入地电流 I<sub>g</sub>")
+        self.formula.setTextFormat(Qt.RichText)
+        self.chip.setObjectName("gChipWarn")
+        self.chip.setText("非有效接地")
+        self.chip.setToolTip("该组合两级都是非有效接地系统，不适用 4.2.1-1")
+        self.chip.style().unpolish(self.chip)
+        self.chip.style().polish(self.chip)
+        self.chip.setVisible(True)
+        for lab in self._detail.values():
+            lab.setText("—")
+        self.warn.setText(
+            "！ 该组合两级都是非有效接地系统，不按 4.2.1-1 的 I_n 计算；"
+            "入地对称电流按下面 4.2.1-2 的原则选取。"
+        )
+        self.note.setText(
+            "<b>GB/T 50065-2011 4.2.1-2 选取原则</b><br/>"
+            "· 装有自动跟踪补偿消弧装置（含非自动调节的消弧线圈）："
+            "I<sub>g</sub> = 1.25 × 同一接地网中同一系统各消弧装置额定电流总和；<br/>"
+            "· 不装自动跟踪补偿消弧装置：I<sub>g</sub> = 系统中断开最大一套自动跟踪补偿消弧装置"
+            "或最长线路被切除时的最大可能残余电流；<br/>"
+            "· 整个系统无接地装置：I<sub>g</sub> = 系统最大电容电流。<br/>"
+            "确定 I<sub>g</sub> 后按 4.2.1-2 校核：R ≤ 120/I<sub>g</sub>，且 R ≤ 4 Ω。"
+        )
+        self.note.setTextFormat(Qt.RichText)
+        self.next_step.setText(
+            "确定 I<sub>g</sub> 后：I<sub>G</sub> = D<sub>f</sub>·I<sub>g</sub>，V = I<sub>G</sub>·R（按 4.2.1-2）")
+        self.next_step.setTextFormat(Qt.RichText)
+        self.msg.setText("不计算 I_n，按 4.2.1-2 选取入地电流。")
+        if hasattr(self, "level_hint"):
+            self.level_hint.setText("")
+
     def _show_error(self, message: str, short: str = "数据不自洽，暂不出数。") -> None:
         self._result = None
         self.big.setText("—")
+        self.unit.setVisible(True)
+        self.formula.setText(_FORMULA_HTML)
+        self.formula.setTextFormat(Qt.RichText)
         self.chip.setVisible(False)
         for lab in self._detail.values():
             lab.setText("—")
@@ -754,6 +800,9 @@ class GroundingPage(QWidget):
     def _show_result(self, res, results=()) -> None:
         shown = res.in_ka
         self.big.setText("%.2f" % shown)
+        self.unit.setVisible(True)
+        self.formula.setText(_FORMULA_HTML)
+        self.formula.setTextFormat(Qt.RichText)
         if res.effective_grounding:
             self.chip.setObjectName("gChip")
             self.chip.setText("有效接地")
@@ -802,7 +851,14 @@ class GroundingPage(QWidget):
             self.level_hint.setText("计算级别：%g kV（该组合只有这一级是有效接地）" % res.voltage_kv)
         else:
             self.level_hint.setText("")
+        self.next_step.setText(_NEXT_STEP_HTML)
+        self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_n = %.3f kA" % shown)
+
+
+
+
+
 
 
 
