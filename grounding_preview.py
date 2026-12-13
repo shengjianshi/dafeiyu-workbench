@@ -26,8 +26,8 @@ FAULT = QColor("#A8563C")
 GRID = QColor("#C8DEDC")
 WHITE = QColor("#FFFFFF")
 
-LW, LH = 900.0, 300.0
-TR = 40.0          # 绕组圆半径（逻辑单位）
+LW, LH = 900.0, 320.0
+TR = 36.0          # 绕组圆半径（逻辑单位）
 
 
 def _font(size: float = 9.0, bold: bool = False) -> QFont:
@@ -115,9 +115,9 @@ class SystemDiagram(QWidget):
         pen_bus = QPen(INK, 3.2)
         pen_fault = QPen(FAULT, 2.0)
 
-        y_hv = 42.0
+        y_hv = 40.0
         cx = 380.0
-        y_top = 108.0
+        y_top = 130.0
 
         # 系统电源
         src = QPointF(55.0, y_hv)
@@ -166,11 +166,11 @@ class SystemDiagram(QWidget):
         p.drawLine(QPointF(cx, y_hv), QPointF(cx, y_top - TR))   # 高压引线
 
         x_neu = cx - 2.4 * TR
-        y_earth = 175.0
+        y_earth = 205.0
 
         if kind == "triple":
-            bl = QPointF(cx - 40.0, 160.0)
-            br = QPointF(cx + 40.0, 160.0)
+            bl = QPointF(cx - TR, y_top + 1.3 * TR)
+            br = QPointF(cx + TR, y_top + 1.3 * TR)
             p.setPen(pen_ink)
             p.setBrush(WHITE)
             p.drawEllipse(bl, TR, TR)
@@ -178,16 +178,16 @@ class SystemDiagram(QWidget):
             self._wye(p, bl.x(), bl.y(), TR)
             self._delta(p, br.x(), br.y(), TR)
             # 中压 / 低压母线
-            y_bus = 236.0
+            y_bus = 252.0
             p.setPen(pen_bus)
-            p.drawLine(QPointF(120.0, y_bus), QPointF(cx - 40.0, y_bus))
-            p.drawLine(QPointF(cx + 40.0, y_bus), QPointF(760.0, y_bus))
+            p.drawLine(QPointF(120.0, y_bus), QPointF(cx - TR, y_bus))
+            p.drawLine(QPointF(cx + TR, y_bus), QPointF(760.0, y_bus))
             p.drawLine(QPointF(bl.x(), bl.y() + TR), QPointF(bl.x(), y_bus))
             p.drawLine(QPointF(br.x(), br.y() + TR), QPointF(br.x(), y_bus))
             p.setPen(QPen(ACCENT))
             p.setFont(_font(10, True))
             p.drawText(QPointF(120.0, y_bus - 9), "%g kV 母线" % levels[1])
-            p.drawText(QPointF(cx + 40.0, y_bus - 9), "%g kV 母线" % levels[-1])
+            p.drawText(QPointF(cx + TR, y_bus - 9), "%g kV 母线" % levels[-1])
             # 中性点
             if has_neutral:
                 if ground_hv:
@@ -231,7 +231,7 @@ class SystemDiagram(QWidget):
             p.setFont(_font(10, True))
             p.drawText(QPointF(440.0, y_mv + 16), "%g kV 母线" % levels[1])
             # 低压母线
-            y_lv = 236.0
+            y_lv = 252.0
             p.setPen(pen_bus)
             p.drawLine(QPointF(150.0, y_lv), QPointF(780.0, y_lv))
             p.drawLine(QPointF(cx, bot.y() + TR), QPointF(cx, y_lv))
@@ -251,7 +251,7 @@ class SystemDiagram(QWidget):
             p.drawEllipse(bot, TR, TR)
             self._delta(p, bot.x(), bot.y(), TR)
             # 低压母线
-            y_lv = 236.0
+            y_lv = 252.0
             p.setPen(pen_bus)
             p.drawLine(QPointF(150.0, y_lv), QPointF(780.0, y_lv))
             p.drawLine(QPointF(cx, bot.y() + TR), QPointF(cx, y_lv))
@@ -285,10 +285,10 @@ class SystemDiagram(QWidget):
             p.setPen(QPen(ACCENT))
             p.setFont(_font(9, True))
             p.setFont(_font(8.5, True))
-            p.drawText(QPointF(x_neu - 78, 141.0), "I_n = %.2f kA" % m["in_"])
+            p.drawText(QPointF(x_neu - 78, 170.0), "I_n = %.2f kA" % m["in_"])
 
         # 接地网
-        rect = QRectF(60.0, 262.0, 740.0, 30.0)
+        rect = QRectF(60.0, 275.0, 740.0, 30.0)
         p.setPen(QPen(GRID, 1.0, Qt.DashLine))
         p.setBrush(Qt.NoBrush)
         p.drawRect(rect)
@@ -304,6 +304,8 @@ class SystemDiagram(QWidget):
         p.setPen(QPen(MUTED))
         p.setFont(_font(8.5))
         p.drawText(QPointF(rect.right() - 42, rect.bottom() - 4), "接地网")
+
+
 
 
 
