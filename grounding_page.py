@@ -55,7 +55,7 @@ if str(_PKG_DIR) not in sys.path:
 try:
     from grounding import (LAYOUTS, VOLTAGE_LEVELS, WIRINGS, Transformer, compute,
                       ground_current, TripleTransformer, solve_system_impedance,
-                      inflow_currents)
+                      solve_auto, inflow_currents)
     _IMPORT_ERROR = ""
 except Exception as exc:                      # pragma: no cover
     LAYOUTS = (("double_source", "双电源"),)
@@ -65,6 +65,7 @@ except Exception as exc:                      # pragma: no cover
     compute = None
     TripleTransformer = None
     solve_system_impedance = None
+    solve_auto = None
     inflow_currents = None
     _IMPORT_ERROR = str(exc)
 
@@ -253,6 +254,7 @@ class GroundingPage(QWidget):
         self.setStyleSheet(_STYLE)
         self._result = None
         self._detail: dict = {}
+        self._three_mode = ""
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.setInterval(120)
@@ -364,21 +366,12 @@ class GroundingPage(QWidget):
         tp = QVBoxLayout(self.three_panel)
         tp.setContentsMargins(0, 0, 0, 0)
         tp.setSpacing(5)
-        self.mid_source = QComboBox()
-        self.mid_source.addItem("中压侧有电源（4→4 反推）", True)
-        self.mid_source.addItem("中压侧无电源（正序断开，零序保留）", False)
-        tp.addLayout(self._row("中压侧电源", self.mid_source))
         self.ik3m = self._spin(0.1, 200.0, 40.0, " kA", 2)
         self.ik1m = self._spin(0.1, 200.0, 25.0, " kA", 2)
         self.ik3m.setToolTip("中压侧母线三相短路电流")
         self.ik1m.setToolTip("中压侧母线单相接地电流")
-        self.mid_curr_box = QWidget()
-        _mb = QVBoxLayout(self.mid_curr_box)
-        _mb.setContentsMargins(0, 0, 0, 0)
-        _mb.setSpacing(5)
-        _mb.addLayout(self._row("中压侧 I<sub>k3</sub>", self.ik3m))
-        _mb.addLayout(self._row("中压侧 I<sub>k1</sub>", self.ik1m))
-        tp.addWidget(self.mid_curr_box)
+        tp.addLayout(self._row("中压侧 I<sub>k3</sub>", self.ik3m))
+        tp.addLayout(self._row("中压侧 I<sub>k1</sub>", self.ik1m))
         self.uk_hm = self._spin(0.0, 60.0, 14.0, " %", 2)
         self.uk_hl = self._spin(0.0, 60.0, 23.0, " %", 2)
         self.uk_ml = self._spin(0.0, 60.0, 8.0, " %", 2)
@@ -425,8 +418,6 @@ class GroundingPage(QWidget):
         self.count_combo.currentIndexChanged.connect(self._on_count_changed)
         self.set_combo.currentIndexChanged.connect(self._on_set_changed)
         self.wiring.currentIndexChanged.connect(self._queue)
-        self.mid_source.currentIndexChanged.connect(self._update_three_visibility)
-        self.mid_source.currentIndexChanged.connect(self._queue)
         for w in (self.ik3, self.ik1, self.capacity, self.uk, self.rn, self.zmanual,
                   self.sf1, self.sf2):
             w.valueChanged.connect(self._queue)
@@ -669,8 +660,6 @@ class GroundingPage(QWidget):
         if hasattr(self, "uk_row"):
             self.uk_row.setVisible(not is3)
         # 中压侧电流在两种模式下都要用：I_k1,M 解零序，I_k3,M 作校验
-        if hasattr(self, "mid_curr_box"):
-            self.mid_curr_box.setVisible(True)
 
     def _on_count_changed(self, *_args) -> None:
         self._fill_sets()
@@ -706,7 +695,6 @@ class GroundingPage(QWidget):
             uk_hm=float(self.uk_hm.value()),
             uk_hl=float(self.uk_hl.value()),
             uk_ml=float(self.uk_ml.value()),
-            mid_source=bool(self.mid_source.currentData()),
         )
 
     def _fault_levels(self):
@@ -775,7 +763,7 @@ class GroundingPage(QWidget):
 
     def _recompute_three(self, kw) -> None:
         """三电压等级：4→4 反推 + 零序网分流 + 遍历两侧故障取大。"""
-        if solve_system_impedance is None or TripleTransformer is None:
+        if None in (solve_auto, solve_system_impedance, TripleTransformer):
             self._show_error("三绕组内核未加载：" + _IMPORT_ERROR)
             return
         levels = tuple(float(v) for v in str(kw["voltage_set"]).split("-") if v)
@@ -788,13 +776,10 @@ class GroundingPage(QWidget):
             uk_hm=kw["uk_hm"], uk_hl=kw["uk_hl"], uk_ml=kw["uk_ml"],
             count=kw["count"], wiring=kw["wiring"],
         )
-        mid = bool(kw.get("mid_source", True))
         try:
-            si = solve_system_impedance(
-                kw["ik3_ka"], kw["ik1_ka"],
-                kw["ik3m_ka"],
-                kw["ik1m_ka"],
-                u_h, u_m, trafo, mid_source=mid)
+            si, mode = solve_auto(
+                kw["ik3_ka"], kw["ik1_ka"], kw["ik3m_ka"], kw["ik1m_ka"],
+                u_h, u_m, trafo)
             infl = inflow_currents(si, u_h, u_m, kw["ik1_ka"], kw["ik1m_ka"],
                                    kw["sf1"], kw["sf2"])
         except ValueError as exc:
@@ -805,6 +790,7 @@ class GroundingPage(QWidget):
         self._last_kw = kw
         self._three = infl
         self._three_si = si
+        self._three_mode = mode
         self._ground = None
         if hasattr(self, "system_diagram"):
             self.system_diagram.set_model(
@@ -849,8 +835,11 @@ class GroundingPage(QWidget):
         if si.x_m < 0:
             warn.append("！ 三绕组星形等值中压支路 X_M = %.4f（负值），"
                         "由 Uk 组合决定，数学上成立但请在计算书里注明。" % si.x_m)
-        if si.x1_m > 1e8:
-            warn.append("！ 中压侧按无电源处理：正序 M 支路断开（X1M=∞），零序两侧仍保留（X0M 已解出）。")
+        mode = getattr(self, "_three_mode", "有源")
+        if mode == "无源":
+            warn.append("！ 自动判别为中压侧无电源：正序 M 支路断开（X1M=∞），零序两侧仍保留。")
+        else:
+            warn.append("！ 自动判别为中压侧有电源：4→4 反推 X1H/X0H/X1M/X0M。")
         warn.append("！ 已遍历高压、中压两侧故障，取 I_G 较大者：%s侧"
                     % ("中压" if infl.fault_side == "M" else "高压"))
         self.warn.setText("\n".join(warn))
@@ -1062,6 +1051,9 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
+
+
 
 
 

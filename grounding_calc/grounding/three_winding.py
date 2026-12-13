@@ -330,12 +330,38 @@ def forward_currents(si: SystemImpedance, u_h_kv: float, u_m_kv: float) -> Tuple
     return i3h, i1h, i3m, i1m
 
 
+def solve_auto(
+    ik3_h_ka: float, ik1_h_ka: float, ik3_m_ka: float, ik1_m_ka: float,
+    u_h_kv: float, u_m_kv: float, trafo: TripleTransformer,
+    ratio_threshold: float = 10.0,
+) -> Tuple[SystemImpedance, str]:
+    """自动判别中压侧有无电源，返回 (结果, 模式)。
+
+    先按有源 4→4 解；出现下面任一情况改用无源模型（正序 M 支路断开）：
+      1) 解出的 X1M > ratio_threshold × X1H（无源时 X1M 趋于无穷）
+      2) 零序无解 / 不收敛（ThreeSolveError）
+    """
+    try:
+        si = solve_system_impedance(
+            ik3_h_ka, ik1_h_ka, ik3_m_ka, ik1_m_ka, u_h_kv, u_m_kv, trafo,
+            mid_source=True)
+        if si.x1_m <= ratio_threshold * si.x1_h:
+            return si, "有源"
+    except ThreeSolveError:
+        pass
+    si2 = solve_system_impedance(
+        ik3_h_ka, ik1_h_ka, ik3_m_ka, ik1_m_ka, u_h_kv, u_m_kv, trafo,
+        mid_source=False)
+    return si2, "无源"
+
+
 __all__ = [
     "TripleTransformer",
     "SystemImpedance",
     "ThreeSolveError",
     "star_branches",
     "solve_system_impedance",
+    "solve_auto",
     "forward_currents",
 ]
 
