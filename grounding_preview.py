@@ -225,7 +225,7 @@ class SystemDiagram(QWidget):
             # 中压引出（右侧）+ 中压母线
             y_mv = y_top
             p.setPen(pen_bus)
-            p.drawLine(QPointF(cx + TR, y_mv), QPointF(760.0, y_mv))
+            p.drawLine(QPointF(cx, y_mv), QPointF(760.0, y_mv))
             p.drawLine(QPointF(cx + TR, y_mv), QPointF(cx + TR, y_mv))
             p.setPen(QPen(ACCENT))
             p.setFont(_font(10, True))
@@ -304,6 +304,7 @@ class SystemDiagram(QWidget):
         p.setPen(QPen(MUTED))
         p.setFont(_font(8.5))
         p.drawText(QPointF(rect.right() - 42, rect.bottom() - 4), "接地网")
+
 
 
 
