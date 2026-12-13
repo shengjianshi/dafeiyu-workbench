@@ -177,6 +177,16 @@ _WIRINGS_BY_COUNT = {
 #: 没列到的（如 500）垫底。组内保持 _VOLTAGE_SETS 里的原顺序。
 _LEVEL_ORDER = {"110": 0, "330": 1, "750": 2, "220": 3}
 
+#: 双电压等级（只有高压 + 低压）的接地方式与可用接法，抄自主人填的
+#: 《接地方式映射》：≥110 kV 有效接地、≤66 kV 非有效接地；110 kV 侧必有中性点，
+#: 所以 110-35 / 110-10 只有 YNd11（Yd11 标了「没有这种情况」）。
+#: "fault" 是能按 4.2.1-1 算 I_n 的故障级（只有有效接地的级别）。
+_SET_INFO_TWO = {
+    "110-35": {"modes": ("有效接地", "非有效接地"), "wirings": ("YNd11",), "fault": (110.0,)},
+    "110-10": {"modes": ("有效接地", "非有效接地"), "wirings": ("YNd11",), "fault": (110.0,)},
+    "35-10": {"modes": ("非有效接地", "非有效接地"), "wirings": ("YNd11", "Yd11"), "fault": ()},
+}
+
 
 def _ordered_sets(n: int):
     items = [(i, combo) for i, (count, combo) in enumerate(_VOLTAGE_SETS) if count == n]
@@ -243,6 +253,7 @@ class GroundingPage(QWidget):
         body.addWidget(self._build_result(), 1)
         root.addLayout(body, 3)
         root.addWidget(self._build_preview(), 2)
+        self._update_mode_hint()
 
     # ------------------------------------------------------------------
     # 左：参数
@@ -336,6 +347,11 @@ class GroundingPage(QWidget):
         cap = QLabel("站内单相接地时，流经本站设备中性点的故障电流")
         cap.setObjectName("panelSub")
         lay.addWidget(cap)
+
+        self.mode_hint = QLabel("")
+        self.mode_hint.setObjectName("gNote")
+        self.mode_hint.setWordWrap(True)
+        lay.addWidget(self.mode_hint)
 
         big_row = QHBoxLayout()
         big_row.setSpacing(8)
@@ -471,11 +487,18 @@ class GroundingPage(QWidget):
         self._fill_wirings(n)
         self._fill_fault_levels()
 
+    def _usable_wirings(self, n: int, set_key: str):
+        info = _SET_INFO_TWO.get(set_key) if n == 2 else None
+        if info:
+            return info["wirings"]
+        return _WIRINGS_BY_COUNT[n]
+
     def _fill_wirings(self, n: int) -> None:
         keep = self.wiring.currentData()
+        set_key = self.set_combo.currentData() or ""
         self.wiring.blockSignals(True)
         self.wiring.clear()
-        for key in _WIRINGS_BY_COUNT[n]:
+        for key in self._usable_wirings(n, set_key):
             label = _WIRING_SHORT.get(key, key)
             self.wiring.addItem(label, key)
             self.wiring.setItemData(self.wiring.count() - 1,
@@ -485,17 +508,45 @@ class GroundingPage(QWidget):
         self.wiring.setCurrentIndex(idx if idx >= 0 else 0)
 
     def _fill_fault_levels(self) -> None:
-        combo = self.set_combo.currentData() or ""
-        levels = [v for v in str(combo).split("-") if v]
+        n = int(self.count_combo.currentData() or 3)
+        key = self.set_combo.currentData() or ""
+        levels = [v for v in str(key).split("-") if v]
+        info = _SET_INFO_TWO.get(key) if n == 2 else None
+        allowed = info["fault"] if info else tuple(float(v) for v in levels)
+
         keep = self.fault_combo.currentData()
         self.fault_combo.blockSignals(True)
         self.fault_combo.clear()
         for v in levels:
-            self.fault_combo.addItem("%s kV" % v, float(v))
+            if float(v) in allowed:
+                self.fault_combo.addItem("%s kV" % v, float(v))
+        no_inflow = self.fault_combo.count() == 0
+        if no_inflow:
+            self.fault_combo.addItem("（不适用）", None)
+        self.fault_combo.setEnabled(not no_inflow)
         self.fault_combo.blockSignals(False)
-        idx = self.fault_combo.findData(keep) if keep is not None else -1
+        idx = self.fault_combo.findData(keep)
         self.fault_combo.setCurrentIndex(idx if idx >= 0 else 0)
+        self._update_mode_hint()
         self._queue()
+
+    def _update_mode_hint(self) -> None:
+        if not hasattr(self, "mode_hint"):
+            return
+        n = int(self.count_combo.currentData() or 3)
+        key = self.set_combo.currentData() or ""
+        levels = [v for v in str(key).split("-") if v]
+        info = _SET_INFO_TWO.get(key) if n == 2 else None
+        if info:
+            names = ("高压", "低压")
+            parts = ["%s %s kV：%s" % (names[i], v, info["modes"][i])
+                     for i, v in enumerate(levels)]
+            text = "分级接地方式：" + " ｜ ".join(parts)
+            if not info["fault"]:
+                text += "\n两级都不是有效接地系统 → 不按 4.2.1-1 的 I_n 算，改按 4.2.1-2（R≤120/I_g 且 ≤4Ω）"
+            self.mode_hint.setText(text)
+        else:
+            self.mode_hint.setText("分级接地方式：三电压等级的表还没接（等你下一步定）")
 
     def _on_count_changed(self, *_args) -> None:
         self._fill_sets()
@@ -512,7 +563,7 @@ class GroundingPage(QWidget):
         return dict(
             voltage_count=int(self.count_combo.currentData() or 3),
             voltage_set=self.set_combo.currentData() or "",
-            voltage_kv=float(self.fault_combo.currentData() or 220.0),
+            voltage_kv=float(self.fault_combo.currentData() or 0.0),
             ik3_ka=float(self.ik3.value()),
             ik1_ka=float(self.ik1.value()),
             count=int(self.count.value()),
@@ -528,6 +579,13 @@ class GroundingPage(QWidget):
             self._show_error("计算内核未加载：" + _IMPORT_ERROR)
             return
         kw = self.inputs()
+        if not kw["voltage_kv"]:
+            self._show_error(
+                "该组合的两级都是非有效接地系统（35/10 kV），不按 4.2.1-1 的 I_n 计算；"
+                "应改按 4.2.1-2：R ≤ 120/I_g 且 ≤4Ω。",
+                short="该组合不适用 I_n 计算。",
+            )
+            return
         try:
             t = Transformer(
                 capacity_mva=kw["capacity_mva"],
@@ -544,7 +602,7 @@ class GroundingPage(QWidget):
         self._result = res
         self._show_result(res)
 
-    def _show_error(self, message: str) -> None:
+    def _show_error(self, message: str, short: str = "数据不自洽，暂不出数。") -> None:
         self._result = None
         self.big.setText("—")
         self.chip.setVisible(False)
@@ -552,7 +610,7 @@ class GroundingPage(QWidget):
             lab.setText("—")
         self.warn.setText("！ " + message.replace("\n", "  "))
         self.note.setText("")
-        self.msg.setText("数据不自洽，暂不出数。")
+        self.msg.setText(short)
 
     def _show_result(self, res) -> None:
         self.big.setText("%.2f" % res.in_ka)
