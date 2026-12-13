@@ -143,17 +143,16 @@ QWidget#groundingPage QLabel#gPlaceholder {
 #: 结果区细项（一次建好，之后只改数值）；标签用符号，单位放在值里，窄窗也不挤
 _DETAIL_ROWS = (
     ("u_ph", "U_ph"),
-    ("z1", "Z1"),
     ("ratio", "Z0/Z1"),
-    ("z0", "Z0"),
-    ("zt0", "Z_T0"),
-    ("zs0", "Z_sys0"),
     ("i0", "I_0"),
     ("rest", "I_max − I_n"),
     ("share", "I_n / I_k1"),
+    ("ik3_pu", "I_k3*"),
+    ("ik1_pu", "I_k1*"),
     ("x1_pu", "X_s1*（系统正序）"),
-    ("xs0_pu", "X_s0*（系统零序）"),
+    ("x0_pu", "X⁰*（零序并联）"),
     ("xt0_pu", "X_T*（主变零序）"),
+    ("xs0_pu", "X_s0*（系统零序）"),
     ("ib", "I_B"),
 )
 
@@ -688,24 +687,24 @@ class GroundingPage(QWidget):
             return "—" if value is None else ("%.*f %s" % (dec, value, unit))
 
         self._detail["u_ph"].setText(fmt("u_ph", res.u_ph_kv, "kV", 2))
-        self._detail["z1"].setText(fmt("z1", res.z1_ohm, "Ω"))
         self._detail["ratio"].setText("%.4f" % res.z0_z1)
-        self._detail["z0"].setText(fmt("z0", res.z0_ohm, "Ω"))
-        self._detail["zt0"].setText("∞（无零序通路）" if res.zt0_ohm is None else "%.4f Ω" % res.zt0_ohm)
-        self._detail["zs0"].setText("—" if res.zs0_ohm is None else "%.4f Ω" % res.zs0_ohm)
         self._detail["i0"].setText("%.4f kA" % res.i0_ka)
         self._detail["rest"].setText("%.4f kA" % res.residual_ka)
         self._detail["share"].setText("%.1f %%" % (100.0 * res.ratio))
+        self._detail["ik3_pu"].setText("—" if res.ik3_pu is None else "%.2f" % res.ik3_pu)
+        self._detail["ik1_pu"].setText("—" if res.ik1_pu is None else "%.2f" % res.ik1_pu)
         self._detail["x1_pu"].setText("—" if res.x1_pu is None else "%.5f" % res.x1_pu)
+        self._detail["x0_pu"].setText("—" if res.x0_pu is None else "%.5f" % res.x0_pu)
+        self._detail["xt0_pu"].setText("∞" if res.xt0_pu is None else "%.5f" % res.xt0_pu)
         self._detail["xs0_pu"].setText("—" if res.xs0_pu is None else "%.5f" % res.xs0_pu)
-        self._detail["xt0_pu"].setText("—" if res.xt0_pu is None else "%.5f" % res.xt0_pu)
         self._detail["ib"].setText("%.4f kA" % res.i_base_ka)
 
         self.warn.setText("\n".join("！ " + w for w in res.warnings))
         self.note.setText(
-            "I_n = I_k1·Z0/Z_T0；Z0/Z1 = 3·I_k3/I_k1 − 2。"
-            "标幺基准 S_B=100 MVA、U_B=%g kV（平均额定电压）："
-            "X_s1*=1/I_k3*，X_T*=(Uk%%/100)(S_B/S_N)，X_s0*=X⁰*·X_T*/(X_T*−X⁰*)。"
+            "电抗统一用标幺值：S_B=100 MVA、U_B=%g kV（平均额定电压）；"
+            "X_s1*=1/I_k3*（三相只看高压侧、主变不在正序路径），"
+            "X_T*=(Uk%%/100)(S_B/S_N)，X_s0*=X⁰*·X_T*/(X_T*−X⁰*)。"
+            "I_n = I_k1·X⁰*/X_T*（与有名值比值一致）。"
             % res.u_base_kv
         )
         if len(results) > 1:
