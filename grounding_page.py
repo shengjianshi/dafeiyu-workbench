@@ -208,9 +208,7 @@ _DETAIL_THREE = (
     ("i_n_hv", "I<sub>n</sub>(高压侧)"),
     ("i_n_mv", "I<sub>n</sub>(中压侧)"),
     ("i_z", "I<sub>z</sub>"),
-    ("ua1", "U<sub>A1</sub>"),
-    ("ua2", "U<sub>A2</sub>"),
-    ("ua0", "U<sub>A0</sub>"),
+    ("ua0", "U<sub>A0</sub>（零序电压）"),
     ("iground3", "I<sub>G</sub>"),
 )
 
@@ -882,8 +880,6 @@ class GroundingPage(QWidget):
         d["i_n_hv"].setText("%.4f kA" % infl.i_n_hv)
         d["i_n_mv"].setText("%.4f kA" % infl.i_n_mv)
         d["i_z"].setText("%.4f kA" % infl.i_z)
-        d["ua1"].setText("%+.2f kV" % infl.ua1_kv)
-        d["ua2"].setText("%+.2f kV" % infl.ua2_kv)
         d["ua0"].setText("%+.2f kV" % infl.ua0_kv)
         d["iground3"].setText("%.4f kA" % infl.ig_ground_ka)
         warn = []
@@ -1116,6 +1112,7 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
 
 
 
