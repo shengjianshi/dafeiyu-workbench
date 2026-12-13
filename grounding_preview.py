@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """接地页预览图：系统简图（单线示意图）。
 
 变压器符号按主人给的 test.dwg 重画：
@@ -18,6 +18,7 @@ from typing import Optional
 from PyQt5.QtCore import QPointF, QRectF, Qt
 from PyQt5.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PyQt5.QtWidgets import QWidget
+from grounding_mathdraw import draw_symbol, draw_text
 
 INK = QColor("#1B3A38")
 MUTED = QColor("#8FAFAC")
@@ -153,8 +154,9 @@ class SystemDiagram(QWidget):
         p.setFont(_font(9, True))
         p.drawText(QPointF(x_f + 7, y_hv + 24), "k1")
         if m.get("ik1") is not None:
-            p.setFont(_font(9))
-            p.drawText(QPointF(x_f + 7, y_hv + 40), "I_k1 = %.2f kA" % m["ik1"])
+            xx = x_f + 7.0
+            xx += draw_symbol(p, xx, y_hv + 40, "I", "k1", "", 9.0)
+            draw_text(p, xx, y_hv + 40, " = %.2f kA" % m["ik1"], 9.0)
 
         # 主变符号
         p.setPen(pen_ink)
@@ -291,8 +293,9 @@ class SystemDiagram(QWidget):
         if m.get("in_") is not None:
             p.setPen(QPen(ACCENT))
             p.setFont(_font(9, True))
-            p.setFont(_font(8.5, True))
-            p.drawText(QPointF(x_neu - 78, 170.0), "I_n = %.2f kA" % m["in_"])
+            xx = x_neu - 78.0
+            xx += draw_symbol(p, xx, 170.0, "I", "n", "", 9.0, ACCENT, True)
+            draw_text(p, xx, 170.0, " = %.2f kA" % m["in_"], 9.0, ACCENT, True)
 
         # 接地网
         rect = QRectF(60.0, 275.0, 740.0, 30.0)
@@ -311,6 +314,7 @@ class SystemDiagram(QWidget):
         p.setPen(QPen(MUTED))
         p.setFont(_font(8.5))
         p.drawText(QPointF(rect.right() - 42, rect.bottom() - 4), "接地网")
+
 
 
 

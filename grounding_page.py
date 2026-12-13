@@ -143,19 +143,19 @@ QWidget#groundingPage QLabel#gPlaceholder {
 
 #: 结果区细项（一次建好，之后只改数值）；标签用符号，单位放在值里，窄窗也不挤
 _DETAIL_ROWS = (
-    ("u_ph", "U_ph"),
-    ("ratio", "Z0/Z1"),
-    ("i0", "I_0"),
-    ("rest", "I_max − I_n"),
-    ("share", "I_n / I_k1"),
-    ("in_phys", "I_n 物理校核"),
-    ("ik3_pu", "I_k3*"),
-    ("ik1_pu", "I_k1*"),
-    ("x1_pu", "X_s1*（系统正序）"),
-    ("x0_pu", "X⁰*（零序并联）"),
-    ("xt0_pu", "X_T*（主变零序）"),
-    ("xs0_pu", "X_s0*（系统零序）"),
-    ("ib", "I_B"),
+    ("u_ph", "U<sub>ph</sub>"),
+    ("ratio", "Z<sub>0</sub>/Z<sub>1</sub>"),
+    ("i0", "I<sub>0</sub>"),
+    ("rest", "I<sub>max</sub> − I<sub>n</sub>"),
+    ("share", "I<sub>n</sub> / I<sub>k1</sub>"),
+    ("in_phys", "I<sub>n</sub> 物理校核"),
+    ("ik3_pu", "I<sub>k3</sub><sup>*</sup>"),
+    ("ik1_pu", "I<sub>k1</sub><sup>*</sup>"),
+    ("x1_pu", "X<sub>s1</sub><sup>*</sup>（系统正序）"),
+    ("x0_pu", "X<sup>(0)*</sup>（零序并联）"),
+    ("xt0_pu", "X<sub>T</sub><sup>*</sup>（主变零序）"),
+    ("xs0_pu", "X<sub>s0</sub><sup>*</sup>（系统零序）"),
+    ("ib", "I<sub>B</sub>"),
 )
 
 #: 下拉框里的短标签（完整说明放 ToolTip，避免挤成省略号）
@@ -248,7 +248,8 @@ class GroundingPage(QWidget):
 
         head = QHBoxLayout()
         head.setSpacing(10)
-        title = QLabel("接地计算 · 入地电流 I_n")
+        title = QLabel("接地计算 · 入地电流 I<sub>n</sub>")
+        title.setTextFormat(Qt.RichText)
         title.setObjectName("panelTitle")
         sub = QLabel("站内单相接地 · GB/T 50065-2011 附录 B")
         sub.setObjectName("panelSub")
@@ -293,8 +294,8 @@ class GroundingPage(QWidget):
 
         self.ik3 = self._spin(0.1, 200.0, 40.0, " kA", 2)
         self.ik1 = self._spin(0.1, 200.0, 45.0, " kA", 2)
-        lay.addLayout(self._row("三相短路电流 I_k3", self.ik3))
-        lay.addLayout(self._row("单相接地电流 I_k1", self.ik1))
+        lay.addLayout(self._row("三相短路电流 I<sub>k3</sub>", self.ik3))
+        lay.addLayout(self._row("单相接地电流 I<sub>k1</sub>", self.ik1))
 
         lay.addSpacing(4)
         lay.addWidget(self._section("主变"))
@@ -382,7 +383,8 @@ class GroundingPage(QWidget):
         big_row.addStretch(1)
         lay.addLayout(big_row)
 
-        formula = QLabel("I_n = I_k1 · X_s0* / (X_s0* + X_T*)")
+        formula = QLabel("I<sub>n</sub> = I<sub>k1</sub> · X<sub>s0</sub><sup>*</sup> / (X<sub>s0</sub><sup>*</sup> + X<sub>T</sub><sup>*</sup>)")
+        formula.setTextFormat(Qt.RichText)
         formula.setObjectName("gFormula")
         lay.addWidget(formula)
 
@@ -398,6 +400,7 @@ class GroundingPage(QWidget):
             r, c = divmod(i, 2)
             k = QLabel(label)
             k.setObjectName("gKey")
+            k.setTextFormat(Qt.RichText)
             v = QLabel("—")
             v.setObjectName("gVal")
             grid.addWidget(k, r, c * 2)
@@ -418,7 +421,8 @@ class GroundingPage(QWidget):
         lay.addWidget(self.note)
 
         lay.addStretch(1)
-        next_step = QLabel("下一步：I_g = (I_max − I_n)·S_f1  →  I_G = D_f·I_g")
+        next_step = QLabel("下一步：I<sub>g</sub> = (I<sub>max</sub> − I<sub>n</sub>)·S<sub>f1</sub>  →  I<sub>G</sub> = D<sub>f</sub>·I<sub>g</sub>")
+        next_step.setTextFormat(Qt.RichText)
         next_step.setObjectName("gFormula")
         next_step.setWordWrap(True)
         lay.addWidget(next_step)
@@ -461,6 +465,7 @@ class GroundingPage(QWidget):
         row.setSpacing(8)
         lab = QLabel(label)
         lab.setObjectName("gField")
+        lab.setTextFormat(Qt.RichText)
         lab.setFixedWidth(132)
         row.addWidget(lab)
         row.addWidget(widget, 1)
@@ -471,6 +476,7 @@ class GroundingPage(QWidget):
         row.setSpacing(6)
         lab = QLabel(label)
         lab.setObjectName("gField")
+        lab.setTextFormat(Qt.RichText)
         lab.setFixedWidth(132)
         row.addWidget(lab)
         row.addWidget(left, 1)
@@ -720,12 +726,15 @@ class GroundingPage(QWidget):
 
         self.warn.setText("\n".join("！ " + w for w in res.warnings))
         self.note.setText(
-            "电抗统一用标幺值（教材口径）：S_B=100 MVA、U_B=%g kV（平均额定电压），X_T*=(Uk%%/100)(S_B/S_N)(U_N/U_B)²；"
-            "X_s1*=1/I_k3*（三相只看高压侧、主变不在正序路径），X_s0*=X⁰*·X_T*/(X_T*−X⁰*)，"
-            "X_T*=(Uk%%/100)(S_B/S_N)，X_s0*=X⁰*·X_T*/(X_T*−X⁰*)。"
-            "I_n = I_k1·X_s0*/(X_s0*+X_T*)；与 110 kV 基准的物理值差约 4.5%%（平均额定电压近似）。"
+            "电抗统一用标幺值（教材口径）：S<sub>B</sub>=100 MVA、U<sub>B</sub>=%g kV（平均额定电压）；"
+            "X<sub>T</sub><sup>*</sup>=(U<sub>k</sub>%%/100)(S<sub>B</sub>/S<sub>N</sub>)(U<sub>N</sub>/U<sub>B</sub>)²；"
+            "X<sub>s1</sub><sup>*</sup>=1/I<sub>k3</sub><sup>*</sup>（三相只看高压侧、主变不在正序路径）；"
+            "X<sub>s0</sub><sup>*</sup>=X<sup>(0)*</sup>·X<sub>T</sub><sup>*</sup>/(X<sub>T</sub><sup>*</sup>−X<sup>(0)*</sup>)；"
+            "I<sub>n</sub> = I<sub>k1</sub>·X<sub>s0</sub><sup>*</sup>/(X<sub>s0</sub><sup>*</sup>+X<sub>T</sub><sup>*</sup>)；"
+            "与 110 kV 基准的物理值差约 4.5%%（平均额定电压近似）。"
             % res.u_base_kv
         )
+        self.note.setTextFormat(Qt.RichText)
         if len(results) > 1:
             self.level_hint.setText(
                 "各级 I_n："
@@ -737,6 +746,10 @@ class GroundingPage(QWidget):
         else:
             self.level_hint.setText("")
         self.msg.setText("已算：I_n = %.3f kA（物理校核 %.3f kA）" % (shown, res.in_ka))
+
+
+
+
 
 
 

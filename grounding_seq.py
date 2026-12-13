@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """接地页预览图：正序 / 零序等效图。
 
 零序等效图按主人草稿：故障点节点，左支路 X_s0（系统零序）到地、
@@ -13,6 +13,7 @@ from typing import Optional
 from PyQt5.QtCore import QPointF, QRectF, Qt
 from PyQt5.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PyQt5.QtWidgets import QWidget
+from grounding_mathdraw import draw_symbol, draw_text
 
 INK = QColor("#1B3A38")
 MUTED = QColor("#8FAFAC")
@@ -113,7 +114,10 @@ class SequenceDiagram(QWidget):
         p.setFont(_font(8.5))
         p.setPen(QPen(MUTED))
         if m.get("u_ph"):
-            p.drawText(QPointF(src.x() - 40, y + r + 20), "E = U_ph = %.2f kV" % m["u_ph"])
+            xx = src.x() - 44.0
+            xx += draw_text(p, xx, y + r + 20, "E = ", 8.5, MUTED)
+            xx += draw_symbol(p, xx, y + r + 20, "U", "ph", "", 8.5, MUTED)
+            draw_text(p, xx, y + r + 20, " = %.2f kV" % m["u_ph"], 8.5, MUTED)
 
         p.setPen(QPen(INK, 1.6))
         p.drawLine(QPointF(src.x() + r, y), QPointF(240.0, y))
@@ -121,7 +125,8 @@ class SequenceDiagram(QWidget):
         p.setPen(QPen(ACCENT))
         p.setFont(_font(9, True))
         if m.get("x1_pu") is not None:
-            p.drawText(QPointF(240.0, y - 40.0), "X_s1* = %.5f" % m["x1_pu"])
+            xx = draw_symbol(p, 240.0, y - 40.0, "X", "s1", "*", 9.0, ACCENT, True)
+            draw_text(p, 240.0 + xx, y - 40.0, " = %.5f" % m["x1_pu"], 9.0, ACCENT, True)
 
         p.setPen(QPen(INK, 1.6))
         p.drawLine(QPointF(360.0, y), QPointF(520.0, y))
@@ -135,8 +140,8 @@ class SequenceDiagram(QWidget):
         p.setFont(_font(9, True))
         p.drawText(QPointF(528.0, y + 22.0), "k1")
         if m.get("ik3_pu") is not None:
-            p.setFont(_font(9))
-            p.drawText(QPointF(528.0, y + 38.0), "I_k3* = %.2f" % m["ik3_pu"])
+            xx = draw_symbol(p, 528.0, y + 38.0, "I", "k3", "*", 9.0)
+            draw_text(p, 528.0 + xx, y + 38.0, " = %.2f" % m["ik3_pu"], 9.0)
         _earth(p, 520.0, y + 60.0)
 
         p.setPen(QPen(MUTED))
@@ -162,7 +167,8 @@ class SequenceDiagram(QWidget):
         p.setPen(QPen(ACCENT))
         p.setFont(_font(9, True))
         if m.get("xs0_pu") is not None:
-            p.drawText(QPointF(140.0, y + 46.0), "X_s0* = %.5f" % m["xs0_pu"])
+            xx = draw_symbol(p, 140.0, y + 46.0, "X", "s0", "*", 9.0, ACCENT, True)
+            draw_text(p, 140.0 + xx, y + 46.0, " = %.5f" % m["xs0_pu"], 9.0, ACCENT, True)
 
         # 右支路：主变零序
         p.setPen(QPen(INK, 1.6))
@@ -174,7 +180,8 @@ class SequenceDiagram(QWidget):
         p.setPen(QPen(ACCENT))
         p.setFont(_font(9, True))
         if m.get("xt0_pu") is not None:
-            p.drawText(QPointF(640.0, y + 46.0), "X_T* = %.5f" % m["xt0_pu"])
+            xx = draw_symbol(p, 640.0, y + 46.0, "X", "T", "*", 9.0, ACCENT, True)
+            draw_text(p, 640.0 + xx, y + 46.0, " = %.5f" % m["xt0_pu"], 9.0, ACCENT, True)
 
         # 零序电流源（节点下方，注入节点）
         p.setPen(QPen(INK, 1.6))
@@ -191,18 +198,25 @@ class SequenceDiagram(QWidget):
         p.fillPath(arrow, INK)
         p.setFont(_font(8.5))
         p.setPen(QPen(INK))
-        p.drawText(QPointF(475.0, y + 52.0), "I_K⁽⁰⁾ = I_k1/3")
+        xx = 475.0
+        xx += draw_symbol(p, xx, y + 52.0, "I", "K", "(0)", 8.5)
+        xx += draw_text(p, xx, y + 52.0, " = ", 8.5)
+        xx += draw_symbol(p, xx, y + 52.0, "I", "k1", "", 8.5)
+        draw_text(p, xx, y + 52.0, "/3", 8.5)
 
         # I_n（主变支路电流 ×3）
         if m.get("in_ka") is not None:
-            p.setPen(QPen(FAULT))
-            p.setFont(_font(9, True))
-            p.drawText(QPointF(640.0, y - 44.0), "I_n = 3·I_T⁽⁰⁾ = %.2f kA" % m["in_ka"])
+            xx = 640.0
+            xx += draw_symbol(p, xx, y - 44.0, "I", "n", "", 9.0, FAULT, True)
+            xx += draw_text(p, xx, y - 44.0, " = 3·", 9.0, FAULT, True)
+            xx += draw_symbol(p, xx, y - 44.0, "I", "T", "(0)", 9.0, FAULT, True)
+            draw_text(p, xx, y - 44.0, " = %.2f kA" % m["in_ka"], 9.0, FAULT, True)
 
         p.setPen(QPen(MUTED))
         p.setFont(_font(8.5))
         p.drawText(QPointF(300.0, 250.0),
                    "零序：X_s0 ∥ X_T，I_n = I_k1·X_s0*/(X_s0*+X_T*)")
+
 
 
 
