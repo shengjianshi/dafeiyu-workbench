@@ -1,4 +1,4 @@
-﻿"""经接地网入地故障电流——流经本站设备中性点的电流 I_n。
+"""经接地网入地故障电流——流经本站设备中性点的电流 I_n。
 
 依据：GB/T 50065-2011 附录 B。附录 B 把 I_n 当作**已知输入**：
 
@@ -88,12 +88,45 @@ AVG_KV = {
 }
 
 
+#: 标称电压 → (最高电压, 平均电压, 标称电压)，GB/T 156
+TAP_KV = {
+    6.0: (7.2, 6.3, 6.0),
+    10.0: (12.0, 10.5, 10.0),
+    20.0: (24.0, 21.0, 20.0),
+    35.0: (40.5, 37.0, 35.0),
+    66.0: (72.5, 69.0, 66.0),
+    110.0: (126.0, 115.0, 110.0),
+    220.0: (252.0, 230.0, 220.0),
+    330.0: (363.0, 345.0, 330.0),
+    500.0: (550.0, 525.0, 500.0),
+    750.0: (800.0, 787.0, 750.0),
+}
+
+#: 主分接电压覆盖：标称电压 → 基准电压（空则用平均电压）
+_MAIN_TAPS = {}
+
+
+def set_main_taps(taps) -> None:
+    """设置主分接电压（标称电压 → 该档电压），影响 avg_voltage 的返回值。"""
+    _MAIN_TAPS.clear()
+    if taps:
+        _MAIN_TAPS.update({float(k): float(v) for k, v in taps.items()})
+
+
+def main_taps() -> dict:
+    return dict(_MAIN_TAPS)
+
+
 def avg_voltage(kv: float) -> float:
-    """标称电压对应的平均额定电压；非标准等级直接返回标称值。"""
-    for k, v in AVG_KV.items():
-        if abs(k - float(kv)) < 1e-6:
-            return v
-    return float(kv)
+    """基准电压：默认平均额定电压；可被 set_main_taps 覆盖为主分接电压。"""
+    v = float(kv)
+    for k, tap in _MAIN_TAPS.items():
+        if abs(k - v) < 1e-6:
+            return tap
+    for k, avg in AVG_KV.items():
+        if abs(k - v) < 1e-6:
+            return avg
+    return v
 
 # ---------------------------------------------------------------------------
 # 选项表（界面直接用）

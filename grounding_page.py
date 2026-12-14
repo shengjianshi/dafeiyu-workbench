@@ -56,7 +56,7 @@ try:
     from grounding import (LAYOUTS, VOLTAGE_LEVELS, WIRINGS, Transformer, compute,
                       ground_current, TripleTransformer, solve_system_impedance,
                       solve_auto, inflow_currents, inflow_currents_all,
-                      avg_voltage)
+                      avg_voltage, set_main_taps, TAP_KV)
     _IMPORT_ERROR = ""
 except Exception as exc:                      # pragma: no cover
     LAYOUTS = (("double_source", "双电源"),)
@@ -70,6 +70,8 @@ except Exception as exc:                      # pragma: no cover
     inflow_currents = None
     inflow_currents_all = None
     avg_voltage = lambda v: v
+    set_main_taps = lambda *a, **k: None
+    TAP_KV = {}
     _IMPORT_ERROR = str(exc)
 
 from grounding_preview import SystemDiagram  # noqa: E402
@@ -369,6 +371,14 @@ class GroundingPage(QWidget):
             "该接线下的单相接地实测电流。\n"
             "改台数时要一起改，否则反推的系统零序会跟着变。"
         )
+        self.tap_h = QComboBox()
+        self.tap_m = QComboBox()
+        self.tap_m_row = QWidget()
+        _tm = QHBoxLayout(self.tap_m_row)
+        _tm.setContentsMargins(0, 0, 0, 0)
+        _tm.addLayout(self._row("中压侧主分接", self.tap_m))
+        lay.addLayout(self._row("高压侧主分接", self.tap_h))
+        lay.addWidget(self.tap_m_row)
         lay.addLayout(self._row("高压侧三相短路", self.ik3))
         lay.addLayout(self._row("高压侧单相短路", self.ik1))
         self.ik3m = self._spin(0.1, 200.0, 40.0, " kA", 2)
@@ -449,6 +459,8 @@ class GroundingPage(QWidget):
         self.msg.setWordWrap(True)
         lay.addWidget(self.msg)
 
+        self.tap_h.currentIndexChanged.connect(self._queue)
+        self.tap_m.currentIndexChanged.connect(self._queue)
         self.count_combo.currentIndexChanged.connect(self._on_count_changed)
         self.set_combo.currentIndexChanged.connect(self._on_set_changed)
         for w in (self.ik3, self.ik1, self.ik3m, self.ik1m, self.capacity, self.uk,
@@ -461,6 +473,7 @@ class GroundingPage(QWidget):
             self._style_combo(combo)
 
         self._fill_sets("110-10")
+        self._fill_taps()
 
         # 窗口压到最小高度时参数区要能滚，不然最下面几行被裁掉
         scroll = QScrollArea()
@@ -723,6 +736,8 @@ class GroundingPage(QWidget):
             self.three_panel.setVisible(is3)
         if hasattr(self, "uk_row"):
             self.uk_row.setVisible(not is3)
+        if hasattr(self, "tap_m_row"):
+            self.tap_m_row.setVisible(is3)
         if hasattr(self, "mid_curr_box"):
             combo = str(self.set_combo.currentData() or "")
             lv = [float(v) for v in combo.split("-") if v]
@@ -735,9 +750,26 @@ class GroundingPage(QWidget):
         self._update_three_visibility()
         self._queue()
 
+    def _fill_taps(self) -> None:
+        """按当前电压组合填主分接下拉：只给参与计算的等级（高、中压）。"""
+        combo = str(self.set_combo.currentData() or "")
+        lv = [float(v) for v in combo.split("-") if v]
+        for combo_box, kv in ((self.tap_h, lv[0] if lv else 110.0),
+                              (self.tap_m, lv[1] if len(lv) > 1 else 110.0)):
+            taps = TAP_KV.get(kv, (kv, kv, kv))
+            names = ("最高电压", "平均电压", "标称电压")
+            idx = combo_box.findData(float(taps[1]))
+            combo_box.blockSignals(True)
+            combo_box.clear()
+            for name, val in zip(names, taps):
+                combo_box.addItem("%s %.1f kV" % (name, val), float(val))
+            combo_box.blockSignals(False)
+            combo_box.setCurrentIndex(idx if idx >= 0 else 1)
+
     def _on_set_changed(self, *_args) -> None:
         n = int(self.count_combo.currentData() or 3)
         self.wiring_key = self._auto_wiring(n)
+        self._fill_taps()
         self._update_three_visibility()
         self._update_mode_hint()
         self._queue()
@@ -765,6 +797,8 @@ class GroundingPage(QWidget):
             uk_hm=float(self.uk_hm.value()),
             uk_hl=float(self.uk_hl.value()),
             uk_ml=float(self.uk_ml.value()),
+            tap_h_kv=float(self.tap_h.currentData() or 0.0),
+            tap_m_kv=float(self.tap_m.currentData() or 0.0),
         )
 
     def _fault_levels(self):
@@ -790,11 +824,22 @@ class GroundingPage(QWidget):
             zero_ohm=kw["zero_ohm"],
         )]
 
+    def _apply_taps(self, kw) -> None:
+        """把主分接电压交给内核做基准。"""
+        lv = [float(v) for v in str(kw.get("voltage_set") or "").split("-") if v]
+        taps = {}
+        if lv and kw.get("tap_h_kv"):
+            taps[lv[0]] = kw["tap_h_kv"]
+        if len(lv) > 1 and kw["voltage_count"] == 3 and kw.get("tap_m_kv"):
+            taps[lv[1]] = kw["tap_m_kv"]
+        set_main_taps(taps)
+
     def _recompute(self) -> None:
         if compute is None or Transformer is None:
             self._show_error("计算内核未加载：" + _IMPORT_ERROR)
             return
         kw = self.inputs()
+        self._apply_taps(kw)
         if kw["voltage_count"] == 3:
             self._recompute_three(kw)
             return

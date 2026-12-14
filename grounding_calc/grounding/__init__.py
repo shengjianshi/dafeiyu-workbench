@@ -8,6 +8,8 @@ from .inflow import (  # noqa: F401
     InflowResult,
     Transformer,
     avg_voltage,
+    set_main_taps,
+    TAP_KV,
     compute,
     explain,
     ground_current,
@@ -24,6 +26,8 @@ __all__ = [
     "LAYOUTS",
     "VOLTAGE_LEVELS",
     "avg_voltage",
+    "set_main_taps",
+    "TAP_KV",
 ]
 
 from .three_winding import (  # noqa: F401

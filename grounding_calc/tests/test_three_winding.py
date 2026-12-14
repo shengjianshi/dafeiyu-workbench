@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """三绕组 4→4 反推测试：正算→反推往返、边界与不自洽报错。"""
 import math
 
@@ -162,3 +162,18 @@ def test_sequence_voltages_sum_zero():
     assert r.ua0_kv < 0
 
 
+
+
+def test_main_tap_overrides_base_voltage():
+    """主分接电压：set_main_taps 后 avg_voltage 返回所选档。"""
+    from grounding import set_main_taps
+    from grounding.inflow import avg_voltage
+
+    set_main_taps({330.0: 363.0, 110.0: 126.0})
+    try:
+        assert avg_voltage(330.0) == 363.0
+        assert avg_voltage(110.0) == 126.0
+        assert avg_voltage(35.0) == 37.0        # 未覆盖的仍用平均
+    finally:
+        set_main_taps({})
+    assert avg_voltage(330.0) == 345.0
