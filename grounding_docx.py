@@ -334,7 +334,7 @@ def build_calcbook(res, params: dict, path: str) -> str:
 
     # 三、说明
     parts.append(heading("三、说明", 2))
-    parts.append(plain_line("1. 标幺值统一按 S_B = 100 MVA、U_B = 平均额定电压计算，X_T1 含 (U_N/U_B)² 换算。"))
+    parts.append(plain_line("1. 标幺值统一按 S_B = 100 MVA、U_B = 平均额定电压计算，Uk 直接按 S_B/S_N 折算（不做电压换算）。"))
     parts.append(plain_line("2. ③ 直接由单相接地基本式 I_B/I_k1 = (2X_I + X0∥XT)/3 解并联总，不引入 Z0/Z1 比值。"))
     parts.append(plain_line("3. ④ 台数先折算：X_T = X_T1/N，后续公式全部用 X_T。"))
     parts.append(plain_line("4. 台数变化时 I_k1 应同步改成新接线下的实测值；否则反推的 X_0 会跟着变。"))
@@ -342,6 +342,7 @@ def build_calcbook(res, params: dict, path: str) -> str:
                             "未计衰减；接地电阻、跨步/接触电压校核由后续模块用 I_G 完成。"))
 
     return write_docx("".join(parts), path)
+
 
 
 

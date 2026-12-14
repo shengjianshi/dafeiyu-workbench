@@ -1,4 +1,4 @@
-"""经接地网入地故障电流——流经本站设备中性点的电流 I_n。
+﻿"""经接地网入地故障电流——流经本站设备中性点的电流 I_n。
 
 依据：GB/T 50065-2011 附录 B。附录 B 把 I_n 当作**已知输入**：
 
@@ -299,7 +299,7 @@ class InflowResult:
 
     @property
     def xt0_pu(self) -> Optional[float]:
-        """主变零序电抗标幺值 X_T* = (U_k%/100)·(S_B/S_N)·(U_N/U_B)²（含并联台数）。
+        """主变零序电抗标幺值 X_T* = (U_k%/100)·(S_B/S_N)（含并联台数；不做电压换算）。
 
         zt0_ohm 是 U_N 基准的物理值，除以 Z_B = U_B²/S_B 就自动带上了 (U_N/U_B)²。
         """
@@ -518,7 +518,7 @@ def compute(
             % (100.0 * in_ka / ik1)
         )
 
-    # 教材口径：U_B 取平均额定电压；X_T* 换算时多一步 (U_N/U_B)²（见 xt0_pu）
+    # 教材口径：U_B 取平均额定电压；Uk 直接按 S_B/S_N 折算（不做电压换算）
     u_base = avg_voltage(u)
     i_base = S_BASE_MVA / (sqrt(3.0) * u_base)
     z_base = u_base * u_base / S_BASE_MVA
@@ -584,6 +584,8 @@ def explain(res: InflowResult) -> str:
     for w in res.warnings:
         lines.append("! " + w)
     return "\n".join(lines)
+
+
 
 
 

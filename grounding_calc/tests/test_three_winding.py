@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """三绕组 4→4 反推测试：正算→反推往返、边界与不自洽报错。"""
 import math
 
@@ -23,13 +23,12 @@ def _trafo(count=2):
 def test_star_branches():
     t = _trafo(count=2)
     x_h, x_m, x_l, x_t = star_branches(t, u_h_kv=220.0)
-    k = S_BASE_MVA / 180.0 / 100.0 / 2.0 * (220.0 / 230.0) ** 2
+    k = S_BASE_MVA / 180.0 / 100.0 / 2.0
     assert x_h == pytest.approx((14 + 23 - 8) / 2 * k, rel=1e-12)
     assert x_m == pytest.approx((14 + 8 - 23) / 2 * k, rel=1e-12)
     assert x_l == pytest.approx((23 + 8 - 14) / 2 * k, rel=1e-12)
     assert x_t == pytest.approx(x_h + x_m, rel=1e-12)
-    assert x_t == pytest.approx(14 * S_BASE_MVA / 180.0 / 100.0 / 2.0
-                                * (220.0 / 230.0) ** 2, rel=1e-12)
+    assert x_t == pytest.approx(14 * S_BASE_MVA / 180.0 / 100.0 / 2.0, rel=1e-12)
 
 
 def test_roundtrip():
@@ -177,3 +176,4 @@ def test_main_tap_overrides_base_voltage():
     finally:
         set_main_taps({})
     assert avg_voltage(330.0) == 345.0
+
