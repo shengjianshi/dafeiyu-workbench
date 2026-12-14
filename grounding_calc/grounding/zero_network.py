@@ -184,7 +184,8 @@ def solve_zero_network(i3_h_ka: float, i1_h_ka: float, i3_m_ka: float, i1_m_ka: 
                        sf1: float = SF1_DEFAULT, sf2: float = SF2_DEFAULT):
     """X5 步进：每档解 X4/X6，算两侧 I_G 取大，最后取所有档的最大值。"""
     if x5_values is None:
-        x5_values = [round(10.0 ** (e / 10.0), 6) for e in range(-40, 1)]
+        x5_values = ([round(10.0 ** (e / 10.0), 6) for e in range(-40, 41)]
+                     + [1e9])      # 含 1e9（联络极弱/断开）
 
     ib_h = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_h_kv))
     ib_m = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_m_kv))

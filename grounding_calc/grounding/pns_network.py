@@ -154,7 +154,7 @@ def solve_positive(i3_h_ka: float, i3_m_ka: float, i3_l_ka: float,
 
     seeds = []
     for scale in (0.2, 0.5, 1.0, 2.0, 5.0):
-        for x2_scale in (0.05, 0.2, 0.5, 2.0, 10.0, 50.0):
+        for x2_scale in (0.05, 0.2, 0.5, 2.0, 10.0, 50.0, 1e3, 1e4, 1e6):
             x1 = scale / target[0]
             x3 = scale / target[1]
             x2 = x2_scale * max(x1, x3)

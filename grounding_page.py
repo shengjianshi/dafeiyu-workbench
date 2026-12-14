@@ -56,7 +56,8 @@ try:
     from grounding import (LAYOUTS, VOLTAGE_LEVELS, WIRINGS, Transformer, compute,
                       ground_current, TripleTransformer, solve_system_impedance,
                       solve_auto, inflow_currents, inflow_currents_all,
-                      avg_voltage, set_main_taps, TAP_KV)
+                      avg_voltage, set_main_taps, TAP_KV,
+                      solve_positive, solve_zero_network, trafo_branches)
     _IMPORT_ERROR = ""
 except Exception as exc:                      # pragma: no cover
     LAYOUTS = (("double_source", "双电源"),)
@@ -72,6 +73,9 @@ except Exception as exc:                      # pragma: no cover
     avg_voltage = lambda v: v
     set_main_taps = lambda *a, **k: None
     TAP_KV = {}
+    solve_positive = None
+    solve_zero_network = None
+    trafo_branches = None
     _IMPORT_ERROR = str(exc)
 
 from grounding_preview import SystemDiagram  # noqa: E402
@@ -195,28 +199,20 @@ _DETAIL_TWO = (
     ("iground", "I<sub>G</sub>"),
 )
 
-#: 三电压等级（每行 4 项；单独一套标签，避免与上面冲突）
+#: 三电压等级（新三绕组模型：正序 X1/X2/X3 + 零序 X4/X5/X6）
 _DETAIL_THREE = (
-    ("u_ph3", "U<sub>ph</sub>"),
-    ("i03", "I<sub>0</sub>"),
-    ("rest3", "I<sub>max</sub> − I<sub>z</sub>"),
-    ("share3", "I<sub>z</sub> / I<sub>k1</sub>"),
-    ("x1h", "X<sub>1H</sub>"),
-    ("x0h", "X<sub>0H</sub>"),
-    ("x1m", "X<sub>1M</sub>"),
-    ("x0m", "X<sub>0M</sub>"),
-    ("i_hv0", "I<sub>HV0</sub>"),
-    ("i_mv0", "I<sub>MV0</sub>"),
-    ("i_l0", "I<sub>L0</sub>"),
-    ("i_sys_h0", "I<sub>sysH0</sub>"),
-    ("i_sys_m0", "I<sub>sysM0</sub>"),
+    ("x1", "X<sub>1</sub>(750系统)"),
+    ("x2", "X<sub>2</sub>(联络)"),
+    ("x3", "X<sub>3</sub>(330系统)"),
+    ("x5", "X<sub>5</sub>(联络零序)"),
+    ("x4", "X<sub>4</sub>(750零序)"),
+    ("x6", "X<sub>6</sub>(330零序)"),
     ("i_n_hv", "I<sub>n</sub>(高压侧)"),
     ("i_n_mv", "I<sub>n</sub>(中压侧)"),
     ("i_z", "I<sub>z</sub>"),
-    ("ua0", "U<sub>A0</sub>（零序电压）"),
-    ("ig_h", "I<sub>G</sub>(高压侧故障)"),
-    ("ig_m", "I<sub>G</sub>(中压侧故障)"),
     ("iground3", "I<sub>G</sub>"),
+    ("side3", "故障侧"),
+    ("rel3", "拟合残差"),
 )
 
 _DETAIL_ROWS = _DETAIL_TWO + _DETAIL_THREE
@@ -392,6 +388,13 @@ class GroundingPage(QWidget):
         _mb.addLayout(self._row("中压侧三相短路", self.ik3m))
         _mb.addLayout(self._row("中压侧单相短路", self.ik1m))
         lay.addWidget(self.mid_curr_box)
+        self.ik3l = self._spin(0.1, 200.0, 40.0, " kA", 2)
+        self.ik3l.setToolTip("低压侧（第三绕组）母线三相短路电流")
+        self.low_curr_row = QWidget()
+        _lc = QVBoxLayout(self.low_curr_row)
+        _lc.setContentsMargins(0, 0, 0, 0)
+        _lc.addLayout(self._row("低压侧三相短路", self.ik3l))
+        lay.addWidget(self.low_curr_row)
 
         lay.addSpacing(4)
         lay.addWidget(self._section("主变"))
@@ -463,7 +466,7 @@ class GroundingPage(QWidget):
         self.tap_m.currentIndexChanged.connect(self._queue)
         self.count_combo.currentIndexChanged.connect(self._on_count_changed)
         self.set_combo.currentIndexChanged.connect(self._on_set_changed)
-        for w in (self.ik3, self.ik1, self.ik3m, self.ik1m, self.capacity, self.uk,
+        for w in (self.ik3, self.ik1, self.ik3m, self.ik1m, self.ik3l, self.capacity, self.uk,
                   self.uk_hm, self.uk_hl, self.uk_ml, self.rn, self.zmanual,
                   self.sf1, self.sf2):
             w.valueChanged.connect(self._queue)
@@ -677,6 +680,9 @@ class GroundingPage(QWidget):
 
     #: 切换电压等级时套用的示例数据（330-110-35 主算例）
     _SAMPLES = {
+        "750-330-66": dict(ik3=43.001, ik1=40.014, ik3m=51.961, ik1m=59.524,
+                           ik3l=44.576, count=2, capacity=2100.0,
+                           uk_hm=18.0, uk_hl=56.0, uk_ml=36.0),
         "330-110-35": dict(ik3=17.24, ik1=17.05, ik3m=27.33, ik1m=32.99,
                            count=3, capacity=360.0, uk_hm=10.5, uk_hl=24.0, uk_ml=13.0),
     }
@@ -689,8 +695,9 @@ class GroundingPage(QWidget):
                             (self.ik3m, "ik3m"), (self.ik1m, "ik1m"),
                             (self.count, "count"), (self.capacity, "capacity"),
                             (self.uk_hm, "uk_hm"), (self.uk_hl, "uk_hl"),
-                            (self.uk_ml, "uk_ml")):
-            widget.setValue(s[key])
+                            (self.uk_ml, "uk_ml"), (self.ik3l, "ik3l")):
+            if key in s:
+                widget.setValue(s[key])
 
     def _auto_wiring(self, n: int) -> str:
         """两级 → YNd11；三级按高压侧：≥330 自耦变，220/110 三圈变。"""
@@ -738,6 +745,8 @@ class GroundingPage(QWidget):
             self.uk_row.setVisible(not is3)
         if hasattr(self, "tap_m_row"):
             self.tap_m_row.setVisible(is3)
+        if hasattr(self, "low_curr_row"):
+            self.low_curr_row.setVisible(is3)
         if hasattr(self, "mid_curr_box"):
             combo = str(self.set_combo.currentData() or "")
             lv = [float(v) for v in combo.split("-") if v]
@@ -799,6 +808,7 @@ class GroundingPage(QWidget):
             uk_ml=float(self.uk_ml.value()),
             tap_h_kv=float(self.tap_h.currentData() or 0.0),
             tap_m_kv=float(self.tap_m.currentData() or 0.0),
+            ik3l_ka=float(self.ik3l.value()),
         )
 
     def _fault_levels(self):
@@ -877,95 +887,54 @@ class GroundingPage(QWidget):
         self._set_diagrams(kw, best)
 
     def _recompute_three(self, kw) -> None:
-        """三电压等级：4→4 反推 + 零序网分流 + 遍历两侧故障取大。"""
-        if None in (solve_auto, solve_system_impedance, TripleTransformer):
+        """三电压等级新模型：三侧三相反推 X1/X2/X3，零序 X5 步进解 X4/X6，取 I_G 最大。"""
+        if solve_positive is None or solve_zero_network is None or TripleTransformer is None:
             self._show_error("三绕组内核未加载：" + _IMPORT_ERROR)
             return
         levels = tuple(float(v) for v in str(kw["voltage_set"]).split("-") if v)
         if len(levels) < 3:
             self._show_error("电压等级组合不完整，请重新选择。")
             return
-        u_h, u_m = levels[0], levels[1]
+        u_h, u_m, u_l = levels[0], levels[1], levels[2]
         trafo = TripleTransformer(
             capacity_mva=kw["capacity_mva"],
             uk_hm=kw["uk_hm"], uk_hl=kw["uk_hl"], uk_ml=kw["uk_ml"],
             count=kw["count"], wiring=kw["wiring"],
         )
-        mid_grounded = (levels[1] >= 110) if len(levels) > 1 else True
         try:
-            si, mode = solve_auto(
-                kw["ik3_ka"], kw["ik1_ka"],
-                kw["ik3m_ka"] if mid_grounded else 0.0,
-                kw["ik1m_ka"] if mid_grounded else 0.0,
-                u_h, u_m, trafo, mid_zero_grounded=mid_grounded)
-            mid_eff = bool(mid_grounded and (si.x0_m < 1e8))
-            items = inflow_currents_all(si, u_h, u_m, kw["ik1_ka"], kw["ik1m_ka"],
-                                        kw["sf1"], kw["sf2"],
-                                        u_l_kv=(levels[2] if len(levels) > 2 else None),
-                                        mid_grounded=mid_eff)
-            infl = max(items, key=lambda x: x.ig_ground_ka)
-        except ValueError as exc:
+            branches = trafo_branches(trafo, u_h_kv=u_h)
+            pos = solve_positive(kw["ik3_ka"], kw["ik3m_ka"], kw["ik3l_ka"],
+                                 u_h, u_m, u_l, trafo)
+            zero = solve_zero_network(
+                kw["ik3_ka"], kw["ik1_ka"], kw["ik3m_ka"], kw["ik1m_ka"],
+                kw["ik3l_ka"], u_h, u_m, u_l,
+                pos["x1"], pos["x2"], pos["x3"], branches,
+                sf1=kw["sf1"], sf2=kw["sf2"])
+        except Exception as exc:  # noqa: BLE001
             self._set_diagrams(kw, None)
             self._show_error(str(exc))
             return
+        best = zero.get("best")
+        if best is None:
+            self._set_diagrams(kw, None)
+            self._show_error("零序反推失败：X5 步进范围内没有可解档")
+            return
         self._result = None
         self._last_kw = kw
-        self._three = infl
-        self._three_items = items
-        self._three_mid_grounded = mid_eff
-        self._three_si = si
-        self._three_mode = mode
+        self._pos = pos
+        self._zero = zero
+        self._best3 = best
         self._ground = None
         if hasattr(self, "system_diagram"):
             self.system_diagram.set_model(
-                self._diagram_model(kw, None, None, in_g=infl.ig_ground_ka))
+                self._diagram_model(kw, None, None, in_g=best["ig"]))
         if hasattr(self, "pos_diagram"):
-            self.pos_diagram.set_model(self._pos_model_three(si, kw))
-            self.zero_diagram.set_model(self._zero_model_three(si, kw, infl))
-        self._show_three(kw, si, infl)
+            self.pos_diagram.set_model(None)
+            self.zero_diagram.set_model(None)
+        self._show_three(kw, pos, zero, best)
 
-    def _pos_model_three(self, si, kw) -> dict:
-        mid_g = getattr(self, "_three_mid_grounded", True)
-        return dict(
-            x1h=si.x1_h, x_h=si.x_h, x_m=si.x_m,
-            x1m=(None if si.x1_m > 1e8 else si.x1_m),
-            ik3h=kw["ik3_ka"],
-            ik3m=(kw["ik3m_ka"] if mid_g else 0.0),
-            source=(si.x1_m < 1e8),
-        )
-
-    def _zero_model_three(self, si, kw, infl) -> dict:
-        levels = [float(v) for v in str(kw["voltage_set"]).split("-") if v]
-        u_h, u_m = levels[0], levels[1]
-        u_ph_h = avg_voltage(u_h) / 3 ** 0.5
-        u_ph_m = avg_voltage(u_m) / 3 ** 0.5
-        if infl.fault_side == "M":
-            u_m0 = infl.ua0_kv / u_ph_m
-            inner = 1.0 / (1.0 / si.x_l + 1.0 / (si.x_h + si.x0_h))
-            u_n0 = u_m0 * inner / (si.x_m + inner)
-            u_h0 = u_n0 * si.x0_h / (si.x0_h + si.x_h)
-        else:
-            u_h0 = infl.ua0_kv / u_ph_h
-            inner = 1.0 / (1.0 / si.x_l + 1.0 / (si.x_m + si.x0_m))
-            u_n0 = u_h0 * inner / (si.x_h + inner)
-            u_m0 = u_n0 * si.x0_m / (si.x_m + si.x0_m)
-        return dict(
-            x0h=si.x0_h, x_h=si.x_h, x_l=si.x_l, x_m=si.x_m,
-            x0m=(None if si.x0_m > 1e8 else si.x0_m),
-            u_h0=u_h0, u_n0=u_n0, u_m0=u_m0,
-            i_hv0=(u_n0 - u_h0) / si.x_h,
-            i_mv0=(u_m0 - u_n0) / si.x_m,
-            i_l0=u_n0 / si.x_l,
-            i_sys_h0=u_h0 / si.x0_h,
-            i_sys_m0=u_m0 / si.x0_m,
-            ik1h=kw["ik1_ka"],
-            ik1m=(kw["ik1m_ka"] if getattr(self, "_three_mid_grounded", True) else 0.0),
-        )
-
-    def _show_three(self, kw, si, infl) -> None:
-        levels = tuple(float(v) for v in str(kw["voltage_set"]).split("-") if v)
-        u_h = levels[0]
-        shown = infl.ig_ground_ka
+    def _show_three(self, kw, pos, zero, best) -> None:
+        shown = best["ig"]
         self.big.setText("%.2f" % shown)
         self.unit.setVisible(True)
         self.formula.setText(
@@ -974,7 +943,7 @@ class GroundingPage(QWidget):
         self.formula.setTextFormat(Qt.RichText)
         self.chip.setObjectName("gChip")
         self.chip.setText("有效接地")
-        self.chip.setToolTip("三电压等级：按映射表判定")
+        self.chip.setToolTip("三电压等级：新三绕组模型")
         self.chip.style().unpolish(self.chip)
         self.chip.style().polish(self.chip)
         self.chip.setVisible(True)
@@ -983,62 +952,37 @@ class GroundingPage(QWidget):
         self.two_grid.setVisible(False)
         self.three_grid.setVisible(True)
         d = self._detail
-        d["u_ph3"].setText("%.2f kV" % (avg_voltage(u_h) / 3 ** 0.5))
-        d["i03"].setText("%.4f kA" % infl.i0_ka)
-        d["rest3"].setText("%.4f kA" % (infl.ik1_ka - infl.i_z))
-        d["share3"].setText("%.1f %%" % (100.0 * infl.i_z / infl.ik1_ka))
-        d["x1h"].setText("%.5f" % si.x1_h)
-        d["x0h"].setText("%.5f" % si.x0_h)
-        d["x1m"].setText("∞" if si.x1_m > 1e8 else "%.5f" % si.x1_m)
-        d["x0m"].setText("∞" if si.x0_m > 1e8 else "%.5f" % si.x0_m)
-        d["i_hv0"].setText("%.4f kA" % infl.i_hv0_ka)
-        d["i_mv0"].setText("%.4f kA" % infl.i_mv0_ka)
-        d["i_l0"].setText("%.4f kA" % infl.i_l0_ka)
-        d["i_sys_h0"].setText("%.4f kA" % infl.i_sys_h0_ka)
-        d["i_sys_m0"].setText("%.4f kA" % infl.i_sys_m0_ka)
-        d["i_n_hv"].setText("%.4f kA" % infl.i_n_hv)
-        d["i_n_mv"].setText("%.4f kA" % infl.i_n_mv)
-        d["i_z"].setText("%.4f kA" % infl.i_z)
-        d["ua0"].setText("%+.2f kV" % infl.ua0_kv)
-        d["iground3"].setText("%.4f kA" % infl.ig_ground_ka)
-        for it in getattr(self, "_three_items", []):
-            if it.fault_side == "H":
-                d["ig_h"].setText("%.4f kA" % it.ig_ground_ka)
-            else:
-                d["ig_m"].setText("%.4f kA" % it.ig_ground_ka)
-        warn = []
-        if si.x_m < 0:
-            warn.append("！ 三绕组星形等值中压支路 X_M = %.4f（负值），"
-                        "由 Uk 组合决定，数学上成立但请在计算书里注明。" % si.x_m)
-        mode = getattr(self, "_three_mode", "有源")
-        if not getattr(self, "_three_mid_grounded", True):
-            warn.append("！ 中压侧非有效接地且无源：零序网在 M 侧断开，只算高压侧故障。")
-        if not getattr(self, "_three_mid_grounded", True):
-            self.banner.setObjectName("gBanner")
-            self.banner.setText("中压侧非有效接地：零序网在 M 侧断开（X0M = ∞），只算高压侧故障")
-        elif mode == "无源":
-            self.banner.setObjectName("gBanner")
-            self.banner.setText("中压侧无电源：正序 M 支路断开（X1M = ∞），零序两侧保留 —— "
-                                "中压母线故障电流仅由高压侧经变压器提供")
-        else:
-            self.banner.setObjectName("gBannerOk")
-            self.banner.setText("中压侧有电源：按 4→4 反推 X1H / X0H / X1M / X0M")
+        d["x1"].setText("%.6f" % pos["x1"])
+        d["x2"].setText("%.6f" % pos["x2"])
+        d["x3"].setText("%.6f" % pos["x3"])
+        d["x5"].setText("%.5f" % best["x5"])
+        d["x4"].setText("%.5f" % best["x4"])
+        d["x6"].setText("%.5f" % best["x6"])
+        d["i_n_hv"].setText("%.4f kA" % best["i_n_hv"])
+        d["i_n_mv"].setText("%.4f kA" % best["i_n_mv"])
+        d["i_z"].setText("%.4f kA" % best["i_z"])
+        d["iground3"].setText("%.4f kA" % best["ig"])
+        d["side3"].setText("750 kV 侧" if best["side"] == "H" else "330 kV 侧")
+        d["rel3"].setText("%.2e" % best["rel"])
+        self.banner.setObjectName("gBannerOk")
+        self.banner.setText("新三绕组模型：三侧三相最小二乘反推 X1/X2/X3；"
+                            "零序 X5 步进解 X4/X6，逐档算 I_G 取最大")
         self.banner.style().unpolish(self.banner)
         self.banner.style().polish(self.banner)
         self.banner.setVisible(True)
-        warn.append("！ 已遍历高压、中压两侧故障，取 I_G 较大者：%s侧"
-                    % ("中压" if infl.fault_side == "M" else "高压"))
-        self.warn.setText("\n".join(warn))
+        self.warn.setText(
+            "！ 零序联络 X5 取 %.5g 时 I_G 最大（最优档 X5=%.5g）" % (best["x5"], best["x5"]))
         self.note.setText(
-            "4→4 反推：由两侧 I_k3、I_k1 解 X1H/X0H/X1M/X0M；零序网分流得两侧中性点电流，"
-            "按有名值合成 I_z；X_M 为负是三绕组星形等值的正常现象。")
+            "新模型：正序三侧三相电流反推系统/联络正序阻抗；"
+            "零序由高、中压单相电流在固定 X5 下解 X4/X6；遍历两侧故障取 I_G 大者，"
+            "再在各 X5 档中取最大值。")
         self.note.setTextFormat(Qt.RichText)
         if hasattr(self, "level_hint"):
             self.level_hint.setText("")
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA（故障侧：%s）"
-                         % (shown, "中压" if infl.fault_side == "M" else "高压"))
+                         % (shown, "750 kV" if best["side"] == "H" else "330 kV"))
 
     def _set_diagrams(self, kw, res) -> None:
         if hasattr(self, "system_diagram"):
@@ -1091,6 +1035,10 @@ class GroundingPage(QWidget):
 
     def _export_three_book(self) -> None:
         """三电压等级（三绕组/自耦变）计算书，带正序、零序图。"""
+        if getattr(self, "_best3", None) is not None:
+            QMessageBox.information(self, "导出计算书",
+                                   "三绕组新模型的计算书导出还没接入，先用旧版（两级）导出。")
+            return
         si = getattr(self, "_three_si", None)
         items = getattr(self, "_three_items", [])
         kw = getattr(self, "_last_kw", None)
@@ -1295,6 +1243,7 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
 
 
 
