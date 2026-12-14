@@ -57,7 +57,8 @@ try:
                       ground_current, TripleTransformer, solve_system_impedance,
                       solve_auto, inflow_currents, inflow_currents_all,
                       avg_voltage, set_main_taps, TAP_KV,
-                      solve_positive, solve_zero_network, trafo_branches)
+                      solve_positive, solve_zero_network, trafo_branches,
+                      solve_positive_auto)
     _IMPORT_ERROR = ""
 except Exception as exc:                      # pragma: no cover
     LAYOUTS = (("double_source", "双电源"),)
@@ -76,6 +77,7 @@ except Exception as exc:                      # pragma: no cover
     solve_positive = None
     solve_zero_network = None
     trafo_branches = None
+    solve_positive_auto = None
     _IMPORT_ERROR = str(exc)
 
 from grounding_preview import SystemDiagram  # noqa: E402
@@ -367,12 +369,15 @@ class GroundingPage(QWidget):
             "该接线下的单相接地实测电流。\n"
             "改台数时要一起改，否则反推的系统零序会跟着变。"
         )
-        self.tap_h = QComboBox()
-        self.tap_m = QComboBox()
+        self.tap_h = self._spin(1.0, 2000.0, 115.0, " kV", 1)
+        self.tap_m = self._spin(1.0, 2000.0, 115.0, " kV", 1)
+        self.tap_l = self._spin(1.0, 2000.0, 10.5, " kV", 1)
         self.tap_m_row = QWidget()
-        _tm = QHBoxLayout(self.tap_m_row)
+        _tm = QVBoxLayout(self.tap_m_row)
         _tm.setContentsMargins(0, 0, 0, 0)
+        _tm.setSpacing(5)
         _tm.addLayout(self._row("中压侧主分接", self.tap_m))
+        _tm.addLayout(self._row("低压侧主分接", self.tap_l))
         lay.addLayout(self._row("高压侧主分接", self.tap_h))
         lay.addWidget(self.tap_m_row)
         lay.addLayout(self._row("高压侧三相短路", self.ik3))
@@ -409,7 +414,7 @@ class GroundingPage(QWidget):
         lay.addLayout(self._row("变压器台数", self.count))
 
 
-        self.capacity = self._spin(1.0, 2000.0, 50.0, " MVA", 0)
+        self.capacity = self._spin(1.0, 5000.0, 50.0, " MVA", 0)
         self.capacity.setToolTip("单台额定容量")
         lay.addLayout(self._row("单台容量", self.capacity))
 
@@ -462,11 +467,13 @@ class GroundingPage(QWidget):
         self.msg.setWordWrap(True)
         lay.addWidget(self.msg)
 
-        self.tap_h.currentIndexChanged.connect(self._queue)
-        self.tap_m.currentIndexChanged.connect(self._queue)
+        self.tap_h.valueChanged.connect(self._queue)
+        self.tap_m.valueChanged.connect(self._queue)
+        self.tap_l.valueChanged.connect(self._queue)
         self.count_combo.currentIndexChanged.connect(self._on_count_changed)
         self.set_combo.currentIndexChanged.connect(self._on_set_changed)
-        for w in (self.ik3, self.ik1, self.ik3m, self.ik1m, self.ik3l, self.capacity, self.uk,
+        for w in (self.ik3, self.ik1, self.ik3m, self.ik1m, self.ik3l,
+                  self.tap_h, self.tap_m, self.tap_l, self.capacity, self.uk,
                   self.uk_hm, self.uk_hl, self.uk_ml, self.rn, self.zmanual,
                   self.sf1, self.sf2):
             w.valueChanged.connect(self._queue)
@@ -760,24 +767,20 @@ class GroundingPage(QWidget):
         self._queue()
 
     def _fill_taps(self) -> None:
-        """按当前电压组合填主分接下拉：只给参与计算的等级（高、中压）。"""
+        """主分接改成输入值：默认填平均额定电压。"""
         combo = str(self.set_combo.currentData() or "")
         lv = [float(v) for v in combo.split("-") if v]
-        for combo_box, kv in ((self.tap_h, lv[0] if lv else 110.0),
-                              (self.tap_m, lv[1] if len(lv) > 1 else 110.0)):
-            taps = TAP_KV.get(kv, (kv, kv, kv))
-            names = ("最高电压", "平均电压", "标称电压")
-            idx = combo_box.findData(float(taps[1]))
-            combo_box.blockSignals(True)
-            combo_box.clear()
-            for name, val in zip(names, taps):
-                combo_box.addItem("%s %.1f kV" % (name, val), float(val))
-            combo_box.blockSignals(False)
-            combo_box.setCurrentIndex(idx if idx >= 0 else 1)
+        for widget, kv in ((self.tap_h, lv[0] if lv else 110.0),
+                           (self.tap_m, lv[1] if len(lv) > 1 else 110.0),
+                           (self.tap_l, lv[2] if len(lv) > 2 else 10.0)):
+            widget.blockSignals(True)
+            widget.setValue(avg_voltage(kv))
+            widget.blockSignals(False)
 
     def _on_set_changed(self, *_args) -> None:
         n = int(self.count_combo.currentData() or 3)
         self.wiring_key = self._auto_wiring(n)
+        self._apply_sample_defaults(self.set_combo.currentData())
         self._fill_taps()
         self._update_three_visibility()
         self._update_mode_hint()
@@ -806,8 +809,9 @@ class GroundingPage(QWidget):
             uk_hm=float(self.uk_hm.value()),
             uk_hl=float(self.uk_hl.value()),
             uk_ml=float(self.uk_ml.value()),
-            tap_h_kv=float(self.tap_h.currentData() or 0.0),
-            tap_m_kv=float(self.tap_m.currentData() or 0.0),
+            tap_h_kv=float(self.tap_h.value()),
+            tap_m_kv=float(self.tap_m.value()),
+            tap_l_kv=float(self.tap_l.value()),
             ik3l_ka=float(self.ik3l.value()),
         )
 
@@ -842,6 +846,8 @@ class GroundingPage(QWidget):
             taps[lv[0]] = kw["tap_h_kv"]
         if len(lv) > 1 and kw["voltage_count"] == 3 and kw.get("tap_m_kv"):
             taps[lv[1]] = kw["tap_m_kv"]
+        if len(lv) > 2 and kw["voltage_count"] == 3 and kw.get("tap_l_kv"):
+            taps[lv[2]] = kw["tap_l_kv"]
         set_main_taps(taps)
 
     def _recompute(self) -> None:
@@ -903,8 +909,8 @@ class GroundingPage(QWidget):
         )
         try:
             branches = trafo_branches(trafo, u_h_kv=u_h)
-            pos = solve_positive(kw["ik3_ka"], kw["ik3m_ka"], kw["ik3l_ka"],
-                                 u_h, u_m, u_l, trafo)
+            pos = solve_positive_auto(kw["ik3_ka"], kw["ik3m_ka"], kw["ik3l_ka"],
+                                      u_h, u_m, u_l, trafo)
             zero = solve_zero_network(
                 kw["ik3_ka"], kw["ik1_ka"], kw["ik3m_ka"], kw["ik1m_ka"],
                 kw["ik3l_ka"], u_h, u_m, u_l,
@@ -1243,6 +1249,8 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
+
 
 
 

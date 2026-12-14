@@ -1,4 +1,4 @@
-"""接地计算内核（GB/T 50065-2011）：入地电流 I_n → I_g → I_G → 允许接地电阻。"""
+﻿"""接地计算内核（GB/T 50065-2011）：入地电流 I_n → I_g → I_G → 允许接地电阻。"""
 
 from .inflow import (  # noqa: F401
     LAYOUTS,
@@ -59,13 +59,14 @@ __all__ += [
 
 
 from .pns_network import (  # noqa: F401
-    PositiveSolveError, solve_positive, trafo_branches,
+    PositiveSolveError, solve_positive, solve_positive_auto, trafo_branches,
     theoretical_currents,
 )
 from .zero_network import (  # noqa: F401
     ZeroSolveError, solve_zero_network,
 )
 __all__ += [
-    'PositiveSolveError', 'solve_positive', 'trafo_branches',
+    'PositiveSolveError', 'solve_positive', 'solve_positive_auto', 'trafo_branches',
     'theoretical_currents', 'ZeroSolveError', 'solve_zero_network',
 ]
+

@@ -136,7 +136,7 @@ def _residual(p: Sequence[float], target: Sequence[float],
 
 def solve_positive(i3_h_ka: float, i3_m_ka: float, i3_l_ka: float,
                    u_h_kv: float, u_m_kv: float, u_l_kv: float,
-                   trafo, max_iter: int = 80):
+                   trafo, max_iter: int = 80, mid_source: bool = True):
     """由三侧三相短路电流反推 X1（高压系统）、X2（联络）、X3（中压系统）。
 
     trafo.count > 1 时每台独立星形支路进矩阵，低压侧彼此不连（k3 取第 1 台）。
@@ -151,6 +151,61 @@ def solve_positive(i3_h_ka: float, i3_m_ka: float, i3_l_ka: float,
     ib_m = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_m_kv))
     ib_l = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_l_kv))
     target = (i3_h_ka / ib_h, i3_m_ka / ib_m, i3_l_ka / ib_l)
+
+    if not mid_source:
+        # 中压无源：X3 = ∞，未知 [X1, X2]，用高压、低压两个三相电流拟合
+        x3_inf = 1e9
+        target2 = (i3_h_ka / ib_h, i3_l_ka / ib_l)
+        def res2(p):
+            calc = theoretical_currents(p[0], p[1], x3_inf, branches)
+            return [calc[0] - target2[0], calc[2] - target2[1]]
+        seeds2 = []
+        for scale in (0.1, 0.5, 1.0, 3.0, 10.0):
+            for r in (0.1, 1.0, 10.0, 100.0):
+                seeds2.append([scale / target2[0], r * scale / target2[0]])
+        best2 = None
+        for seed in seeds2:
+            p = list(seed)
+            for _ in range(max_iter):
+                rr = res2(p)
+                nrm = sum(v * v for v in rr)
+                if nrm < 1e-18:
+                    break
+                jac = [[0.0, 0.0], [0.0, 0.0]]
+                for c in range(2):
+                    step = max(abs(p[c]) * 1e-6, 1e-12)
+                    q = list(p); q[c] += step
+                    rq = res2(q)
+                    for i in range(2):
+                        jac[i][c] = (rq[i] - rr[i]) / step
+                try:
+                    delta = _solve_linear(jac, [-v for v in rr])
+                except PositiveSolveError:
+                    break
+                tt = 1.0
+                for c in range(2):
+                    if abs(delta[c]) > 0.8 * abs(p[c]):
+                        tt = min(tt, 0.8 * abs(p[c]) / abs(delta[c]))
+                ok = False
+                for _t in range(12):
+                    cand = [max(p[c] + tt * delta[c], 1e-9) for c in range(2)]
+                    rc = res2(cand)
+                    if sum(v * v for v in rc) < nrm:
+                        p = cand; ok = True; break
+                    tt *= 0.5
+                if not ok:
+                    break
+            rr = res2(p)
+            nrm = sum(v * v for v in rr)
+            if best2 is None or nrm < best2[0]:
+                best2 = (nrm, list(p), rr)
+        if best2 is None or best2[0] > 1e-8:
+            raise PositiveSolveError(
+                "正序反推不收敛（中压无源）：三侧三相短路电流与变压器参数不自洽（残差 %.2e）"
+                % (best2[0] if best2 else 1e99))
+        return {"x1": best2[1][0], "x2": best2[1][1], "x3": x3_inf,
+                "residual": best2[2], "norm": best2[0], "converged": True,
+                "branches": branches, "target": target2, "mid_source": False}
 
     seeds = []
     for scale in (0.2, 0.5, 1.0, 2.0, 5.0):
@@ -209,7 +264,7 @@ def solve_positive(i3_h_ka: float, i3_m_ka: float, i3_l_ka: float,
     return {
         "x1": p[0], "x2": p[1], "x3": p[2],
         "residual": r, "norm": norm, "converged": ok,
-        "branches": branches, "target": target,
+        "branches": branches, "target": target, "mid_source": True,
     }
 
 
@@ -222,3 +277,26 @@ __all__ = [
     "theoretical_currents",
     "solve_positive",
 ]
+
+
+def solve_positive_auto(i3_h_ka, i3_m_ka, i3_l_ka,
+                        u_h_kv, u_m_kv, u_l_kv, trafo, max_iter=80):
+    """先按中压有源解；若解出的 X3 极大（中压无源/联络极弱）或无解，则按中压无源重解。
+
+    返回 dict，含 mode 字段（"有源"/"无源"）。
+    """
+    try:
+        r = solve_positive(i3_h_ka, i3_m_ka, i3_l_ka, u_h_kv, u_m_kv, u_l_kv,
+                           trafo, max_iter=max_iter, mid_source=True)
+        if r["x3"] <= 1e4 * max(r["x1"], r["x2"], 1e-9):
+            r = dict(r, mode="有源")
+            return r
+    except PositiveSolveError:
+        pass
+    r2 = solve_positive(i3_h_ka, i3_m_ka, i3_l_ka, u_h_kv, u_m_kv, u_l_kv,
+                        trafo, max_iter=max_iter, mid_source=False)
+    r2 = dict(r2, mode="无源")
+    return r2
+
+
+__all__ += ["solve_positive_auto"]
