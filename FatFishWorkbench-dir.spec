@@ -9,10 +9,10 @@ datas = [('assets', 'assets'), ('clearance_calc', 'clearance_calc'),
 
 a = Analysis(
     ['fatfish_app.py'],
-    pathex=['clearance_calc', 'insulation_calc'],
+    pathex=['clearance_calc', 'insulation_calc', 'grounding_calc'],
     binaries=[],
     datas=datas,
-    hiddenimports=["grounding_docx"],
+    hiddenimports=["grounding_docx", "grounding_docx_three", "grounding", "grounding.inflow", "grounding.three_winding"],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
@@ -78,4 +78,5 @@ coll = COLLECT(
     upx_exclude=[],
     name='FatFishWorkbench',
 )
+
 
