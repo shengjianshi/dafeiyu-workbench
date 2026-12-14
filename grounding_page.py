@@ -21,6 +21,8 @@ from PyQt5.QtCore import QTimer, Qt, pyqtSignal
 from PyQt5.QtGui import QFont
 from PyQt5.QtWidgets import (
     QAbstractItemView,
+    QApplication,
+    QCheckBox,
     QComboBox,
     QDoubleSpinBox,
     QFrame,
@@ -83,6 +85,13 @@ except Exception as exc:                      # pragma: no cover
 from grounding_preview import SystemDiagram  # noqa: E402
 from grounding_seq import SequenceDiagram  # noqa: E402
 from ui_widgets import SelectAllDoubleSpin, SelectAllSpin  # noqa: E402
+
+
+class _NoWheelDoubleSpin(SelectAllDoubleSpin):
+    """输入框不响应鼠标滚轮，避免滚动页面时误改数值。"""
+
+    def wheelEvent(self, event):                # noqa: N802 (Qt 命名)
+        event.ignore()
 
 
 _STYLE = """
@@ -334,6 +343,15 @@ class GroundingPage(QWidget):
         self.export_ground_btn.setCursor(Qt.PointingHandCursor)
         self.export_ground_btn.setToolTip("把当前算出的 I_G 保存下来，供接地设计模块导入")
         self.export_ground_btn.clicked.connect(self._export_to_grounding_design)
+        self.auto_chk = QCheckBox("自动计算")
+        self.auto_chk.setChecked(True)
+        self.auto_chk.setToolTip("勾选：改参数自动重算；取消：改完参数点「计算」")
+        self.auto_chk.stateChanged.connect(self._on_auto_changed)
+        self.calc_btn = QPushButton("计算")
+        self.calc_btn.setObjectName("gTool")
+        self.calc_btn.setCursor(Qt.PointingHandCursor)
+        self.calc_btn.setToolTip("按当前输入重新计算")
+        self.calc_btn.clicked.connect(self._recompute_now)
         back = QPushButton("退出")
         back.setObjectName("backBtn")
         back.setFixedSize(86, 32)
@@ -342,6 +360,8 @@ class GroundingPage(QWidget):
         head.addWidget(title)
         head.addWidget(sub)
         head.addStretch(1)
+        head.addWidget(self.auto_chk)
+        head.addWidget(self.calc_btn)
         head.addWidget(self.export_btn)
         head.addWidget(self.export_ground_btn)
         head.addWidget(back)
@@ -658,7 +678,7 @@ class GroundingPage(QWidget):
         return row
 
     def _spin(self, lo: float, hi: float, val: float, suffix: str, dec: int) -> QDoubleSpinBox:
-        s = SelectAllDoubleSpin()
+        s = _NoWheelDoubleSpin()
         s.setRange(lo, hi)
         s.setDecimals(dec)
         s.setSingleStep(1.0 if dec == 0 else 0.1)
@@ -667,7 +687,28 @@ class GroundingPage(QWidget):
         return s
 
     def _queue(self, *_args) -> None:
+        if hasattr(self, "auto_chk") and not self.auto_chk.isChecked():
+            self.msg.setText("参数已修改，点「计算」更新。")
+            return
         self._timer.start()
+
+    def _on_auto_changed(self, *_args) -> None:
+        if self.auto_chk.isChecked():
+            self._queue()
+
+    def _recompute_now(self) -> None:
+        """点「计算」按钮：立即重算（不管自动计算开关）。"""
+        self._timer.stop()
+        self._recompute()
+
+    def _busy(self, on: bool) -> None:
+        if hasattr(self, "calc_btn"):
+            self.calc_btn.setEnabled(not on)
+            self.calc_btn.setText("计算中…" if on else "计算")
+        if on:
+            self.msg.setText("计算中…")
+            QApplication.processEvents()
+
 
     # ------------------------------------------------------------------
     # 级联：电压等级个数 → 组合 → 故障点电压等级；台数 → 接法
@@ -866,6 +907,13 @@ class GroundingPage(QWidget):
         set_main_taps(taps)
 
     def _recompute(self) -> None:
+        self._busy(True)
+        try:
+            self._recompute_impl()
+        finally:
+            self._busy(False)
+
+    def _recompute_impl(self) -> None:
         if compute is None or Transformer is None:
             self._show_error("计算内核未加载：" + _IMPORT_ERROR)
             return
@@ -1457,6 +1505,7 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
 
 
 
