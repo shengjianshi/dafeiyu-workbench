@@ -1,32 +1,35 @@
 # -*- coding: utf-8 -*-
-"""正序四节点网络 + 三侧三相短路电流反推（X1/X2/X3）。
+"""正序网络 + 三侧三相短路电流反推（X1 = 高压系统、X2 = 联络、X3 = 中压系统）。
 
-拓扑（单台等值变压器，星形分支由三个 Uk 按老方法算）：
+拓扑（每台变压器一条独立星形支路，N 台并联）：
 
-        E_H                 E_M
-         │                   │
-        X1（待求）          X3（待求）
-         │                   │
-        H ─── X2（待求，联络）─── M
-        │                   │
-       X_H                 X_M
-        └──────── N ────────┘
-                   │
-                  X_L
-                   │
-                   L
+        E_H                     E_M
+         │                       │
+        X1（待求）              X3（待求）
+         │                       │
+        H ────── X2（待求，联络）──── M
+        │                       │
+       X_H,i                   X_M,i      （第 i 台）
+         └──────── N_i ─────────┘
+                    │
+                  X_L,i
+                    │
+                    L
 
-节点顺序 [H, M, N, L]。电源 E_H/E_M 取 1∠0，经 X1/X3 诺顿注入 J=[1/X1, 1/X3, 0, 0]。
-三相短路在某节点 f：令 U_f = 0，删 f 行/列解其余节点电压，再求故障点电流。
+节点顺序 [H, M, L, N_1 … N_n]，地作参考。
+电源 E_H/E_M 取 1∠0，经 X1/X3 诺顿注入 J=[1/X1, 1/X3, 0…0]。
+三相短路在节点 f：令 U_f = 0，删 f 行/列解其余节点电压，故障点电流
+I_f = J_f − Σ_{j≠f} Y_fj · U_j。
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import List, Sequence, Tuple
 
 from .inflow import S_BASE_MVA, avg_voltage
 from .three_winding import star_branches
 
-NODE_H, NODE_M, NODE_N, NODE_L = 0, 1, 2, 3
+NODE_H, NODE_M, NODE_L = 0, 1, 2
 
 
 class PositiveSolveError(ValueError):
@@ -54,10 +57,25 @@ def _solve_linear(a: Sequence[Sequence[float]], b: Sequence[float]) -> List[floa
     return [m[i][n] for i in range(n)]
 
 
+def unit_branches(trafo, u_h_kv=None) -> List[Tuple[float, float, float]]:
+    """单台变压器的星形支路 [(X_H, X_M, X_L)]（铭牌按单台容量，折算到主分接基准）。"""
+    unit = replace(trafo, count=1)
+    x_h, x_m, x_l, _x_t = star_branches(unit, u_h_kv=u_h_kv)
+    return [(x_h, x_m, x_l)]
+
+
+def trafo_branches(trafo, u_h_kv=None) -> List[Tuple[float, float, float]]:
+    """N 台并联：一条支路对应一台（每台参数相同）。"""
+    return unit_branches(trafo, u_h_kv) * int(trafo.count)
+
+
 def admittance_matrix(x1: float, x2: float, x3: float,
-                      x_h: float, x_m: float, x_l: float) -> List[List[float]]:
-    """四节点正序导纳矩阵（含系统支路 X1/X3 到地）。"""
-    y = [[0.0] * 4 for _ in range(4)]
+                      branches: Sequence[Tuple[float, float, float]]
+                      ) -> List[List[float]]:
+    """正序节点导纳矩阵；branches = [(X_H, X_M, X_L), ...] 每台一条。"""
+    n = len(branches)
+    size = 3 + n
+    y = [[0.0] * size for _ in range(size)]
 
     def branch(i: int, j: int, x: float) -> None:
         g = 1.0 / x
@@ -69,40 +87,44 @@ def admittance_matrix(x1: float, x2: float, x3: float,
     y[NODE_H][NODE_H] += 1.0 / x1      # 高压系统到地
     y[NODE_M][NODE_M] += 1.0 / x3      # 中压系统到地
     branch(NODE_H, NODE_M, x2)         # 高中压联络
-    branch(NODE_H, NODE_N, x_h)        # 变压器高压支路
-    branch(NODE_M, NODE_N, x_m)
-    branch(NODE_N, NODE_L, x_l)
+    for i, (x_h, x_m, x_l) in enumerate(branches):
+        node = 3 + i
+        branch(NODE_H, node, x_h)
+        branch(NODE_M, node, x_m)
+        branch(NODE_L, node, x_l)
     return y
 
 
 def short_current(fault: int, x1: float, x2: float, x3: float,
-                  x_h: float, x_m: float, x_l: float) -> float:
+                  branches: Sequence[Tuple[float, float, float]]) -> float:
     """三相金属性短路在 fault 节点，返回故障点电流（标幺）。"""
-    y = admittance_matrix(x1, x2, x3, x_h, x_m, x_l)
-    j = [1.0 / x1, 1.0 / x3, 0.0, 0.0]
-    nodes = [i for i in range(4) if i != fault]
-    a = [[y[i][j2] for j2 in nodes] for i in nodes]
+    y = admittance_matrix(x1, x2, x3, branches)
+    size = len(y)
+    j = [1.0 / x1, 1.0 / x3] + [0.0] * (size - 2)
+    nodes = [i for i in range(size) if i != fault]
+    a = [[y[i][k] for k in nodes] for i in nodes]
     b = [j[i] for i in nodes]
     u_red = _solve_linear(a, b)
-    u = [0.0] * 4
+    u = [0.0] * size
     for idx, node in enumerate(nodes):
         u[node] = u_red[idx]
     return j[fault] - sum(y[fault][other] * u[other]
-                          for other in range(4) if other != fault)
+                          for other in range(size) if other != fault)
 
 
 def theoretical_currents(x1: float, x2: float, x3: float,
-                         x_h: float, x_m: float, x_l: float) -> Tuple[float, float, float]:
+                         branches: Sequence[Tuple[float, float, float]]
+                         ) -> Tuple[float, float, float]:
     """三侧三相短路电流（标幺）：H、M、L。"""
-    return (short_current(NODE_H, x1, x2, x3, x_h, x_m, x_l),
-            short_current(NODE_M, x1, x2, x3, x_h, x_m, x_l),
-            short_current(NODE_L, x1, x2, x3, x_h, x_m, x_l))
+    return (short_current(NODE_H, x1, x2, x3, branches),
+            short_current(NODE_M, x1, x2, x3, branches),
+            short_current(NODE_L, x1, x2, x3, branches))
 
 
 def _residual(p: Sequence[float], target: Sequence[float],
-              x_h: float, x_m: float, x_l: float) -> List[float]:
+              branches: Sequence[Tuple[float, float, float]]) -> List[float]:
     x1, x2, x3 = p
-    calc = theoretical_currents(x1, x2, x3, x_h, x_m, x_l)
+    calc = theoretical_currents(x1, x2, x3, branches)
     return [calc[i] - target[i] for i in range(3)]
 
 
@@ -111,24 +133,24 @@ def solve_positive(i3_h_ka: float, i3_m_ka: float, i3_l_ka: float,
                    trafo, max_iter: int = 80):
     """由三侧三相短路电流反推 X1（高压系统）、X2（联络）、X3（中压系统）。
 
+    trafo.count > 1 时按每台支路并联建模（不是简单除以 N 的等效）。
     返回 dict: x1/x2/x3、残差、迭代次数；不收敛抛 PositiveSolveError。
     """
     for name, v in (("I_k3,H", i3_h_ka), ("I_k3,M", i3_m_ka), ("I_k3,L", i3_l_ka)):
         if v <= 0:
             raise PositiveSolveError("%s 必须大于 0" % name)
 
-    x_h, x_m, x_l, _x_t = star_branches(trafo, u_h_kv=u_h_kv)
+    branches = trafo_branches(trafo, u_h_kv=u_h_kv)
     ib_h = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_h_kv))
     ib_m = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_m_kv))
     ib_l = S_BASE_MVA / (3 ** 0.5 * avg_voltage(u_l_kv))
     target = (i3_h_ka / ib_h, i3_m_ka / ib_m, i3_l_ka / ib_l)
 
-    # 初始估计：两侧系统阻抗先按单侧电流粗估，联络给几个量级试
     seeds = []
-    for x1_scale in (0.5, 1.0):
-        for x2_scale in (0.5, 2.0, 10.0, 0.1):
-            x1 = x1_scale / target[0]
-            x3 = x1_scale / target[1]
+    for scale in (0.2, 0.5, 1.0, 2.0, 5.0):
+        for x2_scale in (0.05, 0.2, 0.5, 2.0, 10.0, 50.0):
+            x1 = scale / target[0]
+            x3 = scale / target[1]
             x2 = x2_scale * max(x1, x3)
             seeds.append((x1, x2, x3))
 
@@ -137,31 +159,40 @@ def solve_positive(i3_h_ka: float, i3_m_ka: float, i3_l_ka: float,
         p = list(seed)
         ok = False
         for _ in range(max_iter):
-            r = _residual(p, target, x_h, x_m, x_l)
+            r = _residual(p, target, branches)
             norm = sum(v * v for v in r)
             if norm < 1e-16:
                 ok = True
                 break
-            # 数值雅可比 3×3
             jac = [[0.0] * 3 for _ in range(3)]
             for k in range(3):
                 step = max(abs(p[k]) * 1e-6, 1e-12)
                 q = list(p)
                 q[k] += step
-                rq = _residual(q, target, x_h, x_m, x_l)
+                rq = _residual(q, target, branches)
                 for i in range(3):
                     jac[i][k] = (rq[i] - r[i]) / step
             try:
                 delta = _solve_linear(jac, [-v for v in r])
             except PositiveSolveError:
                 break
-            # 阻尼：步长不超过当前值的 50%
-            scale = 1.0
+            # 回溯线搜索：先限步长，再逐步减半直到残差下降
+            t = 1.0
             for k in range(3):
-                if abs(delta[k]) > 0.5 * abs(p[k]):
-                    scale = min(scale, 0.5 * abs(p[k]) / abs(delta[k]))
-            p = [max(p[k] + scale * delta[k], 1e-9) for k in range(3)]
-        r = _residual(p, target, x_h, x_m, x_l)
+                if abs(delta[k]) > 0.8 * abs(p[k]):
+                    t = min(t, 0.8 * abs(p[k]) / abs(delta[k]))
+            accepted = False
+            for _try in range(12):
+                cand = [max(p[k] + t * delta[k], 1e-9) for k in range(3)]
+                rc = _residual(cand, target, branches)
+                if sum(v * v for v in rc) < norm:
+                    p = cand
+                    accepted = True
+                    break
+                t *= 0.5
+            if not accepted:
+                break
+        r = _residual(p, target, branches)
         norm = sum(v * v for v in r)
         if best is None or norm < best[0]:
             best = (norm, list(p), r, ok)
@@ -173,12 +204,14 @@ def solve_positive(i3_h_ka: float, i3_m_ka: float, i3_l_ka: float,
     return {
         "x1": p[0], "x2": p[1], "x3": p[2],
         "residual": r, "norm": norm, "converged": ok,
-        "x_h": x_h, "x_m": x_m, "x_l": x_l, "target": target,
+        "branches": branches, "target": target,
     }
 
 
 __all__ = [
     "PositiveSolveError",
+    "unit_branches",
+    "trafo_branches",
     "admittance_matrix",
     "short_current",
     "theoretical_currents",
