@@ -375,8 +375,8 @@ class GroundingPage(QWidget):
         self.set_combo = QComboBox()
         lay.addLayout(self._row("电压等级组合", self.set_combo))
 
-        self.ik3 = self._spin(0.1, 200.0, 25.0, " kA", 2)
-        self.ik1 = self._spin(0.1, 200.0, 20.0, " kA", 2)
+        self.ik3 = self._spin(0.1, 200.0, 25.0, " kA", 3)
+        self.ik1 = self._spin(0.1, 200.0, 20.0, " kA", 3)
         self.ik1.setToolTip(
             "该接线下的单相接地实测电流。\n"
             "改台数时要一起改，否则反推的系统零序会跟着变。"
@@ -394,8 +394,8 @@ class GroundingPage(QWidget):
         lay.addWidget(self.tap_m_row)
         lay.addLayout(self._row("高压侧三相短路", self.ik3))
         lay.addLayout(self._row("高压侧单相短路", self.ik1))
-        self.ik3m = self._spin(0.1, 200.0, 40.0, " kA", 2)
-        self.ik1m = self._spin(0.1, 200.0, 25.0, " kA", 2)
+        self.ik3m = self._spin(0.1, 200.0, 40.0, " kA", 3)
+        self.ik1m = self._spin(0.1, 200.0, 25.0, " kA", 3)
         self.ik3m.setToolTip("中压侧母线三相短路电流")
         self.ik1m.setToolTip("中压侧母线单相接地电流")
         self.mid_curr_box = QWidget()
@@ -405,7 +405,7 @@ class GroundingPage(QWidget):
         _mb.addLayout(self._row("中压侧三相短路", self.ik3m))
         _mb.addLayout(self._row("中压侧单相短路", self.ik1m))
         lay.addWidget(self.mid_curr_box)
-        self.ik3l = self._spin(0.1, 200.0, 40.0, " kA", 2)
+        self.ik3l = self._spin(0.1, 200.0, 40.0, " kA", 3)
         self.ik3l.setToolTip("低压侧（第三绕组）母线三相短路电流")
         self.low_curr_row = QWidget()
         _lc = QVBoxLayout(self.low_curr_row)
@@ -970,6 +970,7 @@ class GroundingPage(QWidget):
         )
         try:
             branches = trafo_branches(trafo, u_h_kv=u_h)
+            self._branches3 = branches
             pos = solve_positive_auto(kw["ik3_ka"], kw["ik3m_ka"], kw["ik3l_ka"],
                                       u_h, u_m, u_l, trafo)
             zero = solve_zero_network(
@@ -1192,11 +1193,65 @@ class GroundingPage(QWidget):
         self.msg.setText("计算书已导出：%s" % path)
         QMessageBox.information(self, "导出计算书", "已保存到：\n%s" % path)
 
+    def _export_pns_book(self) -> None:
+        """新三绕组模型计算书（正序 + 零序 X5 步进），带正序/零序图。"""
+        pos = getattr(self, "_pos", None)
+        zero = getattr(self, "_zero", None)
+        best = getattr(self, "_best3", None)
+        kw = getattr(self, "_last_kw", None)
+        branches = getattr(self, "_branches3", None)
+        if not pos or not zero or best is None or not kw:
+            QMessageBox.information(self, "导出计算书", "先算出结果再导出。")
+            return
+        try:
+            from grounding_docx_three import build_calcbook_pns
+            import tempfile
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "导出计算书", "导出模块未加载：%s" % exc)
+            return
+        levels = [float(v) for v in str(kw["voltage_set"]).split("-") if v]
+        u_h, u_m, u_l = levels[0], levels[1], levels[2]
+        taps = [kw.get("tap_h_kv") or u_h, kw.get("tap_m_kv") or u_m,
+                kw.get("tap_l_kv") or u_l]
+        ib_h = 100.0 / (3 ** 0.5 * taps[0])
+        ib_m = 100.0 / (3 ** 0.5 * taps[1])
+        ib_l = 100.0 / (3 ** 0.5 * taps[2])
+        params = dict(
+            u_h=u_h, u_m=u_m, u_l=u_l,
+            ik3h=kw["ik3_ka"], ik1h=kw["ik1_ka"],
+            ik3m=kw["ik3m_ka"], ik1m=kw["ik1m_ka"], ik3l=kw["ik3l_ka"],
+            count=kw["count"], capacity=kw["capacity_mva"],
+            uk_hm=kw["uk_hm"], uk_hl=kw["uk_hl"], uk_ml=kw["uk_ml"],
+            sf1=kw["sf1"], sf2=kw["sf2"],
+            tap_h=taps[0], tap_m=taps[1], tap_l=taps[2],
+            ib_h=ib_h, ib_m=ib_m, ib_l=ib_l,
+            branches=list(branches or []),
+        )
+        tmp = Path(tempfile.mkdtemp(prefix="grounding_pns_"))
+        images = []
+        for widget, name in ((getattr(self, "pos_diagram", None), "pos.png"),
+                             (getattr(self, "zero_diagram", None), "zero.png")):
+            if widget is None:
+                continue
+            png = tmp / name
+            widget.grab().save(str(png))
+            images.append(str(png))
+        desk = Path.home() / "Desktop"
+        target = desk if desk.is_dir() else Path.cwd()
+        path = target / ("三电压等级入地电流计算书_%s.docx" % time.strftime("%Y%m%d_%H%M%S"))
+        try:
+            build_calcbook_pns(pos, zero, best, params, str(path), images=images)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "导出失败", "%s" % exc)
+            return
+        self.msg.setText("计算书已导出：%s" % path)
+        QMessageBox.information(self, "导出计算书", "已保存到：\n%s" % path)
+
     def _export_three_book(self) -> None:
         """三电压等级（三绕组/自耦变）计算书，带正序、零序图。"""
-        if getattr(self, "_best3", None) is not None:
-            QMessageBox.information(self, "导出计算书",
-                                   "三绕组新模型的计算书导出还没接入，先用旧版（两级）导出。")
+        best = getattr(self, "_best3", None)
+        if best is not None:
+            self._export_pns_book()
             return
         si = getattr(self, "_three_si", None)
         items = getattr(self, "_three_items", [])
@@ -1402,6 +1457,8 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
+
 
 
 
