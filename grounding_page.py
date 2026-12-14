@@ -181,7 +181,7 @@ QWidget#groundingPage QTabBar::tab {
     background: #FFFFFF; border: 1px solid #D3E7E5; border-bottom: none;
     border-top-left-radius: 8px; border-top-right-radius: 8px;
     color: #477C79; font-family: "Microsoft YaHei UI"; font-size: 9.5pt;
-    padding: 5px 14px; margin-right: 4px; }
+    min-height: 30px; padding: 0px 16px; margin-right: 4px; }
 QWidget#groundingPage QTabBar::tab:selected {
     background: #E5F4F2; color: #1B3A38; font-weight: 600; }
 QWidget#groundingPage QLabel#gPlaceholder {
@@ -647,6 +647,7 @@ class GroundingPage(QWidget):
         self.preview = QTabWidget()
         self.preview.setObjectName("gPreview")
         self.preview.setMinimumHeight(190)
+        self.preview.tabBar().setMinimumHeight(38)
         self.system_diagram = SystemDiagram()
         self.preview.addTab(self.system_diagram, "系统简图")
         self.pos_diagram = SequenceDiagram("positive")
@@ -1518,6 +1519,8 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
+
 
 
 
