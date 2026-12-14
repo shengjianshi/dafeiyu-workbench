@@ -693,11 +693,14 @@ class GroundingPage(QWidget):
 
     #: 切换电压等级时套用的示例数据（330-110-35 主算例）
     _SAMPLES = {
+        "110-35-10": dict(ik3=10.08, ik1=9.86, count=3, capacity=50.0,
+                           uk_hm=10.5, uk_hl=18.0, uk_ml=6.5),
         "750-330-66": dict(ik3=43.001, ik1=40.014, ik3m=51.961, ik1m=59.524,
                            ik3l=44.576, count=2, capacity=2100.0,
                            uk_hm=18.0, uk_hl=56.0, uk_ml=36.0),
-        "330-110-35": dict(ik3=17.24, ik1=17.05, ik3m=27.33, ik1m=32.99,
-                           count=3, capacity=360.0, uk_hm=10.5, uk_hl=24.0, uk_ml=13.0),
+        "330-110-35": dict(ik3=17.1716, ik1=15.4151, ik3m=32.9896, ik1m=36.9733,
+                           ik3l=25.5773, count=2, capacity=180.0,
+                           uk_hm=14.0, uk_hl=23.0, uk_ml=8.0),
     }
 
     def _apply_sample_defaults(self, combo) -> None:
@@ -908,6 +911,34 @@ class GroundingPage(QWidget):
             self._show_error("电压等级组合不完整，请重新选择。")
             return
         u_h, u_m, u_l = levels[0], levels[1], levels[2]
+        if levels[1] < 110:
+            # 中压非有效接地（如 110-35-10）：中低压都不接地，按老算法只算高压侧
+            trafo = TripleTransformer(
+                capacity_mva=kw["capacity_mva"],
+                uk_hm=kw["uk_hm"], uk_hl=kw["uk_hl"], uk_ml=kw["uk_ml"],
+                count=kw["count"], wiring=kw["wiring"],
+            )
+            try:
+                si, mode = solve_auto(
+                    kw["ik3_ka"], kw["ik1_ka"], 0.0, 0.0, u_h, u_m, trafo,
+                    mid_zero_grounded=False)
+                items = inflow_currents_all(si, u_h, u_m, kw["ik1_ka"], 0.0,
+                                            kw["sf1"], kw["sf2"],
+                                            u_l_kv=u_l, mid_grounded=False)
+                infl = max(items, key=lambda x: x.ig_ground_ka)
+            except Exception as exc:  # noqa: BLE001
+                self._set_diagrams(kw, None)
+                self._show_error(str(exc))
+                return
+            self._result = None
+            self._last_kw = kw
+            self._three = infl
+            self._three_si = si
+            self._three_mode = mode
+            self._best3 = None
+            self._ground = None
+            self._show_three_old(kw, si, infl)
+            return
         trafo = TripleTransformer(
             capacity_mva=kw["capacity_mva"],
             uk_hm=kw["uk_hm"], uk_hl=kw["uk_hl"], uk_ml=kw["uk_ml"],
@@ -944,6 +975,53 @@ class GroundingPage(QWidget):
             self.pos_diagram.set_model(None)
             self.zero_diagram.set_model(None)
         self._show_three(kw, pos, zero, best)
+
+    def _show_three_old(self, kw, si, infl) -> None:
+        """中低压非有效（110-35-10）：老算法只算高压侧。"""
+        shown = infl.ig_ground_ka
+        self.big.setText("%.2f" % shown)
+        self.unit.setVisible(True)
+        self.formula.setText(
+            "I<sub>G</sub> = D<sub>f</sub>·max[(I<sub>k1</sub> − I<sub>n</sub>)·S<sub>f1</sub>, "
+            "I<sub>n</sub>·S<sub>f2</sub>]")
+        self.formula.setTextFormat(Qt.RichText)
+        self.chip.setObjectName("gChip")
+        self.chip.setText("有效接地")
+        self.chip.setStyleSheet("")
+        self.chip.style().unpolish(self.chip)
+        self.chip.style().polish(self.chip)
+        self.chip.setVisible(True)
+        for lab in self._detail.values():
+            lab.setText("—")
+        self.two_grid.setVisible(False)
+        self.three_grid.setVisible(True)
+        d = self._detail
+        d["x1"].setText("%.6f" % si.x1_h)
+        d["x2"].setText("—")
+        d["x3"].setText("∞")
+        d["x5"].setText("—")
+        d["x4"].setText("%.6f" % si.x0_h)
+        d["x6"].setText("∞")
+        d["i_n_hv"].setText("%.4f kA" % infl.i_n_hv)
+        d["i_n_mv"].setText("%.4f kA" % infl.i_n_mv)
+        d["i_z"].setText("%.4f kA" % infl.i_z)
+        d["iground3"].setText("%.4f kA" % shown)
+        d["side3"].setText("高压侧")
+        d["rel3"].setText("—")
+        self.banner.setObjectName("gBannerOk")
+        self.banner.setText("中低压均非有效接地：按老算法只算高压侧单相接地（X0M = ∞）")
+        self.banner.style().unpolish(self.banner)
+        self.banner.style().polish(self.banner)
+        self.banner.setVisible(True)
+        self.warn.setText("！ 中低压均非有效接地，只算高压侧故障")
+        self.note.setText("110-35-10 组合：中压 35、低压 10 均非有效接地，"
+                          "零序网在中压侧断开，只算高压侧单相接地入地电流。")
+        self.note.setTextFormat(Qt.RichText)
+        if hasattr(self, "level_hint"):
+            self.level_hint.setText("")
+        self.next_step.setText(_NEXT_STEP_HTML)
+        self.next_step.setTextFormat(Qt.RichText)
+        self.msg.setText("已算：I_G = %.3f kA（高压侧）" % shown)
 
     def _show_three(self, kw, pos, zero, best) -> None:
         shown = best["ig"]
@@ -1255,6 +1333,8 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
+
 
 
 
