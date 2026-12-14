@@ -155,6 +155,10 @@ QWidget#groundingPage QLabel#gWarn {
     color: #A8563C; font-family: "Microsoft YaHei UI"; font-size: 9.5pt; }
 QWidget#groundingPage QLabel#gNote {
     color: #8FAFAC; font-family: "Microsoft YaHei UI"; font-size: 9pt; }
+QWidget#groundingPage QLabel#gCalcHint {
+    color: #2F6E52; background: #E6F4EC; border: 1px solid #BEDDCB;
+    border-radius: 8px; padding: 6px 14px;
+    font-family: "Microsoft YaHei UI"; font-size: 12pt; font-weight: 600; }
 QWidget#groundingPage QLabel#gChip {
     color: #2F6E52; background: #E6F4EC; border: 1px solid #BEDDCB;
     border-radius: 7px; padding: 3px 10px;
@@ -560,7 +564,7 @@ class GroundingPage(QWidget):
         big_row.addWidget(self.chip, 0, Qt.AlignBottom)
         big_row.addStretch(1)
         self.calc_hint = QLabel("")
-        self.calc_hint.setObjectName("gNote")
+        self.calc_hint.setObjectName("gCalcHint")
         self.calc_hint.setAlignment(Qt.AlignRight | Qt.AlignBottom)
         self.calc_hint.setContentsMargins(0, 0, 0, 6)
         big_row.addWidget(self.calc_hint, 0)
@@ -1514,6 +1518,7 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
 
 
 
