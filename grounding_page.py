@@ -1054,9 +1054,13 @@ class GroundingPage(QWidget):
         d["iground3"].setText("%.4f kA" % best["ig"])
         d["side3"].setText("750 kV 侧" if best["side"] == "H" else "330 kV 侧")
         d["rel3"].setText("%.2e" % best["rel"])
-        self.banner.setObjectName("gBannerOk")
-        self.banner.setText("新三绕组模型：三侧三相最小二乘反推 X1/X2/X3；"
-                            "零序 X5 步进解 X4/X6，逐档算 I_G 取最大")
+        if pos.get("mode") == "无源":
+            self.banner.setObjectName("gBanner")
+            self.banner.setText("中压侧无电源：X3 = ∞（正序按高+低压反推 X1/X2，零序仍按 X5 步进）")
+        else:
+            self.banner.setObjectName("gBannerOk")
+            self.banner.setText("新三绕组模型：三侧三相最小二乘反推 X1/X2/X3；"
+                                "零序 X5 步进解 X4/X6，逐档算 I_G 取最大")
         self.banner.style().unpolish(self.banner)
         self.banner.style().polish(self.banner)
         self.banner.setVisible(True)
@@ -1333,6 +1337,7 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
 
 
 
