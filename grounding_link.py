@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """入地电流计算 → 接地设计 的数据交换接口。
 
 「入地电流计算」页点「导出到接地设计」时调用 export_ig() 保存当前 I_G；
@@ -25,9 +25,11 @@ def store_path() -> Path:
 
 def export_ig(ig_ka: float, **extra) -> Path:
     """把入地电流 I_G 保存下来，供接地设计模块导入。"""
+    now = time.strftime("%Y-%m-%d %H:%M:%S")
     data = {
         "ig_ka": float(ig_ka),
-        "saved_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "calc_time": now,      # 计算/导出时间（系统时间）
+        "saved_at": now,
         "source": "入地电流计算",
     }
     data.update(extra)
@@ -48,3 +50,4 @@ def load_ig() -> Optional[dict]:
     if not isinstance(data, dict) or "ig_ka" not in data:
         return None
     return data
+
