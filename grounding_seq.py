@@ -21,7 +21,7 @@ ACCENT = QColor("#006E6B")
 FAULT = QColor("#A8563C")
 WHITE = QColor("#FFFFFF")
 
-LW2, LH2 = 900.0, 280.0
+LW2, LH2 = 900.0, 320.0
 
 
 def _font(size: float = 9.0, bold: bool = False) -> QFont:
@@ -71,7 +71,9 @@ class SequenceDiagram(QWidget):
             s = min(w / LW2, h / LH2, 1.4)
             p.translate((w - LW2 * s) / 2.0, (h - LH2 * s) / 2.0)
             p.scale(s, s)
-            if self._kind == "positive":
+            if m.get("pns"):
+                self._pns(p, m)
+            elif self._kind == "positive":
                 self._positive(p, m)
             else:
                 self._zero(p, m)
@@ -460,17 +462,142 @@ class SequenceDiagram(QWidget):
                  ("", "", "", "/("), ("X", "0", "*", ""), ("", "", "", " + "),
                  ("X", "T", "*", ""), ("", "", "", ")")], 470.0, 258.0)
 
+    # ------------------------------------------------------------------
+    def _pns(self, p: QPainter, m: dict) -> None:
+        """新三绕组模型：多台独立星形支路 + 系统/联络阻抗（正序/零序）。"""
+        zero = self._kind == "zero"
+        branches = list(m.get("branches") or [])
 
+        def fmt(v):
+            if v is None or v > 1e8:
+                return "∞"
+            return "%.5f" % v
 
+        def coil_h(x0, y, w):
+            self._reactor(p, x0, y, w, 3)
 
+        def dot(x, y, r=2.4):
+            p.setPen(QPen(INK, 1.4))
+            p.setBrush(INK)
+            p.drawEllipse(QPointF(x, y), r, r)
+            p.setBrush(Qt.NoBrush)
 
+        def coil_v(x, y0, h=16.0):
+            seg = h / 3.0
+            p.setPen(QPen(INK, 1.5))
+            for j in range(3):
+                p.drawArc(QRectF(x - 6.0, y0 + j * seg, 12.0, seg), 90 * 16, -180 * 16)
 
+        def label(x, y, text, color=ACCENT, size=8.0):
+            p.setFont(_font(size))
+            p.setPen(QPen(color))
+            p.drawText(QPointF(x, y), text)
 
+        y_top = 42.0
+        xh, xm = 150.0, 740.0
+        p.setPen(QPen(INK, 1.8))
+        p.drawLine(QPointF(xh, y_top), QPointF(xh, 252.0))
+        p.drawLine(QPointF(xm, y_top), QPointF(xm, 252.0))
 
+        # 顶部联络 X2 / X5
+        p.setPen(QPen(INK, 1.6))
+        p.drawLine(QPointF(xh, y_top), QPointF(xm, y_top))
+        coil_h(420.0, y_top, 56.0)
+        label(408.0, y_top - 9.0,
+              "%s = %s" % ("X5" if zero else "X2",
+                           fmt(m.get("x5") if zero else m.get("x2"))))
 
+        # 左端：正序 E—X1—H；零序 地—X4—H
+        y0 = 88.0
+        p.setPen(QPen(INK, 1.6))
+        if zero:
+            p.drawLine(QPointF(xh, y0), QPointF(116.0, y0))
+            coil_h(72.0, y0, 44.0)
+            p.drawLine(QPointF(72.0, y0), QPointF(42.0, y0))
+            p.drawLine(QPointF(42.0, y0), QPointF(42.0, y0 + 14.0))
+            _earth(p, 42.0, y0 + 14.0)
+        else:
+            p.setBrush(WHITE)
+            p.drawEllipse(QPointF(46.0, y0), 12.0, 12.0)
+            p.setFont(_font(9, True))
+            p.drawText(QPointF(41.0, y0 + 5.0), "E")
+            p.setBrush(Qt.NoBrush)
+            p.drawLine(QPointF(58.0, y0), QPointF(72.0, y0))
+            coil_h(72.0, y0, 44.0)
+            p.drawLine(QPointF(116.0, y0), QPointF(xh, y0))
+        label(60.0, y0 - 8.0, "%s = %s" % ("X4" if zero else "X1",
+                                           fmt(m.get("x4") if zero else m.get("x1"))))
 
+        # 右端：正序 X3—E；零序 X6—地
+        if zero:
+            p.drawLine(QPointF(xm, y0), QPointF(xm + 40.0, y0))
+            coil_h(780.0, y0, 44.0)
+            p.drawLine(QPointF(780.0, y0), QPointF(840.0, y0))
+            p.drawLine(QPointF(840.0, y0), QPointF(840.0, y0 + 14.0))
+            _earth(p, 840.0, y0 + 14.0)
+            label(752.0, y0 - 8.0, "X6 = %s" % fmt(m.get("x6")))
+        else:
+            p.drawLine(QPointF(xm, y0), QPointF(760.0, y0))
+            coil_h(760.0, y0, 44.0)
+            p.drawLine(QPointF(804.0, y0), QPointF(836.0, y0))
+            if str(m.get("mode", "有源")) == "无源":
+                p.setPen(QPen(INK, 1.6))
+                p.drawLine(QPointF(840.0, y0 - 8.0), QPointF(840.0, y0 + 8.0))
+                p.drawLine(QPointF(848.0, y0 - 8.0), QPointF(848.0, y0 + 8.0))
+                label(820.0, y0 + 24.0, "无源", MUTED)
+            else:
+                p.setBrush(WHITE)
+                p.drawEllipse(QPointF(856.0, y0), 12.0, 12.0)
+                p.setFont(_font(9, True))
+                p.drawText(QPointF(851.0, y0 + 5.0), "E")
+                p.setBrush(Qt.NoBrush)
+            label(760.0, y0 - 8.0, "X3 = %s" % fmt(m.get("x3")))
 
+        # 各台独立星形支路
+        for i, (x_h, x_m, x_l) in enumerate(branches[:3]):
+            y = 118.0 + i * 70.0
+            p.setPen(QPen(INK, 1.6))
+            p.drawLine(QPointF(xh, y), QPointF(176.0, y))
+            coil_h(176.0, y, 44.0)
+            p.drawLine(QPointF(220.0, y), QPointF(248.0, y))
+            dot(248.0, y)
+            p.drawLine(QPointF(248.0, y), QPointF(268.0, y))
+            coil_h(268.0, y, 44.0)
+            p.drawLine(QPointF(312.0, y), QPointF(xm, y))
+            label(172.0, y - 8.0, "X_H%d=%.5f" % (i + 1, x_h))
+            label(264.0, y - 8.0, "X_M%d=%.5f" % (i + 1, x_m))
+            label(244.0, y + 14.0, "N%d" % (i + 1), INK, 7.5)
+            # N_i 向下：正序经 X_L 到独立 L_i；零序经 X_L 入地
+            p.setPen(QPen(INK, 1.6))
+            coil_v(248.0, y + 16.0, 20.0)
+            if zero:
+                p.drawLine(QPointF(248.0, y + 36.0), QPointF(248.0, y + 42.0))
+                _earth(p, 248.0, y + 42.0)
+            else:
+                p.drawLine(QPointF(248.0, y + 36.0), QPointF(248.0, y + 46.0))
+                p.setBrush(WHITE)
+                p.setPen(QPen(INK, 1.5))
+                p.drawEllipse(QPointF(248.0, y + 48.0), 3.0, 3.0)
+                p.setBrush(Qt.NoBrush)
+                label(256.0, y + 50.0, "L%d（独立）" % (i + 1), INK, 7.5)
 
+        # 若台数超过 3，标 ×N
+        if len(branches) > 3:
+            label(360.0, 250.0, "… 共 %d 台" % len(branches), MUTED)
+
+        # 故障点标记
+        p.setPen(QPen(FAULT, 1.8))
+        p.setBrush(FAULT)
+        p.drawEllipse(QPointF(xh, 252.0), 3.0, 3.0)
+        p.drawEllipse(QPointF(xm, 252.0), 3.0, 3.0)
+        p.setBrush(Qt.NoBrush)
+        p.setFont(_font(8.0, True))
+        p.setPen(QPen(FAULT))
+        p.drawText(QPointF(xh - 34.0, 304.0), "k1(H)")
+        p.drawText(QPointF(xm - 8.0, 304.0), "k2(M)")
+        label(20.0, 16.0,
+              "零序：d 接，各台经 X_L 入地" if zero
+              else "正序：各台低压侧 L 独立、不互连", MUTED, 7.5)
 
 
 

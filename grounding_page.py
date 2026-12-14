@@ -937,6 +937,24 @@ class GroundingPage(QWidget):
             self._three_mode = mode
             self._best3 = None
             self._ground = None
+            if hasattr(self, "pos_diagram"):
+                self.pos_diagram.set_model(dict(
+                    x1h=si.x1_h, x_h=si.x_h, x_m=si.x_m, x1m=None,
+                    ik3h=kw["ik3_ka"], ik3m=0.0, source=False))
+                u_ph_h = avg_voltage(u_h) / 3 ** 0.5
+                u_h0 = infl.ua0_kv / u_ph_h
+                inner = 1.0 / (1.0 / si.x_l + 1.0 / (si.x_m + si.x0_m))
+                u_n0 = u_h0 * inner / (si.x_h + inner)
+                u_m0 = u_n0 * si.x0_m / (si.x_m + si.x0_m)
+                self.zero_diagram.set_model(dict(
+                    x0h=si.x0_h, x_h=si.x_h, x_l=si.x_l, x_m=si.x_m,
+                    x0m=None, u_h0=u_h0, u_n0=u_n0, u_m0=u_m0,
+                    i_hv0=(u_n0 - u_h0) / si.x_h,
+                    i_mv0=(u_m0 - u_n0) / si.x_m,
+                    i_l0=u_n0 / si.x_l,
+                    i_sys_h0=u_h0 / si.x0_h,
+                    i_sys_m0=0.0,
+                    ik1h=kw["ik1_ka"], ik1m=0.0))
             self._show_three_old(kw, si, infl)
             return
         trafo = TripleTransformer(
@@ -972,8 +990,13 @@ class GroundingPage(QWidget):
             self.system_diagram.set_model(
                 self._diagram_model(kw, None, None, in_g=best["ig"]))
         if hasattr(self, "pos_diagram"):
-            self.pos_diagram.set_model(None)
-            self.zero_diagram.set_model(None)
+            model = dict(pns=True, branches=list(branches),
+                         x1=pos["x1"], x2=pos["x2"], x3=pos["x3"],
+                         x4=best["x4"], x5=best["x5"], x6=best["x6"],
+                         mode=pos.get("mode", "有源"),
+                         side=best.get("side", "M"), ig=best.get("ig"))
+            self.pos_diagram.set_model(model)
+            self.zero_diagram.set_model(model)
         self._show_three(kw, pos, zero, best)
 
     def _show_three_old(self, kw, si, infl) -> None:
