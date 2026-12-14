@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """正序网络 + 三侧三相短路电流反推（X1 = 高压系统、X2 = 联络、X3 = 中压系统）。
 
-拓扑（每台变压器一条独立星形支路，N 台并联）：
+拓扑（每台变压器一条独立星形支路，N 台并联；低压侧彼此不连，k3 取第 1 台）：
 
         E_H                     E_M
          │                       │
@@ -14,10 +14,10 @@
                     │
                   X_L,i
                     │
-                    L
+                   L_i          （各台独立，不连一起）
 
-节点顺序 [H, M, L, N_1 … N_n]，地作参考。
-电源 E_H/E_M 取 1∠0，经 X1/X3 诺顿注入 J=[1/X1, 1/X3, 0…0]。
+节点顺序 [H, M, N_1, L_1, N_2, L_2, …]，地作参考。
+电源 E_H/E_M 取 1∠0，经 X1/X3 诺顿注入。
 三相短路在节点 f：令 U_f = 0，删 f 行/列解其余节点电压，故障点电流
 I_f = J_f − Σ_{j≠f} Y_fj · U_j。
 """
@@ -29,7 +29,7 @@ from typing import List, Sequence, Tuple
 from .inflow import S_BASE_MVA, avg_voltage
 from .three_winding import star_branches
 
-NODE_H, NODE_M, NODE_L = 0, 1, 2
+NODE_H, NODE_M = 0, 1
 
 
 class PositiveSolveError(ValueError):
@@ -69,12 +69,17 @@ def trafo_branches(trafo, u_h_kv=None) -> List[Tuple[float, float, float]]:
     return unit_branches(trafo, u_h_kv) * int(trafo.count)
 
 
+def _nodes(count: int) -> Tuple[int, int]:
+    """第 1 台的 (N, L) 节点号。"""
+    return 2, 3
+
+
 def admittance_matrix(x1: float, x2: float, x3: float,
                       branches: Sequence[Tuple[float, float, float]]
                       ) -> List[List[float]]:
     """正序节点导纳矩阵；branches = [(X_H, X_M, X_L), ...] 每台一条。"""
     n = len(branches)
-    size = 3 + n
+    size = 2 + 2 * n
     y = [[0.0] * size for _ in range(size)]
 
     def branch(i: int, j: int, x: float) -> None:
@@ -88,10 +93,11 @@ def admittance_matrix(x1: float, x2: float, x3: float,
     y[NODE_M][NODE_M] += 1.0 / x3      # 中压系统到地
     branch(NODE_H, NODE_M, x2)         # 高中压联络
     for i, (x_h, x_m, x_l) in enumerate(branches):
-        node = 3 + i
-        branch(NODE_H, node, x_h)
-        branch(NODE_M, node, x_m)
-        branch(NODE_L, node, x_l)
+        n_node = 2 + 2 * i
+        l_node = 3 + 2 * i
+        branch(NODE_H, n_node, x_h)
+        branch(NODE_M, n_node, x_m)
+        branch(n_node, l_node, x_l)
     return y
 
 
@@ -115,10 +121,10 @@ def short_current(fault: int, x1: float, x2: float, x3: float,
 def theoretical_currents(x1: float, x2: float, x3: float,
                          branches: Sequence[Tuple[float, float, float]]
                          ) -> Tuple[float, float, float]:
-    """三侧三相短路电流（标幺）：H、M、L。"""
+    """三侧三相短路电流（标幺）：H、M、第 1 台低压 L_1。"""
     return (short_current(NODE_H, x1, x2, x3, branches),
             short_current(NODE_M, x1, x2, x3, branches),
-            short_current(NODE_L, x1, x2, x3, branches))
+            short_current(3, x1, x2, x3, branches))
 
 
 def _residual(p: Sequence[float], target: Sequence[float],
@@ -133,7 +139,7 @@ def solve_positive(i3_h_ka: float, i3_m_ka: float, i3_l_ka: float,
                    trafo, max_iter: int = 80):
     """由三侧三相短路电流反推 X1（高压系统）、X2（联络）、X3（中压系统）。
 
-    trafo.count > 1 时按每台支路并联建模（不是简单除以 N 的等效）。
+    trafo.count > 1 时每台独立星形支路进矩阵，低压侧彼此不连（k3 取第 1 台）。
     返回 dict: x1/x2/x3、残差、迭代次数；不收敛抛 PositiveSolveError。
     """
     for name, v in (("I_k3,H", i3_h_ka), ("I_k3,M", i3_m_ka), ("I_k3,L", i3_l_ka)):
@@ -176,7 +182,6 @@ def solve_positive(i3_h_ka: float, i3_m_ka: float, i3_l_ka: float,
                 delta = _solve_linear(jac, [-v for v in r])
             except PositiveSolveError:
                 break
-            # 回溯线搜索：先限步长，再逐步减半直到残差下降
             t = 1.0
             for k in range(3):
                 if abs(delta[k]) > 0.8 * abs(p[k]):

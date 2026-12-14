@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""正序网络（单台/多台）：三侧三相短路电流反推 X1/X2/X3。"""
+"""正序网络（单台/多台；低压侧彼此不连）：三侧三相短路电流反推 X1/X2/X3。"""
 import math
 
 import pytest
@@ -15,7 +15,6 @@ from grounding.pns_network import (
     trafo_branches,
     unit_branches,
 )
-from grounding.three_winding import star_branches
 
 
 def _trafo(count=1):
@@ -25,6 +24,7 @@ def _trafo(count=1):
 def test_admittance_matrix_is_symmetric():
     branches = unit_branches(_trafo())
     y = admittance_matrix(0.012, 0.035, 0.020, branches)
+    assert len(y) == 4
     for i in range(len(y)):
         for j in range(len(y)):
             assert y[i][j] == pytest.approx(y[j][i], rel=1e-12)
@@ -53,14 +53,13 @@ def test_positive_roundtrip_single():
 
 
 def test_multi_trafo_matrix_and_roundtrip():
-    # 3 台并联：节点数 = 3 + 3
     t = _trafo(count=3)
     branches = trafo_branches(t, u_h_kv=330.0)
     assert len(branches) == 3
     y = admittance_matrix(0.012, 0.035, 0.020, branches)
-    assert len(y) == 6
-    for i in range(6):
-        for j in range(6):
+    assert len(y) == 8          # H、M + 3×(N, L)
+    for i in range(8):
+        for j in range(8):
             assert y[i][j] == pytest.approx(y[j][i], rel=1e-12)
 
     x1, x2, x3 = 0.012, 0.035, 0.020
@@ -75,17 +74,21 @@ def test_multi_trafo_matrix_and_roundtrip():
     assert res["norm"] < 1e-12
 
 
-def test_multi_trafo_equals_equivalent_parallel():
-    """3 台独立支路并联，应与 1 台等效（星形支路 /3）算出相同短路电流。"""
+def test_multi_low_side_not_tied_together():
+    """低压侧彼此独立：各台 L_i 都是自己的节点，同型下三台 L 故障电流相等。"""
     t3 = _trafo(count=3)
-    branches = trafo_branches(t3, u_h_kv=330.0)
-    x3 = 0.02
-    x_h, x_m, x_l, _ = star_branches(t3, u_h_kv=330.0)   # 已按台数并联
-    x1, x2 = 0.012, 0.035
-    for fault in (0, 1, 2):
-        got = short_current(fault, x1, x2, x3, branches)
-        ref = short_current(fault, x1, x2, x3, [(x_h, x_m, x_l)])
-        assert got == pytest.approx(ref, rel=1e-9)
+    br3 = trafo_branches(t3, u_h_kv=330.0)
+    br1 = br3[:1]
+    x1, x2, x3 = 0.012, 0.035, 0.020
+    i_h3, i_m3, i_l3 = theoretical_currents(x1, x2, x3, br3)
+    i_h1, i_m1, i_l1 = theoretical_currents(x1, x2, x3, br1)
+    # H 侧：多台并联，电流大于单台
+    assert i_h3 > i_h1 * 1.05
+    # L 侧：三台各自独立，L_1 电流与单台时接近（略大是因为 H/M 母线被多台加强）
+    assert i_l3 > i_l1 * 0.99
+    # 各台的 L_i 电流彼此相等（同型对称，且 L_i 不互连）
+    for node in (3, 5, 7):
+        assert short_current(node, x1, x2, x3, br3) == pytest.approx(i_l3, rel=1e-9)
 
 
 def test_positive_rejects_bad_data():
