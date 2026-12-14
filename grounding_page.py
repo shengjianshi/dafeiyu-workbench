@@ -559,6 +559,11 @@ class GroundingPage(QWidget):
         big_row.addSpacing(12)
         big_row.addWidget(self.chip, 0, Qt.AlignBottom)
         big_row.addStretch(1)
+        self.calc_hint = QLabel("")
+        self.calc_hint.setObjectName("gNote")
+        self.calc_hint.setAlignment(Qt.AlignRight | Qt.AlignBottom)
+        self.calc_hint.setContentsMargins(0, 0, 0, 6)
+        big_row.addWidget(self.calc_hint, 0)
         lay.addLayout(big_row)
 
         # 中压侧有无源、非常规口径时的醒目提示条
@@ -689,6 +694,8 @@ class GroundingPage(QWidget):
     def _queue(self, *_args) -> None:
         if hasattr(self, "auto_chk") and not self.auto_chk.isChecked():
             self.msg.setText("参数已修改，点「计算」更新。")
+            if hasattr(self, "calc_hint"):
+                self.calc_hint.setText("参数已改，待计算")
             return
         self._timer.start()
 
@@ -702,12 +709,14 @@ class GroundingPage(QWidget):
         self._recompute()
 
     def _busy(self, on: bool) -> None:
-        if hasattr(self, "calc_btn"):
-            self.calc_btn.setEnabled(not on)
-            self.calc_btn.setText("计算中…" if on else "计算")
         if on:
+            if hasattr(self, "calc_hint"):
+                self.calc_hint.setText("计算中…")
             self.msg.setText("计算中…")
             QApplication.processEvents()
+        elif hasattr(self, "calc_hint"):
+            t = self.msg.text()
+            self.calc_hint.setText("已算 ✓" if (t.startswith("已算") or t.startswith("不计算")) else "")
 
 
     # ------------------------------------------------------------------
@@ -1505,6 +1514,8 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
+
 
 
 
