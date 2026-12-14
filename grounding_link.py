@@ -1,0 +1,50 @@
+# -*- coding: utf-8 -*-
+"""入地电流计算 → 接地设计 的数据交换接口。
+
+「入地电流计算」页点「导出到接地设计」时调用 export_ig() 保存当前 I_G；
+以后「接地设计」页做「导入入地电流」时调用 load_ig() 读回即可。
+"""
+from __future__ import annotations
+
+import json
+import os
+import time
+from pathlib import Path
+from typing import Optional
+
+_FILE_NAME = "grounding_design_ig.json"
+
+
+def store_path() -> Path:
+    """保存位置：%APPDATA%\\FatFishWorkbench\\grounding_design_ig.json（无 APPDATA 用用户目录）。"""
+    base = os.environ.get("APPDATA") or str(Path.home())
+    folder = Path(base) / "FatFishWorkbench"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder / _FILE_NAME
+
+
+def export_ig(ig_ka: float, **extra) -> Path:
+    """把入地电流 I_G 保存下来，供接地设计模块导入。"""
+    data = {
+        "ig_ka": float(ig_ka),
+        "saved_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "source": "入地电流计算",
+    }
+    data.update(extra)
+    path = store_path()
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path
+
+
+def load_ig() -> Optional[dict]:
+    """接地设计模块导入用：读回最近一次保存的 I_G；没有或读坏了返回 None。"""
+    path = store_path()
+    if not path.exists():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or "ig_ka" not in data:
+        return None
+    return data

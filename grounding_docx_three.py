@@ -76,7 +76,7 @@ def build_calcbook_three(si, items, params: dict, path: str,
         h_br = _branch_pu(si, h_h0, h_n0, h_m0)
 
     parts: List[str] = []
-    parts.append(heading("接地计算书（三电压等级）：入地电流 I_G", 1))
+    parts.append(heading("入地电流计算书（三电压等级）：I_G", 1))
     parts.append(para(run("依据 GB/T 50065-2011 附录 B 与对称分量法；标幺基准 S_B = 100 MVA",
                           size=9), align="center"))
 

@@ -1,5 +1,5 @@
 ﻿# -*- coding: utf-8 -*-
-"""接地计算页面：入地电流 I_n（站内单相接地）。
+"""入地电流计算页面：站内单相接地 I_G（I_n → I_g → I_G）。
 
 界面分三块：
 - 左：参数（电压等级、三相 / 单相短路电流、系统接线、变压器接线与参数）
@@ -319,7 +319,7 @@ class GroundingPage(QWidget):
 
         head = QHBoxLayout()
         head.setSpacing(10)
-        title = QLabel("接地计算 · 入地电流 I<sub>G</sub>")
+        title = QLabel("入地电流计算 · I<sub>G</sub>")
         title.setTextFormat(Qt.RichText)
         title.setObjectName("panelTitle")
         sub = QLabel("站内单相接地 · GB/T 50065-2011 附录 B")
@@ -329,6 +329,11 @@ class GroundingPage(QWidget):
         self.export_btn.setObjectName("gTool")
         self.export_btn.setCursor(Qt.PointingHandCursor)
         self.export_btn.clicked.connect(self._export_book)
+        self.export_ground_btn = QPushButton("导出到接地设计")
+        self.export_ground_btn.setObjectName("gTool")
+        self.export_ground_btn.setCursor(Qt.PointingHandCursor)
+        self.export_ground_btn.setToolTip("把当前算出的 I_G 保存下来，供接地设计模块导入")
+        self.export_ground_btn.clicked.connect(self._export_to_grounding_design)
         back = QPushButton("退出")
         back.setObjectName("backBtn")
         back.setFixedSize(86, 32)
@@ -338,6 +343,7 @@ class GroundingPage(QWidget):
         head.addWidget(sub)
         head.addStretch(1)
         head.addWidget(self.export_btn)
+        head.addWidget(self.export_ground_btn)
         head.addWidget(back)
         root.addLayout(head)
 
@@ -1111,6 +1117,42 @@ class GroundingPage(QWidget):
             self.pos_diagram.set_model(model)
             self.zero_diagram.set_model(model)
 
+    def _export_to_grounding_design(self) -> None:
+        """把当前算出的 I_G 保存下来，留给接地设计模块导入。"""
+        kw = getattr(self, "_last_kw", None) or {}
+        ig = None
+        extra = {}
+        if kw.get("voltage_count") == 3:
+            best = getattr(self, "_best3", None)
+            if best is not None:
+                ig = best.get("ig")
+                extra = {"model": "三绕组新模型", "fault_side": best.get("side"),
+                         "voltage_set": kw.get("voltage_set")}
+            else:
+                infl = getattr(self, "_three", None)
+                if infl is not None:
+                    ig = infl.ig_ground_ka
+                    extra = {"model": "三绕组老算法", "fault_side": infl.fault_side,
+                             "voltage_set": kw.get("voltage_set")}
+        else:
+            g = getattr(self, "_ground", None)
+            if g is not None:
+                ig = g.ig_ground_ka
+                extra = {"model": "两级", "mode": getattr(g, "mode", ""),
+                         "voltage_set": kw.get("voltage_set")}
+        if ig is None:
+            QMessageBox.information(self, "导出到接地设计", "先算出结果再导出。")
+            return
+        try:
+            import grounding_link
+            path = grounding_link.export_ig(ig, **extra)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "导出到接地设计", "保存失败：%s" % exc)
+            return
+        self.msg.setText("已导出到接地设计：I_G = %.3f kA → %s" % (ig, path))
+        QMessageBox.information(self, "导出到接地设计",
+                                "已保存 I_G = %.3f kA，接地设计模块可导入：\n%s" % (ig, path))
+
     def _export_book(self) -> None:
         """导出当前算例的 Word 计算书到桌面。"""
         res = getattr(self, "_result", None)
@@ -1140,7 +1182,7 @@ class GroundingPage(QWidget):
         )
         desk = Path.home() / "Desktop"
         target = desk if desk.is_dir() else Path.cwd()
-        name = "接地计算书_%gkV_%s.docx" % (res.voltage_kv, time.strftime("%Y%m%d_%H%M%S"))
+        name = "入地电流计算书_%gkV_%s.docx" % (res.voltage_kv, time.strftime("%Y%m%d_%H%M%S"))
         path = target / name
         try:
             build_calcbook(res, params, str(path))
@@ -1199,7 +1241,7 @@ class GroundingPage(QWidget):
 
         desk = Path.home() / "Desktop"
         target = desk if desk.is_dir() else Path.cwd()
-        path = target / ("三电压等级接地计算书_%s.docx" % time.strftime("%Y%m%d_%H%M%S"))
+        path = target / ("三电压等级入地电流计算书_%s.docx" % time.strftime("%Y%m%d_%H%M%S"))
         try:
             build_calcbook_three(si, items, params, str(path), images=images)
         except Exception as exc:  # noqa: BLE001
