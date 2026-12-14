@@ -219,6 +219,12 @@ _DETAIL_THREE = (
 
 _DETAIL_ROWS = _DETAIL_TWO + _DETAIL_THREE
 
+#: 主分接默认电压（各电压等级，用户确认的一套）
+_TAP_DEFAULT = {
+    750.0: 765.0, 500.0: 525.0, 330.0: 345.0, 220.0: 230.0,
+    110.0: 110.0, 66.0: 63.0, 35.0: 37.0, 10.0: 10.5,
+}
+
 #: 下拉框里的短标签（完整说明放 ToolTip，避免挤成省略号）
 _WIRING_SHORT = {
     "YNd11": "YNd11（双绕组）",
@@ -774,7 +780,7 @@ class GroundingPage(QWidget):
                            (self.tap_m, lv[1] if len(lv) > 1 else 110.0),
                            (self.tap_l, lv[2] if len(lv) > 2 else 10.0)):
             widget.blockSignals(True)
-            widget.setValue(avg_voltage(kv))
+            widget.setValue(_TAP_DEFAULT.get(float(kv), avg_voltage(kv)))
             widget.blockSignals(False)
 
     def _on_set_changed(self, *_args) -> None:
@@ -1249,6 +1255,7 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
 
 
 
