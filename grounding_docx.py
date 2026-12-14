@@ -1,5 +1,5 @@
 ﻿# -*- coding: utf-8 -*-
-"""接地计算书导出：纯标准库生成 .docx（OOXML + OMML 公式），不依赖 python-docx。
+"""入地电流计算书导出：纯标准库生成 .docx（OOXML + OMML 公式），不依赖 python-docx。
 
 页面「导出计算书」按钮调用 build_calcbook(res, params, path)；
 文档结构：一、输入参数  二、计算步骤（逐行）  三、说明。
@@ -342,6 +342,7 @@ def build_calcbook(res, params: dict, path: str) -> str:
                             "未计衰减；接地电阻、跨步/接触电压校核由后续模块用 I_G 完成。"))
 
     return write_docx("".join(parts), path)
+
 
 
 
