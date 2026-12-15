@@ -48,7 +48,8 @@ TEXT_H = 350.0          # 数据/单元格文字高度（主人要 350）
 TITLE_H = 400.0         # 标题文字高度
 SMALL_H = 300.0         # 最小文字高度（0.4kV 表头第二行），不低于 300
 DIAG_H = 300.0          # 斜线表头里两行字，取最小高度 300
-ROW_H = 800.0           # 每行高度（表格整体稍放大）
+HEADER_H = 800.0        # 第一行（表头行）高度，保持不变
+ROW_H = 600.0           # 其余数据行高度（字体大小不变）
 TITLE_GAP = 350.0       # 标题基线到表顶线的距离
 TABLE_GAP = 650.0       # 上一张表底线到下一张标题顶的距离
 PAD_X = 0.95 * TEXT_H   # 单元格左右留白（总留白）
@@ -212,44 +213,46 @@ def _primitives(tables: Sequence[CadTable]):
 
         table_top = title_baseline - TITLE_GAP
         n_data = len(table.rows)
-        n_grid_rows = 1 + n_data                  # 表头 + 数据行
-        table_bottom = table_top - n_grid_rows * ROW_H
+        table_bottom = table_top - HEADER_H - n_data * ROW_H
 
         xs = [0.0, first_w]
         for w in data_widths:
             xs.append(xs[-1] + w)
 
-        # 横线
-        for k in range(n_grid_rows + 1):
-            y = table_top - k * ROW_H
+        # 横线：第一条是表头行底线，后面是数据行分隔线
+        lines.append((0.0, table_top, total_w, table_top))
+        header_bottom = table_top - HEADER_H
+        lines.append((0.0, header_bottom, total_w, header_bottom))
+        for k in range(1, n_data + 1):
+            y = header_bottom - k * ROW_H
             lines.append((0.0, y, total_w, y))
         # 竖线
         for x in xs:
             lines.append((x, table_top, x, table_bottom))
-        # 斜线表头：左上 → 右下
-        lines.append((0.0, table_top, first_w, table_top - ROW_H))
+        # 斜线表头：左上 → 右下（只跨表头行）
+        lines.append((0.0, table_top, first_w, header_bottom))
 
         # 斜线表头两行字
-        texts.append((0.68 * first_w, table_top - 0.30 * ROW_H, DIAG_H,
+        texts.append((0.68 * first_w, table_top - 0.30 * HEADER_H, DIAG_H,
                       "净距(mm)", 1, "tc"))
-        texts.append((0.32 * first_w, table_top - 0.70 * ROW_H, DIAG_H,
+        texts.append((0.32 * first_w, table_top - 0.70 * HEADER_H, DIAG_H,
                       "电压(kV)", 1, "tc"))
 
-        # 各数据列表头
+        # 各数据列表头（表头行高度用 HEADER_H）
         for ci, header in enumerate(table.headers):
             cx = (xs[ci + 1] + xs[ci + 2]) / 2.0
             if len(header) == 1:
-                texts.append((cx, table_top - 0.50 * ROW_H, TEXT_H,
+                texts.append((cx, table_top - 0.50 * HEADER_H, TEXT_H,
                               header[0], 1, "tc"))
             else:
-                texts.append((cx, table_top - 0.30 * ROW_H, TEXT_H,
+                texts.append((cx, table_top - 0.30 * HEADER_H, TEXT_H,
                               header[0], 1, "tc"))
-                texts.append((cx, table_top - 0.70 * ROW_H, SMALL_H,
+                texts.append((cx, table_top - 0.70 * HEADER_H, SMALL_H,
                               header[1], 1, "tc"))
 
-        # 数据行
+        # 数据行（高度 ROW_H）
         for ri, (label, values) in enumerate(table.rows):
-            cy = table_top - ROW_H * (1 + ri + 0.5)
+            cy = header_bottom - ROW_H * (ri + 0.5)
             texts.append((first_w / 2.0, cy, TEXT_H, label, 1, "tc"))
             for ci, value in enumerate(values):
                 cx = (xs[ci + 1] + xs[ci + 2]) / 2.0
