@@ -1,4 +1,4 @@
-﻿# -*- mode: python ; coding: utf-8 -*-
+# -*- mode: python ; coding: utf-8 -*-
 """PyInstaller spec：大肥鱼工作台 · macOS 版（.app bundle）。
 
 和 Windows 的 dir spec 区别：
@@ -15,7 +15,8 @@ a = Analysis(
     binaries=[],
     datas=[('assets', 'assets'), ('clearance_calc', 'clearance_calc'),
            ('insulation_calc', 'insulation_calc')],
-    hiddenimports=["grounding_docx", "grounding_docx_three", "grounding",
+    hiddenimports=["cad_export",
+                   "grounding_docx", "grounding_docx_three", "grounding",
                    "grounding.inflow", "grounding.three_winding",
                    "grounding.pns_network", "grounding.zero_network",
                    "grounding_link", "grounding_seq", "grounding_mathdraw",

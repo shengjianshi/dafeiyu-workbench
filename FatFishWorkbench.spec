@@ -1,4 +1,4 @@
-﻿# -*- mode: python ; coding: utf-8 -*-
+# -*- mode: python ; coding: utf-8 -*-
 """PyInstaller spec：大肥鱼工作台（Qt 原生分层渲染版，单文件）。
 
 形象改成 Qt 原生分层合成（pet_view.py）后不再需要 QtWebEngine，
@@ -12,7 +12,8 @@ a = Analysis(
     pathex=['clearance_calc', 'insulation_calc', 'grounding_calc'],
     binaries=[],
     datas=datas,
-    hiddenimports=["grounding_docx", "grounding_docx_three", "grounding",
+    hiddenimports=["cad_export",
+                   "grounding_docx", "grounding_docx_three", "grounding",
                    "grounding.inflow", "grounding.three_winding",
                    "grounding.pns_network", "grounding.zero_network",
                    "grounding_link", "grounding_seq", "grounding_mathdraw",

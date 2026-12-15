@@ -598,7 +598,7 @@ class TestCadExport(unittest.TestCase):
         self.assertGreater(text.count("\r\nTEXT\r\n"), 15)
         self.assertIn("\r\n1\r\n35kV(户外)\r\n", text)
         # 字体：工程字 gbenor + gbcbig，宽度因子 1；颜色全部 ByLayer(256)
-        self.assertIn("\r\n41\r\n1.0\r\n", text)
+        self.assertIn("\r\n41\r\n1.0000\r\n", text)
         entities = text.split("ENTITIES", 1)[1]
         self.assertIn("\r\n62\r\n256\r\n", entities)
         self.assertNotIn("\r\n62\r\n1\r\n", entities)

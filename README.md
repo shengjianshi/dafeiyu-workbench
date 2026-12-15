@@ -90,11 +90,36 @@ python -m PyInstaller --noconfirm --clean FatFishWorkbench-dir.spec
 | `pet_view.py` | 桌宠（旧版）：42 层分件合成、表情、程序动画、气泡 |
 | `clearance_page.py` | 净距计算页面 |
 | `clearance_calc/` | 计算内核 |
+| `cad_export.py` | 公用 CAD 导出：DXF + AutoCAD 原生剪贴板 + 统一工程字样式 |
 | `assets/pet_flat/` | 新版形象立绘（8 态 + 眨眼帧，724×1400，同一画框） |
 | `assets/pet_parts/` | 旧版形象分件（身体 24 张 + 表情层 + layer_order.json） |
 | `FatFishWorkbench-dir.spec` | onedir 打包配置 |
 
 形象全部本地读取：新版整图直接贴、旧版按 `layer_order.json` 叠分件，不起本地服务、不联网。
+
+## 公用 CAD 导出模块
+
+`cad_export.py` 是所有模块共用的图纸导出入口：
+
+- 统一文字样式：`JJB_TXT`（工程字 `gbenor.shx` + 大字体 `gbcbig.shx`，宽度因子 1）
+- 统一字高：数据 350、标题 400、最小 300；表头行 800 高、数据行 600 高；颜色全部 ByLayer
+- 生成最小 R12 DXF 并按 AutoCAD 原生剪贴板格式放进剪贴板，回到 CAD **图纸里直接 Ctrl+V**
+
+其他模块这样用：
+
+```python
+from cad_export import CadTable, copy_tables_to_clipboard
+
+tables = [CadTable(
+    title="某某表",
+    headers=[("A1",), ("A2",)],
+    rows=[("35kV(户外)", ["470", "470"])],
+)]
+copy_tables_to_clipboard(tables)
+```
+
+如果有自己的线 / 文字图元，可用 `build_dxf_from_primitives()` 或
+`copy_dxf_bytes_to_clipboard()`；临时文件放 `%TEMP%/FatFishWorkbench/`，保留一天后自动清理。
 
 ## 许可
 

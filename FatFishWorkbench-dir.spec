@@ -1,4 +1,4 @@
-﻿# -*- mode: python ; coding: utf-8 -*-
+# -*- mode: python ; coding: utf-8 -*-
 """PyInstaller spec：大肥鱼工作台（onedir）。
 
 和 FatFishWorkbench.spec 同一套配置，区别只在最后：不塞进单文件，
@@ -12,7 +12,8 @@ a = Analysis(
     pathex=['clearance_calc', 'insulation_calc', 'grounding_calc'],
     binaries=[],
     datas=datas,
-    hiddenimports=["grounding_docx", "grounding_docx_three", "grounding",
+    hiddenimports=["cad_export",
+                   "grounding_docx", "grounding_docx_three", "grounding",
                    "grounding.inflow", "grounding.three_winding",
                    "grounding.pns_network", "grounding.zero_network",
                    "grounding_link", "grounding_seq", "grounding_mathdraw",
