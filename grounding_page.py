@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """入地电流计算页面：站内单相接地 I_G（I_n → I_g → I_G）。
 
 界面分三块：
@@ -348,7 +348,7 @@ class GroundingPage(QWidget):
         self.export_ground_btn.setToolTip("把当前算出的 I_G 保存下来，供接地设计模块导入")
         self.export_ground_btn.clicked.connect(self._export_to_grounding_design)
         self.auto_chk = QCheckBox("自动计算")
-        self.auto_chk.setChecked(False)
+        self.auto_chk.setChecked(True)
         self.auto_chk.setToolTip("勾选：改参数自动重算；取消：改完参数点「计算」")
         self.auto_chk.stateChanged.connect(self._on_auto_changed)
         self.calc_btn = QPushButton("计算")
