@@ -1,5 +1,12 @@
 # -*- coding: utf-8 -*-
-"""净距结果 → AutoCAD：生成 AutoLISP 代码，复制到剪贴板后在 CAD 命令行粘贴。
+"""净距结果 → AutoCAD：生成 DXF 临时文件，按 AutoCAD 的原生剪贴板格式放进剪贴板。
+
+用法：在净距页点「导出到CAD」，然后回到 AutoCAD **在图纸里直接 Ctrl+V**：
+
+- 剪贴板里放的是 ``AutoCAD.r22`` 原生格式（内容是一个临时 DXF 文件的路径），
+  和从 AutoCAD 里复制图元用的是同一条通道，所以 Ctrl+V 不需要命令行；
+- AutoCAD 会显示预览并提示「指定插入点」，点一下就把线 + 文字放下来；
+- 生成的是原生 LINE / TEXT，可编辑、可改层改色，不是 OLE 图片。
 
 样式照设计人给的截图：
 
@@ -15,22 +22,26 @@
 - 多个电压等级 / 户内户外合并成一张多行大表（一行一个「电压(场所)」）；
 - 0.4kV 用 GB 50053 原行项目，另起一张同样样式的表；
 - 标题白色（ACI 7），表格线和字红色（ACI 1）；
-- 生成的是原生 LINE + 单行 TEXT（放在一个块里，可炸开、可改层改色），
-  不是 OLE 图片；
-- 拉丁字体用宋体（simsun.ttc），文字样式名 ``JJB_TXT``。
+- 文字用宋体（simsun.ttc）、宽度因子 0.7（样式 ``JJB_TXT``）。
 """
 
 from __future__ import annotations
 
+import ctypes
+import os
+import sys
+import tempfile
+import time
 import unicodedata
 from dataclasses import dataclass
-from typing import List, Sequence, Tuple
+from pathlib import Path
+from typing import List, Optional, Sequence, Tuple
 
 from . import tables as T
 from .table import build_tables
 
 # ---------------------------------------------------------------------------
-# 版面尺寸（绘图单位；插入时还可以在 CAD 里给缩放比例）
+# 版面尺寸（绘图单位）
 # ---------------------------------------------------------------------------
 TEXT_H = 300.0          # 单元格文字高度
 TITLE_H = 360.0         # 标题文字高度
@@ -44,8 +55,13 @@ FIRST_COL_MIN = 6.5 * TEXT_H
 MIN_DATA_W = 2.6 * TEXT_H
 
 STYLE_NAME = "JJB_TXT"
+TEXT_W_FACTOR = 0.7
 
-# 0.4kV 表头第二行（短适用范围，避免原表长句把列撑得过宽）
+#: AutoCAD 原生剪贴板格式名。实测 AutoCAD 2025 用的就是这个名字；
+#: Autodesk 2027 的剪贴板格式资料里也仍是 AutoCAD.r22。
+ACAD_CLIP_FORMAT = "AutoCAD.r22"
+
+#: 0.4kV 表头第二行（短适用范围，避免原表长句把列撑得过宽）
 _GB_HEAD_SHORT = {
     "A": "",
     "B1": "遮护",
@@ -149,7 +165,7 @@ def build_cad_tables(altitude_m: int, columns: Sequence) -> List[CadTable]:
 
 
 # ---------------------------------------------------------------------------
-# LISP 生成
+# 排版：LINE + TEXT 图元
 # ---------------------------------------------------------------------------
 def _text_width(text: str, height: float) -> float:
     """粗略估字宽：中文/全角 1.0×字高，其余 0.58×字高。"""
@@ -162,14 +178,6 @@ def _text_width(text: str, height: float) -> float:
         else:
             width += 0.58 * height
     return width
-
-
-def _lisp_string(text: str) -> str:
-    return '"' + str(text).replace("\\", "\\\\").replace('"', '\\"') + '"'
-
-
-def _num(value: float) -> str:
-    return f"{value:.1f}"
 
 
 def _primitives(tables: Sequence[CadTable]):
@@ -256,108 +264,198 @@ def _primitives(tables: Sequence[CadTable]):
     return lines, texts
 
 
-_DEF_LINE = (
-    "(defun _jjl (a b c d) (entmake (list '(0 . \"LINE\") "
-    "'(100 . \"AcDbEntity\") '(8 . \"0\") '(62 . 1) '(100 . \"AcDbLine\") "
-    "(cons 10 (list a b 0.0)) (cons 11 (list c d 0.0)))))"
-)
-_DEF_CENTER = (
-    "(defun _jjc (x y h s) (entmake (list '(0 . \"TEXT\") "
-    "'(100 . \"AcDbEntity\") '(8 . \"0\") '(62 . 1) '(100 . \"AcDbText\") "
-    "(cons 10 (list x y 0.0)) (cons 40 h) (cons 1 s) "
-    "'(7 . \"JJB_TXT\") '(41 . 0.7) '(72 . 1) "
-    "(cons 11 (list x y 0.0)) '(73 . 2))))"
-)
-_DEF_TITLE = (
-    "(defun _jjh (x y h s) (entmake (list '(0 . \"TEXT\") "
-    "'(100 . \"AcDbEntity\") '(8 . \"0\") '(62 . 7) '(100 . \"AcDbText\") "
-    "(cons 10 (list x y 0.0)) (cons 40 h) (cons 1 s) "
-    "'(7 . \"JJB_TXT\") '(41 . 0.7))))"
-)
-
-#: CAD 命令行/脚本单行输入约 2048 字符，超过会被截断（2026-12-15 实测）。
-#: 所以剪贴板里的 LISP 拆成多行独立表达式，每行控制在下面这个长度以内；
-#: 最后一行才停下来问插入点，前面各行不打断命令行执行。
-MAX_LINE = 1600
+# ---------------------------------------------------------------------------
+# DXF（R12 / AC1009）——AutoCAD 可直接当剪贴板来源读取
+# ---------------------------------------------------------------------------
+def _dxf_text(text: str) -> str:
+    """GBK 能编的照写，编不了的用 AutoCAD 的 \\U+XXXX 转义。"""
+    out = []
+    for ch in str(text):
+        try:
+            ch.encode("gbk")
+        except UnicodeEncodeError:
+            out.append("\\U+%04X" % ord(ch))
+        else:
+            out.append(ch)
+    return "".join(out)
 
 
-def _pack_calls(calls: Sequence[str], limit: int = MAX_LINE) -> List[str]:
-    """把若干顶层调用打包成 `(progn ...)` 行，每行不超过 limit 字符。"""
-    out: List[str] = []
-    cur: List[str] = []
-    cur_len = len("(progn )")
-
-    def flush():
-        if cur:
-            out.append("(progn " + " ".join(cur) + ")")
-            cur.clear()
-
-    for call in calls:
-        add_len = len(call) + (1 if cur else 0)
-        if cur and cur_len + add_len > limit:
-            flush()
-            cur_len = len("(progn )")
-            add_len = len(call)
-        cur.append(call)
-        cur_len += add_len
-    flush()
-    return out
+def _dxf_num(value: float) -> str:
+    return f"{float(value):.4f}"
 
 
-def build_cad_lisp(altitude_m: int, columns: Sequence) -> str:
-    """生成多行 AutoLISP：在 CAD 命令行粘贴后，提示插入点和缩放比例。
-
-    每行都是完整表达式（CAD 命令行单行约 2048 字符，不能写成一整行）。
-    前面各行先建文字样式、建块、放图元，最后一行才 ``getpoint`` 问插入点，
-    这样整段粘贴到命令行时不会被中间提示打乱。
-    """
+def build_cad_dxf(altitude_m: int, columns: Sequence) -> bytes:
+    """生成最小 R12 DXF（GBK 编码），内容与截图表格一致。"""
     tables = build_cad_tables(altitude_m, columns)
     if not tables:
         raise ValueError("至少要有一个电压等级")
 
     lines, texts = _primitives(tables)
-    out: List[str] = [
-        _DEF_LINE,
-        _DEF_CENTER,
-        _DEF_TITLE,
-        # 文字样式（没有才建）：宋体，宽度因子 0.7（和截图/工程图常见的窄体一致）
-        f"(if (not (tblsearch \"STYLE\" \"{STYLE_NAME}\")) "
-        "(entmake (list '(0 . \"STYLE\") '(100 . \"AcDbSymbolTableRecord\") "
-        "'(100 . \"AcDbTextStyleTableRecord\") "
-        f"'(2 . \"{STYLE_NAME}\") '(70 . 0) '(40 . 0.0) '(41 . 0.7) "
-        "'(50 . 0.0) '(71 . 0) '(42 . 2.5) '(3 . \"simsun.ttc\") '(4 . \"\"))))",
-        # 块名：JJB_<时间>，点换成下划线；然后开始块定义
-        "(progn (setq _jjb (strcat \"JJB_\" "
-        "(vl-string-translate \".\" \"_\" (rtos (getvar \"CDATE\") 2 6)))) "
-        "(entmake (list '(0 . \"BLOCK\") '(100 . \"AcDbEntity\") '(8 . \"0\") "
-        "'(100 . \"AcDbBlockBegin\") (cons 2 _jjb) '(70 . 0) "
-        "'(10 0.0 0.0 0.0) (cons 3 _jjb) '(1 . \"\"))))",
-    ]
+    out: List[str] = []
 
-    calls: List[str] = []
+    def add(*values) -> None:
+        out.extend(str(v) for v in values)
+
+    # HEADER
+    add(0, "SECTION", 2, "HEADER")
+    add(9, "$ACADVER", 1, "AC1009")
+    add(9, "$DWGCODEPAGE", 3, "ANSI_936")
+    add(0, "ENDSEC")
+
+    # TABLES：线型 / 图层 0 / 文字样式（宋体、宽度因子 0.7）
+    add(0, "SECTION", 2, "TABLES")
+    add(0, "TABLE", 2, "LTYPE", 70, 1)
+    add(0, "LTYPE", 2, "CONTINUOUS", 70, 64, 3, "Solid line",
+        72, 65, 73, 0, 40, _dxf_num(0.0))
+    add(0, "ENDTAB")
+    add(0, "TABLE", 2, "LAYER", 70, 1)
+    add(0, "LAYER", 2, "0", 70, 0, 62, 7, 6, "CONTINUOUS")
+    add(0, "ENDTAB")
+    add(0, "TABLE", 2, "STYLE", 70, 1)
+    add(0, "STYLE", 2, STYLE_NAME, 70, 0, 40, "0.0", 41, "0.7", 50, "0.0",
+        71, 0, 42, "2.5", 3, "simsun.ttc", 4, "")
+    add(0, "ENDTAB")
+    add(0, "ENDSEC")
+
+    # ENTITIES
+    add(0, "SECTION", 2, "ENTITIES")
     for x1, y1, x2, y2 in lines:
-        calls.append(f"(_jjl {_num(x1)} {_num(y1)} {_num(x2)} {_num(y2)})")
-    for x, y, h, text, _color, align in texts:
-        fn = "_jjc" if align == "tc" else "_jjh"
-        calls.append(
-            f"({fn} {_num(x)} {_num(y)} {_num(h)} {_lisp_string(text)})"
-        )
-    out.extend(_pack_calls(calls))
+        add(0, "LINE", 8, "0", 62, 1,
+            10, _dxf_num(x1), 20, _dxf_num(y1), 30, "0.0",
+            11, _dxf_num(x2), 21, _dxf_num(y2), 31, "0.0")
+    for x, y, h, text, color, align in texts:
+        add(0, "TEXT", 8, "0", 62, color,
+            10, _dxf_num(x), 20, _dxf_num(y), 30, "0.0",
+            40, _dxf_num(h), 1, _dxf_text(text), 50, "0.0",
+            41, "0.7", 7, STYLE_NAME)
+        if align == "tc":
+            add(72, 1, 11, _dxf_num(x), 21, _dxf_num(y), 31, "0.0", 73, 2)
+    add(0, "ENDSEC", 0, "EOF")
 
-    out.append(
-        "(entmake '((0 . \"ENDBLK\") (100 . \"AcDbEntity\") (8 . \"0\") "
-        "(100 . \"AcDbBlockEnd\")))"
-    )
-    out.append(
-        "(progn "
-        "(setq _jjp (getpoint \"\\n指定净距表插入点: \")) "
-        "(if _jjp (progn "
-        "(setq _jjs (getreal \"\\n缩放比例 <1>: \")) "
-        "(if (not _jjs) (setq _jjs 1.0)) "
-        "(entmake (list '(0 . \"INSERT\") '(100 . \"AcDbEntity\") "
-        "'(8 . \"0\") '(100 . \"AcDbBlockReference\") (cons 2 _jjb) "
-        "(cons 10 _jjp) (cons 41 _jjs) (cons 42 _jjs) (cons 43 _jjs))) "
-        "(princ (strcat \"\\n净距表已插入（块 \" _jjb \"）\")))) "
-        "(princ))"
-    )
-    return "\n".join(out)
+    return ("\r\n".join(out) + "\r\n").encode("gbk")
+
+
+# ---------------------------------------------------------------------------
+# 临时文件 + AutoCAD 原生剪贴板
+# ---------------------------------------------------------------------------
+def _cad_temp_dir() -> Path:
+    folder = Path(tempfile.gettempdir()) / "FatFishWorkbench"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def write_cad_dxf(altitude_m: int, columns: Sequence,
+                  path: Optional[os.PathLike] = None) -> Path:
+    """写 DXF 到临时目录（或指定路径），返回路径；临时文件留一天后自动清。"""
+    data = build_cad_dxf(altitude_m, columns)
+    if path is not None:
+        target = Path(path)
+        target.write_bytes(data)
+        return target
+
+    folder = _cad_temp_dir()
+    # 顺手清掉一天前的旧导出；剪贴板只认最近这次，旧文件留着也占地方
+    try:
+        cutoff = time.time() - 86400
+        for old in folder.glob("clearance_cad_*.dxf"):
+            try:
+                if old.stat().st_mtime < cutoff:
+                    old.unlink()
+            except OSError:
+                pass
+    except OSError:
+        pass
+
+    fd, name = tempfile.mkstemp(prefix="clearance_cad_", suffix=".dxf",
+                                dir=str(folder))
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+    except Exception:
+        try:
+            os.unlink(name)
+        except OSError:
+            pass
+        raise
+    return Path(name)
+
+
+def native_clipboard_blob(path: os.PathLike) -> bytes:
+    """AutoCAD 原生剪贴板数据（1120 字节）：两个 MAX_PATH 路径 + "R15"。
+
+    实测（AutoCAD 2025）：只放这一种格式、缓冲区里两条路径都指向 DXF 文件即可，
+    图纸里 Ctrl+V 会直接调 PASTECLIP 插入 DXF 里的线/文字。
+    """
+    p = str(path)
+    enc = p.encode("utf-16-le")
+    if len(enc) > 518:
+        raise ValueError("临时文件路径太长，AutoCAD 剪贴板放不下")
+    buf = bytearray(1120)
+    buf[0:len(enc)] = enc
+    buf[520:520 + len(enc)] = enc
+    buf[1040:1046] = "R15".encode("utf-16-le")
+    return bytes(buf)
+
+
+def _set_windows_clipboard(blob: bytes, fmt_name: str = ACAD_CLIP_FORMAT) -> None:
+    """把二进制 blob 以指定注册格式放进 Windows 剪贴板（只放这一种格式）。"""
+    if sys.platform != "win32":
+        raise RuntimeError("导出到 CAD 目前只支持 Windows 版 AutoCAD")
+    from ctypes import wintypes
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    user32.RegisterClipboardFormatW.restype = wintypes.UINT
+    user32.RegisterClipboardFormatW.argtypes = [wintypes.LPCWSTR]
+    user32.OpenClipboard.restype = wintypes.BOOL
+    user32.OpenClipboard.argtypes = [wintypes.HWND]
+    user32.EmptyClipboard.restype = wintypes.BOOL
+    user32.EmptyClipboard.argtypes = []
+    user32.CloseClipboard.restype = wintypes.BOOL
+    user32.CloseClipboard.argtypes = []
+    user32.SetClipboardData.restype = wintypes.HANDLE
+    user32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+    kernel32.GlobalAlloc.restype = wintypes.HANDLE
+    kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+    kernel32.GlobalLock.restype = ctypes.c_void_p
+    kernel32.GlobalLock.argtypes = [wintypes.HANDLE]
+    kernel32.GlobalUnlock.restype = wintypes.BOOL
+    kernel32.GlobalUnlock.argtypes = [wintypes.HANDLE]
+    kernel32.GlobalFree.restype = wintypes.HANDLE
+    kernel32.GlobalFree.argtypes = [wintypes.HANDLE]
+
+    fmt = user32.RegisterClipboardFormatW(fmt_name)
+    if not fmt:
+        raise OSError("注册剪贴板格式失败")
+
+    if not user32.OpenClipboard(None):
+        raise OSError("打开剪贴板失败（可能被别的程序占用）")
+    try:
+        if not user32.EmptyClipboard():
+            raise OSError("清空剪贴板失败")
+        h = kernel32.GlobalAlloc(0x0002, len(blob))  # GMEM_MOVEABLE
+        if not h:
+            raise OSError("分配剪贴板内存失败")
+        ptr = kernel32.GlobalLock(h)
+        if not ptr:
+            kernel32.GlobalFree(h)
+            raise OSError("锁定剪贴板内存失败")
+        try:
+            ctypes.memmove(ptr, blob, len(blob))
+        finally:
+            kernel32.GlobalUnlock(h)
+        if not user32.SetClipboardData(fmt, h):
+            kernel32.GlobalFree(h)
+            raise OSError("写入剪贴板失败")
+    finally:
+        user32.CloseClipboard()
+
+
+def copy_cad_to_clipboard(altitude_m: int, columns: Sequence) -> Path:
+    """生成 DXF + 放进 CAD 原生剪贴板；返回临时 DXF 路径（给界面提示用）。"""
+    if sys.platform != "win32":
+        raise RuntimeError("导出到 CAD 目前只支持 Windows 版 AutoCAD")
+    path = write_cad_dxf(altitude_m, columns)
+    _set_windows_clipboard(native_clipboard_blob(path))
+    return path

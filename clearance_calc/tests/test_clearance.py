@@ -10,11 +10,12 @@
   * 0.4kV：暂缓，默认口径下会拒绝计算，只允许 standard="gb" 显式调用。
 """
 
+import os
 import unittest
 
 from clearance import (
-    Column, build_cad_lisp, build_cad_tables, build_tables, compute,
-    parse_column, supported_voltages,
+    Column, build_cad_dxf, build_cad_tables, build_tables, compute,
+    parse_column, supported_voltages, write_cad_dxf,
 )
 
 # GB 50053 表 4.2.1 的行顺序（无孔固定遮拦只有室内、套管至户外地面只有室外）
@@ -535,7 +536,7 @@ class TestUHVDC750(unittest.TestCase):
 
 
 class TestCadExport(unittest.TestCase):
-    """「导出到CAD」：生成的多行 AutoLISP 与截图表格一致。"""
+    """「导出到CAD」：生成的 DXF + 原生剪贴板数据与截图表格一致。"""
 
     def test_35kv_3000_outdoor_matches_screenshot(self):
         tabs = build_cad_tables(3000, ["35"])
@@ -582,40 +583,44 @@ class TestCadExport(unittest.TestCase):
         self.assertEqual(t.rows[0][1][0], "25")
         self.assertEqual(t.rows[1][1][0], "90")
 
-    def test_lisp_is_split_into_complete_short_lines(self):
-        """CAD 命令行单行约 2048 字符；每行都必须是完整括号表达式。"""
-        code = build_cad_lisp(3000, ["35", "0.4"])
-        lines = code.split("\n")
-        self.assertGreater(len(lines), 4)
-        for ln in lines:
-            self.assertLess(len(ln), 1600, ln[:80])
-            depth = 0
-            in_str = False
-            esc = False
-            for ch in ln:
-                if in_str:
-                    if esc:
-                        esc = False
-                    elif ch == "\\":
-                        esc = True
-                    elif ch == '"':
-                        in_str = False
-                    continue
-                if ch == '"':
-                    in_str = True
-                elif ch == "(":
-                    depth += 1
-                elif ch == ")":
-                    depth -= 1
-                    self.assertGreaterEqual(depth, 0)
-            self.assertEqual(depth, 0, ln[:80])
-            self.assertFalse(in_str)
-        # 只有最后一行才停下来问插入点（前面的提示会吞掉后续行）
-        self.assertEqual(sum("getpoint" in ln for ln in lines), 1)
-        self.assertIn("getpoint", lines[-1])
-        self.assertIn("35KV配电装置的最小安全净距按海拔3000m修正如下：", code)
-        self.assertIn("0.4KV配电装置的最小安全净距按海拔3000m修正如下：", code)
-        self.assertIn("simsun.ttc", code)
+    def test_dxf_contains_native_entities_and_style(self):
+        """生成的是 R12 DXF（GBK）：原生 LINE/TEXT、宋体样式、颜色照截图。"""
+        data = build_cad_dxf(3000, ["35", "0.4"])
+        text = data.decode("gbk")
+        self.assertIn("$ACADVER\r\n1\r\nAC1009", text)
+        self.assertIn("simsun.ttc", text)
+        self.assertIn("JJB_TXT", text)
+        self.assertIn("35KV配电装置的最小安全净距按海拔3000m修正如下：", text)
+        self.assertIn("0.4KV配电装置的最小安全净距按海拔3000m修正如下：", text)
+        self.assertIn("470", text)
+        self.assertIn("1220", text)
+        self.assertGreater(text.count("\r\nLINE\r\n"), 15)
+        self.assertGreater(text.count("\r\nTEXT\r\n"), 15)
+        self.assertIn("\r\n1\r\n35KV(户外)\r\n", text)
+        # 标题颜色 7，表格颜色 1
+        self.assertIn("\r\n62\r\n7\r\n", text)
+        self.assertIn("\r\n62\r\n1\r\n", text)
+
+    def test_dxf_keeps_double_prime(self):
+        """A1″ 的 ″ 在 GBK 里能编，直接保留。"""
+        text = build_cad_dxf(3000, ["750"]).decode("gbk")
+        self.assertIn("A1″", text)
+
+    def test_native_clipboard_blob(self):
+        """CAD 原生剪贴板结构：两个 MAX_PATH 路径 + R15。"""
+        from clearance.cad import native_clipboard_blob
+        p = r"C:\Temp\FatFishWorkbench\clearance_cad_test.dxf"
+        blob = native_clipboard_blob(p)
+        self.assertEqual(len(blob), 1120)
+        self.assertEqual(blob[0:520].decode("utf-16-le").rstrip("\x00"), p)
+        self.assertEqual(blob[520:1040].decode("utf-16-le").rstrip("\x00"), p)
+        self.assertEqual(blob[1040:1046].decode("utf-16-le"), "R15")
+
+    def test_write_cad_dxf_to_path(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            p = write_cad_dxf(3000, ["35"], path=os.path.join(folder, "x.dxf"))
+            self.assertEqual(p.read_bytes(), build_cad_dxf(3000, ["35"]))
 
 
 if __name__ == "__main__":

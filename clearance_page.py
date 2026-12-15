@@ -52,11 +52,11 @@ if str(_PKG_DIR) not in sys.path:
     sys.path.insert(0, str(_PKG_DIR))
 
 try:
-    from clearance import build_cad_lisp, build_tables, supported_voltages
+    from clearance import build_tables, copy_cad_to_clipboard, supported_voltages
     _IMPORT_ERROR = ""
 except Exception as exc:                      # pragma: no cover
-    build_cad_lisp = None
     build_tables = None
+    copy_cad_to_clipboard = None
     supported_voltages = None
     _IMPORT_ERROR = str(exc)
 
@@ -620,19 +620,18 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
         self._copy(self._main_table, "主表")
 
     def _copy_cad(self) -> None:
-        """生成 AutoLISP 放剪贴板：CAD 命令行粘贴后画线+字（主表 + 0.4kV）。"""
-        if build_cad_lisp is None:
+        """生成 DXF 并按 AutoCAD 原生剪贴板格式放进剪贴板（图纸里 Ctrl+V）。"""
+        if copy_cad_to_clipboard is None:
             return
         columns = self._selected()
         if not columns:
             return
         try:
-            code = build_cad_lisp(self.spin.value(), columns)
+            copy_cad_to_clipboard(self.spin.value(), columns)
         except Exception as exc:
-            self._flash(f"生成 CAD 代码失败：{exc}")
+            self._flash(f"导出到CAD失败：{exc}")
             return
-        QApplication.clipboard().setText(code)
-        self._flash("已复制 CAD 代码：到 CAD 命令行 Ctrl+V 回车")
+        self._flash("已复制到剪贴板：到 CAD 图纸里 Ctrl+V 粘贴")
 
     def _export_csv(self) -> None:
         self._export(self._main_table, "主表", "配电装置净距.csv")
