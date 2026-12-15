@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """「配电装置净距 · 海拔修正」页面（大肥鱼工作台的一个模块）。
 
 对外只暴露 ClearancePage：
@@ -52,9 +52,10 @@ if str(_PKG_DIR) not in sys.path:
     sys.path.insert(0, str(_PKG_DIR))
 
 try:
-    from clearance import build_tables, supported_voltages
+    from clearance import build_cad_lisp, build_tables, supported_voltages
     _IMPORT_ERROR = ""
 except Exception as exc:                      # pragma: no cover
+    build_cad_lisp = None
     build_tables = None
     supported_voltages = None
     _IMPORT_ERROR = str(exc)
@@ -163,7 +164,8 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
             self.failed.emit(f"净距模块加载失败：{_IMPORT_ERROR}")
             self.list.setEnabled(False)
             self.spin.setEnabled(False)
-            for btn in (self.all_btn, self.none_btn, self.csv_btn, self.copy_btn):
+            for btn in (self.all_btn, self.none_btn, self.csv_btn,
+                        self.copy_btn, self.cad_btn):
                 btn.setEnabled(False)
         else:
             self._rebuild()
@@ -216,6 +218,7 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
         self.csv_btn = self._tool("导出 CSV", self._export_csv)
         self.doc_btn = self._tool("导出 Word", self._export_word)
         self.copy_btn = self._tool("复制表", self._copy_table)
+        self.cad_btn = self._tool("导出到CAD", self._copy_cad)
 
         self.msg = QLabel("")
         self.msg.setObjectName("panelSub")
@@ -231,6 +234,7 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
         tools.addStretch(1)
         tools.addWidget(self.msg)
         tools.addWidget(self.copy_btn)
+        tools.addWidget(self.cad_btn)
         tools.addWidget(self.csv_btn)
         tools.addWidget(self.doc_btn)
         root.addLayout(tools)
@@ -421,7 +425,8 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
             self.table.setVisible(False)
             self.caption.setText("勾选左侧至少一列，这里出表")
             self.caption.setVisible(True)
-            for btn in (self.copy_btn, self.csv_btn, self.doc_btn):
+            for btn in (self.copy_btn, self.csv_btn, self.doc_btn,
+                        self.cad_btn):
                 btn.setEnabled(False)
             return
         try:
@@ -429,9 +434,11 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
         except ValueError as exc:
             self._clear_tables()
             self.caption.setText(f"算不出来：{exc}")
+            self.cad_btn.setEnabled(False)
             self.failed.emit(str(exc))
             return
         self._tables = tables
+        self.cad_btn.setEnabled(True)
         # 先报「算完了」，宿主把它并到下面这段规范播报的最前面一起说
         self.computed.emit(len(tables))
 
@@ -611,6 +618,21 @@ QPlainTextEdit#notes { font-size: 10.5pt; }
     # 主表
     def _copy_table(self) -> None:
         self._copy(self._main_table, "主表")
+
+    def _copy_cad(self) -> None:
+        """生成 AutoLISP 放剪贴板：CAD 命令行粘贴后画线+字（主表 + 0.4kV）。"""
+        if build_cad_lisp is None:
+            return
+        columns = self._selected()
+        if not columns:
+            return
+        try:
+            code = build_cad_lisp(self.spin.value(), columns)
+        except Exception as exc:
+            self._flash(f"生成 CAD 代码失败：{exc}")
+            return
+        QApplication.clipboard().setText(code)
+        self._flash("已复制 CAD 代码：到 CAD 命令行 Ctrl+V 回车")
 
     def _export_csv(self) -> None:
         self._export(self._main_table, "主表", "配电装置净距.csv")

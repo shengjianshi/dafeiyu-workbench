@@ -12,7 +12,10 @@
 
 import unittest
 
-from clearance import Column, build_tables, compute, parse_column, supported_voltages
+from clearance import (
+    Column, build_cad_lisp, build_cad_tables, build_tables, compute,
+    parse_column, supported_voltages,
+)
 
 # GB 50053 表 4.2.1 的行顺序（无孔固定遮拦只有室内、套管至户外地面只有室外）
 GB_KEYS_OUT = ["A", "B1", "C", "C0", "D", "E"]
@@ -529,6 +532,90 @@ class TestUHVDC750(unittest.TestCase):
         # 没有 750 列时不应多出这一行
         plain = build_tables(3000, ["500J", "35"])[0]
         self.assertNotIn("A1″", [sym for sym, _s, _v in plain.rows])
+
+
+class TestCadExport(unittest.TestCase):
+    """「导出到CAD」：生成的多行 AutoLISP 与截图表格一致。"""
+
+    def test_35kv_3000_outdoor_matches_screenshot(self):
+        tabs = build_cad_tables(3000, ["35"])
+        self.assertEqual(len(tabs), 1)
+        t = tabs[0]
+        self.assertEqual(t.title, "35KV配电装置的最小安全净距按海拔3000m修正如下：")
+        self.assertEqual([h[0] for h in t.headers],
+                         ["A1", "A2", "B1", "B2", "C", "D"])
+        self.assertEqual(t.rows, [("35KV(户外)",
+                                   ["470", "470", "1220", "570", "2970", "2470"])])
+
+    def test_multiple_levels_merge_into_one_table(self):
+        tabs = build_cad_tables(3000, ["110J", "35", "35户内"])
+        self.assertEqual(len(tabs), 1)
+        t = tabs[0]
+        self.assertEqual(t.title, "配电装置的最小安全净距按海拔3000m修正如下：")
+        self.assertEqual([row[0] for row in t.rows],
+                         ["110KV(户外)", "35KV(户内)", "35KV(户外)"])
+        self.assertEqual([h[0] for h in t.headers],
+                         ["A1", "A2", "B1", "B2", "C", "D", "E"])
+        # 户内行有 E，户外行显示 /
+        by_label = {label: vals for label, vals in t.rows}
+        self.assertEqual(by_label["35KV(户外)"][-1], "/")
+        self.assertNotEqual(by_label["35KV(户内)"][-1], "/")
+
+    def test_750_adds_uhv_column(self):
+        t = build_cad_tables(3000, ["750"])[0]
+        self.assertEqual([h[0] for h in t.headers],
+                         ["A1", "A1″", "A2", "B1", "B2", "C", "D"])
+        self.assertNotIn("E", [h[0] for h in t.headers])
+
+    def test_04kv_separate_table_with_distinct_headers(self):
+        tabs = build_cad_tables(3000, ["0.4户内", "0.4"])
+        self.assertEqual(len(tabs), 1)
+        t = tabs[0]
+        self.assertEqual(t.title, "0.4KV配电装置的最小安全净距按海拔3000m修正如下：")
+        self.assertEqual([h[0] for h in t.headers],
+                         ["A", "B", "B", "C", "—", "—", "—"])
+        # 两个 B 和无符号行要靠第二行适用范围区分
+        self.assertEqual(t.headers[1], ("B", "遮护"))
+        self.assertEqual(t.headers[2], ("B", "无孔固定遮栏"))
+        self.assertEqual([row[0] for row in t.rows],
+                         ["0.4KV(户内)", "0.4KV(户外)"])
+        self.assertEqual(t.rows[0][1][0], "25")
+        self.assertEqual(t.rows[1][1][0], "90")
+
+    def test_lisp_is_split_into_complete_short_lines(self):
+        """CAD 命令行单行约 2048 字符；每行都必须是完整括号表达式。"""
+        code = build_cad_lisp(3000, ["35", "0.4"])
+        lines = code.split("\n")
+        self.assertGreater(len(lines), 4)
+        for ln in lines:
+            self.assertLess(len(ln), 1600, ln[:80])
+            depth = 0
+            in_str = False
+            esc = False
+            for ch in ln:
+                if in_str:
+                    if esc:
+                        esc = False
+                    elif ch == "\\":
+                        esc = True
+                    elif ch == '"':
+                        in_str = False
+                    continue
+                if ch == '"':
+                    in_str = True
+                elif ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+                    self.assertGreaterEqual(depth, 0)
+            self.assertEqual(depth, 0, ln[:80])
+            self.assertFalse(in_str)
+        # 只有最后一行才停下来问插入点（前面的提示会吞掉后续行）
+        self.assertEqual(sum("getpoint" in ln for ln in lines), 1)
+        self.assertIn("getpoint", lines[-1])
+        self.assertIn("35KV配电装置的最小安全净距按海拔3000m修正如下：", code)
+        self.assertIn("0.4KV配电装置的最小安全净距按海拔3000m修正如下：", code)
+        self.assertIn("simsun.ttc", code)
 
 
 if __name__ == "__main__":

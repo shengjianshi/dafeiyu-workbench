@@ -26,16 +26,20 @@ from .core import (
     supported_voltages,
 )
 from .table import Column, Table, build_tables, parse_column
+from .cad import CadTable, build_cad_lisp, build_cad_tables
 
 __all__ = [
     "Item",
     "Result",
     "Column",
     "Table",
+    "CadTable",
     "compute",
     "compute_indoor",
     "compute_outdoor",
     "build_tables",
+    "build_cad_tables",
+    "build_cad_lisp",
     "parse_column",
     "explain",
     "supported_voltages",
