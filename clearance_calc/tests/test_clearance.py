@@ -542,7 +542,7 @@ class TestCadExport(unittest.TestCase):
         tabs = build_cad_tables(3000, ["35"])
         self.assertEqual(len(tabs), 1)
         t = tabs[0]
-        self.assertEqual(t.title, "35KV配电装置的最小安全净距按海拔3000m修正如下：")
+        self.assertEqual(t.title, "各配电装置的最小安全净距按海拔3000m修正如下。")
         self.assertEqual([h[0] for h in t.headers],
                          ["A1", "A2", "B1", "B2", "C", "D"])
         self.assertEqual(t.rows, [("35KV(户外)",
@@ -552,7 +552,7 @@ class TestCadExport(unittest.TestCase):
         tabs = build_cad_tables(3000, ["110J", "35", "35户内"])
         self.assertEqual(len(tabs), 1)
         t = tabs[0]
-        self.assertEqual(t.title, "配电装置的最小安全净距按海拔3000m修正如下：")
+        self.assertEqual(t.title, "各配电装置的最小安全净距按海拔3000m修正如下。")
         self.assertEqual([row[0] for row in t.rows],
                          ["110KV(户外)", "35KV(户内)", "35KV(户外)"])
         self.assertEqual([h[0] for h in t.headers],
@@ -572,7 +572,7 @@ class TestCadExport(unittest.TestCase):
         tabs = build_cad_tables(3000, ["0.4户内", "0.4"])
         self.assertEqual(len(tabs), 1)
         t = tabs[0]
-        self.assertEqual(t.title, "0.4KV配电装置的最小安全净距按海拔3000m修正如下：")
+        self.assertEqual(t.title, "各配电装置的最小安全净距按海拔3000m修正如下。")
         self.assertEqual([h[0] for h in t.headers],
                          ["A", "B", "B", "C", "—", "—", "—"])
         # 两个 B 和无符号行要靠第二行适用范围区分
@@ -588,18 +588,27 @@ class TestCadExport(unittest.TestCase):
         data = build_cad_dxf(3000, ["35", "0.4"])
         text = data.decode("gbk")
         self.assertIn("$ACADVER\r\n1\r\nAC1009", text)
-        self.assertIn("simsun.ttc", text)
+        self.assertIn("gbenor.shx", text)
+        self.assertIn("gbcbig.shx", text)
         self.assertIn("JJB_TXT", text)
-        self.assertIn("35KV配电装置的最小安全净距按海拔3000m修正如下：", text)
-        self.assertIn("0.4KV配电装置的最小安全净距按海拔3000m修正如下：", text)
+        self.assertIn("各配电装置的最小安全净距按海拔3000m修正如下。", text)
         self.assertIn("470", text)
         self.assertIn("1220", text)
         self.assertGreater(text.count("\r\nLINE\r\n"), 15)
         self.assertGreater(text.count("\r\nTEXT\r\n"), 15)
         self.assertIn("\r\n1\r\n35KV(户外)\r\n", text)
-        # 标题颜色 7，表格颜色 1
-        self.assertIn("\r\n62\r\n7\r\n", text)
-        self.assertIn("\r\n62\r\n1\r\n", text)
+        # 字体：工程字 gbenor + gbcbig，宽度因子 1；颜色全部 ByLayer(256)
+        self.assertIn("\r\n41\r\n1.0\r\n", text)
+        entities = text.split("ENTITIES", 1)[1]
+        self.assertIn("\r\n62\r\n256\r\n", entities)
+        self.assertNotIn("\r\n62\r\n1\r\n", entities)
+        self.assertNotIn("\r\n62\r\n7\r\n", entities)
+        # 数据字高 350，最小字高不低于 300
+        self.assertIn("\r\n40\r\n350.0000\r\n", text)
+        self.assertIn("\r\n40\r\n300.0000\r\n", text)
+        self.assertNotIn("\r\n40\r\n255.0000\r\n", text)
+        self.assertNotIn("\r\n40\r\n210.0000\r\n", text)
+        self.assertNotIn("\r\n40\r\n250.0000\r\n", text)
 
     def test_dxf_keeps_double_prime(self):
         """A1″ 的 ″ 在 GBK 里能编，直接保留。"""

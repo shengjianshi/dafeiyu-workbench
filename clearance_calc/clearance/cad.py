@@ -8,9 +8,9 @@
 - AutoCAD 会显示预览并提示「指定插入点」，点一下就把线 + 文字放下来；
 - 生成的是原生 LINE / TEXT，可编辑、可改层改色，不是 OLE 图片。
 
-样式照设计人给的截图：
+样式照设计人要求：
 
-    35KV配电装置的最小安全净距按海拔3000m修正如下：
+    各配电装置的最小安全净距按海拔3000m修正如下。
     ┌──────────────┬────┬────┬────┬────┬────┬────┐
     │＼ 净距(mm)   │ A1 │ A2 │ B1 │ B2 │ C  │ D  │
     │  ＼          │    │    │    │    │    │    │
@@ -21,8 +21,9 @@
 
 - 多个电压等级 / 户内户外合并成一张多行大表（一行一个「电压(场所)」）；
 - 0.4kV 用 GB 50053 原行项目，另起一张同样样式的表；
-- 标题白色（ACI 7），表格线和字红色（ACI 1）；
-- 文字用宋体（simsun.ttc）、宽度因子 0.7（样式 ``JJB_TXT``）。
+- 数据字高 350、宽度因子 1；最小字高 300；
+- 文字用国标工程字（``gbenor.shx`` + 大字体 ``gbcbig.shx``，样式 ``JJB_TXT``）；
+- 颜色全部 ByLayer（DXF 颜色号 256），放在 0 层。
 """
 
 from __future__ import annotations
@@ -43,19 +44,19 @@ from .table import build_tables
 # ---------------------------------------------------------------------------
 # 版面尺寸（绘图单位）
 # ---------------------------------------------------------------------------
-TEXT_H = 300.0          # 单元格文字高度
-TITLE_H = 360.0         # 标题文字高度
-SMALL_H = 210.0         # 0.4kV 表头第二行（适用范围）文字高度
-DIAG_H = 255.0          # 斜线表头里两行字的文字高度
-ROW_H = 650.0           # 每行高度
-TITLE_GAP = 300.0       # 标题基线到表顶线的距离
-TABLE_GAP = 600.0       # 上一张表底线到下一张标题顶的距离
+TEXT_H = 350.0          # 数据/单元格文字高度（主人要 350）
+TITLE_H = 400.0         # 标题文字高度
+SMALL_H = 300.0         # 最小文字高度（0.4kV 表头第二行），不低于 300
+DIAG_H = 300.0          # 斜线表头里两行字，取最小高度 300
+ROW_H = 800.0           # 每行高度（表格整体稍放大）
+TITLE_GAP = 350.0       # 标题基线到表顶线的距离
+TABLE_GAP = 650.0       # 上一张表底线到下一张标题顶的距离
 PAD_X = 0.95 * TEXT_H   # 单元格左右留白（总留白）
-FIRST_COL_MIN = 6.5 * TEXT_H
+FIRST_COL_MIN = 8.0 * TEXT_H   # 第一列再拉宽一点
 MIN_DATA_W = 2.6 * TEXT_H
 
 STYLE_NAME = "JJB_TXT"
-TEXT_W_FACTOR = 0.7
+TEXT_W_FACTOR = 1.0     # 宽度因子 1（主人要的）
 
 #: AutoCAD 原生剪贴板格式名。实测 AutoCAD 2025 用的就是这个名字；
 #: Autodesk 2027 的剪贴板格式资料里也仍是 AutoCAD.r22。
@@ -98,12 +99,7 @@ def _row_label(result) -> str:
 
 
 def _title(results, altitude_m: int) -> str:
-    kvs = {round(float(r.voltage_kv), 3) for r in results}
-    if len(kvs) == 1:
-        prefix = f"{next(iter(kvs)):g}KV"
-    else:
-        prefix = ""
-    return f"{prefix}配电装置的最小安全净距按海拔{int(altitude_m)}m修正如下："
+    return f"各配电装置的最小安全净距按海拔{int(altitude_m)}m修正如下。"
 
 
 def _main_table(tab) -> CadTable:
@@ -302,7 +298,7 @@ def build_cad_dxf(altitude_m: int, columns: Sequence) -> bytes:
     add(9, "$DWGCODEPAGE", 3, "ANSI_936")
     add(0, "ENDSEC")
 
-    # TABLES：线型 / 图层 0 / 文字样式（宋体、宽度因子 0.7）
+    # TABLES：线型 / 图层 0 / 文字样式（国标工程字 gbenor + gbcbig、宽度因子 1）
     add(0, "SECTION", 2, "TABLES")
     add(0, "TABLE", 2, "LTYPE", 70, 1)
     add(0, "LTYPE", 2, "CONTINUOUS", 70, 64, 3, "Solid line",
@@ -312,22 +308,22 @@ def build_cad_dxf(altitude_m: int, columns: Sequence) -> bytes:
     add(0, "LAYER", 2, "0", 70, 0, 62, 7, 6, "CONTINUOUS")
     add(0, "ENDTAB")
     add(0, "TABLE", 2, "STYLE", 70, 1)
-    add(0, "STYLE", 2, STYLE_NAME, 70, 0, 40, "0.0", 41, "0.7", 50, "0.0",
-        71, 0, 42, "2.5", 3, "simsun.ttc", 4, "")
+    add(0, "STYLE", 2, STYLE_NAME, 70, 0, 40, "0.0", 41, "1.0", 50, "0.0",
+        71, 0, 42, "2.5", 3, "gbenor.shx", 4, "gbcbig.shx")
     add(0, "ENDTAB")
     add(0, "ENDSEC")
 
-    # ENTITIES
+    # ENTITIES：颜色 256 = ByLayer（0 层）
     add(0, "SECTION", 2, "ENTITIES")
     for x1, y1, x2, y2 in lines:
-        add(0, "LINE", 8, "0", 62, 1,
+        add(0, "LINE", 8, "0", 62, 256,
             10, _dxf_num(x1), 20, _dxf_num(y1), 30, "0.0",
             11, _dxf_num(x2), 21, _dxf_num(y2), 31, "0.0")
-    for x, y, h, text, color, align in texts:
-        add(0, "TEXT", 8, "0", 62, color,
+    for x, y, h, text, _color, align in texts:
+        add(0, "TEXT", 8, "0", 62, 256,
             10, _dxf_num(x), 20, _dxf_num(y), 30, "0.0",
             40, _dxf_num(h), 1, _dxf_text(text), 50, "0.0",
-            41, "0.7", 7, STYLE_NAME)
+            41, "1.0", 7, STYLE_NAME)
         if align == "tc":
             add(72, 1, 11, _dxf_num(x), 21, _dxf_num(y), 31, "0.0", 73, 2)
     add(0, "ENDSEC", 0, "EOF")
