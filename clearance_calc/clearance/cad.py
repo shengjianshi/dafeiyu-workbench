@@ -16,7 +16,7 @@
     │  ＼          │    │    │    │    │    │    │
     │电压(kV) ＼   │    │    │    │    │    │    │
     │              ├────┼────┼────┼────┼────┼────┤
-    │ 35KV(户外)   │470 │470 │1220│570 │2970│2470│
+    │ 35kV(户外)   │470 │470 │1220│570 │2970│2470│
     └──────────────┴────┴────┴────┴────┴────┴────┘
 
 - 多个电压等级 / 户内户外合并成一张多行大表（一行一个「电压(场所)」）；
@@ -95,7 +95,7 @@ def _fmt(value) -> str:
 
 def _row_label(result) -> str:
     where = "户内" if result.location == "indoor" else "户外"
-    return f"{result.voltage_kv:g}KV({where})"
+    return f"{result.voltage_kv:g}kV({where})"
 
 
 def _title(results, altitude_m: int) -> str:

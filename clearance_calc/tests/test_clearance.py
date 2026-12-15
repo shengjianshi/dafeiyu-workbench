@@ -545,7 +545,7 @@ class TestCadExport(unittest.TestCase):
         self.assertEqual(t.title, "各配电装置的最小安全净距按海拔3000m修正如下。")
         self.assertEqual([h[0] for h in t.headers],
                          ["A1", "A2", "B1", "B2", "C", "D"])
-        self.assertEqual(t.rows, [("35KV(户外)",
+        self.assertEqual(t.rows, [("35kV(户外)",
                                    ["470", "470", "1220", "570", "2970", "2470"])])
 
     def test_multiple_levels_merge_into_one_table(self):
@@ -554,13 +554,13 @@ class TestCadExport(unittest.TestCase):
         t = tabs[0]
         self.assertEqual(t.title, "各配电装置的最小安全净距按海拔3000m修正如下。")
         self.assertEqual([row[0] for row in t.rows],
-                         ["110KV(户外)", "35KV(户内)", "35KV(户外)"])
+                         ["110kV(户外)", "35kV(户内)", "35kV(户外)"])
         self.assertEqual([h[0] for h in t.headers],
                          ["A1", "A2", "B1", "B2", "C", "D", "E"])
         # 户内行有 E，户外行显示 /
         by_label = {label: vals for label, vals in t.rows}
-        self.assertEqual(by_label["35KV(户外)"][-1], "/")
-        self.assertNotEqual(by_label["35KV(户内)"][-1], "/")
+        self.assertEqual(by_label["35kV(户外)"][-1], "/")
+        self.assertNotEqual(by_label["35kV(户内)"][-1], "/")
 
     def test_750_adds_uhv_column(self):
         t = build_cad_tables(3000, ["750"])[0]
@@ -579,7 +579,7 @@ class TestCadExport(unittest.TestCase):
         self.assertEqual(t.headers[1], ("B", "遮护"))
         self.assertEqual(t.headers[2], ("B", "无孔固定遮栏"))
         self.assertEqual([row[0] for row in t.rows],
-                         ["0.4KV(户内)", "0.4KV(户外)"])
+                         ["0.4kV(户内)", "0.4kV(户外)"])
         self.assertEqual(t.rows[0][1][0], "25")
         self.assertEqual(t.rows[1][1][0], "90")
 
@@ -596,7 +596,7 @@ class TestCadExport(unittest.TestCase):
         self.assertIn("1220", text)
         self.assertGreater(text.count("\r\nLINE\r\n"), 15)
         self.assertGreater(text.count("\r\nTEXT\r\n"), 15)
-        self.assertIn("\r\n1\r\n35KV(户外)\r\n", text)
+        self.assertIn("\r\n1\r\n35kV(户外)\r\n", text)
         # 字体：工程字 gbenor + gbcbig，宽度因子 1；颜色全部 ByLayer(256)
         self.assertIn("\r\n41\r\n1.0\r\n", text)
         entities = text.split("ENTITIES", 1)[1]
