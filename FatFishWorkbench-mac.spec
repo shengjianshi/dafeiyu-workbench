@@ -64,8 +64,8 @@ app = BUNDLE(
     icon=None,
     bundle_identifier='org.shengjianshi.dafeiyu-workbench',
     info_plist={
-        'CFBundleShortVersionString': '0.8.0',
-        'CFBundleVersion': '0.8.0',
+        'CFBundleShortVersionString': '0.8.1',
+        'CFBundleVersion': '0.8.1',
         'NSHighResolutionCapable': True,
         'LSMinimumSystemVersion': '10.14',
         'NSHumanReadableCopyright': 'GPL-3.0. Character: original design by Shangshan Wuxing, maid ver. ZipZipPipe; DeepSeek mark',
