@@ -525,6 +525,7 @@ def deep_well_system(
     depth_m: Optional[float] = None,
     eta: Optional[float] = None,
     count: Optional[int] = None,
+    physical: bool = False,
 ) -> DeepWellSystem:
     """方法二：深井接地极（A.0.5）与主网并联 —— 按 5.1.9 式。
 
@@ -538,6 +539,8 @@ def deep_well_system(
           R = [ (R_well/n)·R_main / ((R_well/n) + R_main) ] × 1/η
 
     - rho1 用土层电阻率原值（深井不计季节系数，主人定的）
+    - **physical=True → 方法五 物理降阻**：井的土壤电阻率整个当 10 Ω·m 算
+      （两层参数不再用）；只在方法二（深井）选中后才有这个选项
     """
     if r_main <= 0:
         raise ValueError("主网电阻必须大于 0")
@@ -552,14 +555,20 @@ def deep_well_system(
         raise ValueError("井数必须在 1..%d 之间" % total)
     positions = all_positions[:count]
 
-    res = deep_well_resistance(rho1, rho2, H_m, depth_m, diameter_m)
+    if physical:
+        res = physical_well_resistance(depth_m, diameter_m)
+        rho1_used = rho2_used = PHYSICAL_RHO_OHM
+        h_used = depth_m
+    else:
+        res = deep_well_resistance(rho1, rho2, H_m, depth_m, diameter_m)
+        rho1_used, rho2_used, h_used = float(rho1), float(rho2), float(H_m)
     if eta is None:
         eta = utilization_eta(count)
     r_vertical = res.R_well / count
     r_parallel = r_vertical * r_main / (r_vertical + r_main)
     return DeepWellSystem(
-        depth_m=depth_m, diameter_m=diameter_m, rho1=float(rho1),
-        rho2=float(rho2), H_m=float(H_m), count=count, positions=positions,
+        depth_m=depth_m, diameter_m=diameter_m, rho1=rho1_used,
+        rho2=rho2_used, H_m=h_used, count=count, positions=positions,
         eta=eta, rho_a=res.rho_a, C=res.C, R_well=res.R_well,
         R_vertical=r_vertical, R_main=float(r_main),
         R_parallel=r_parallel, R_total=r_parallel / eta,
@@ -574,17 +583,19 @@ def deep_well_options(
     r_main: float,
     diameter_m: float = DEEP_WELL_DIAMETER_M,
     depth_m: Optional[float] = None,
+    physical: bool = False,
 ) -> Tuple[DeepWellSystem, ...]:
     """主人定的比选：井数 n = 1,2,…,N（N=能放下的井数，150×100 时是 5）逐个算。
 
     每一条都取井位序列的前 n 口；返回的元组按 n 升序，页面自己挑 R_total 最小。
+    physical=True → 方法五 物理降阻（井的电阻率整个当 10 Ω·m）。
     """
     if depth_m is None:
         depth_m = deep_well_depth(min(layout.length_m, layout.width_m))
     total = len(place_deep_wells(layout, depth_m))
     return tuple(
         deep_well_system(layout, rho1, rho2, H_m, r_main,
-                         diameter_m, depth_m, None, n)
+                         diameter_m, depth_m, None, n, physical)
         for n in range(1, total + 1)
     )
 
@@ -597,9 +608,11 @@ def best_deep_well(
     r_main: float,
     diameter_m: float = DEEP_WELL_DIAMETER_M,
     depth_m: Optional[float] = None,
+    physical: bool = False,
 ) -> DeepWellSystem:
     """1..N 逐个算完，取 R_total 最小的那条（并列取井数少的）。"""
-    return min(deep_well_options(layout, rho1, rho2, H_m, r_main, diameter_m, depth_m),
+    return min(deep_well_options(layout, rho1, rho2, H_m, r_main, diameter_m,
+                                  depth_m, physical),
                key=lambda s: (s.R_total, s.count))
 
 
@@ -645,6 +658,28 @@ def nearby_grid_parallel(
         R_main=float(r_main), R_near=float(r_near), conductors=int(conductors),
         R_total=r_main * r_near / (r_main + r_near),
     )
+
+
+# --------------------------------------------------------------------------- #
+# 3e) 方法五：物理降阻（只在方法二 深井 被选中后可选）
+# --------------------------------------------------------------------------- #
+#: 方法五（主人 2026-12-16 晚定）：把井的土壤电阻率**整个当 10 Ω·m** 算。
+#: 物理降阻只有在方法二（深井接地极）选中之后才能选 —— 页面负责 disable，
+#: 内核这边就是 `deep_well_system(..., physical=True)` / `deep_well_options(..., physical=True)`。
+PHYSICAL_RHO_OHM = 10.0
+
+
+def physical_well_resistance(
+    depth_m: float,
+    diameter_m: float = DEEP_WELL_DIAMETER_M,
+) -> DeepWellResistance:
+    """方法五 物理降阻：深井周围土壤电阻率**整个按 10 Ω·m** 算。
+
+    两层都换成 10 → 均匀土壤：ρa = 10，k = 0 → C = 0，
+        R = 10/(2πl)·ln(4l/d)
+    """
+    return deep_well_resistance(PHYSICAL_RHO_OHM, PHYSICAL_RHO_OHM,
+                                depth_m, depth_m, diameter_m)
 
 
 # --------------------------------------------------------------------------- #

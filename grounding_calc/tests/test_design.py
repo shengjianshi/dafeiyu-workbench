@@ -323,3 +323,25 @@ def test_nearby_grid_r_near_is_input():
     assert a.R_total == pytest.approx(0.1 * 10.0 / 10.1)
     with pytest.raises(ValueError):
         design.nearby_grid_parallel(0.1, r_near=0)
+# ----------------------------- 方法五：物理降阻 ---------------------------- #
+def test_physical_well_resistance_is_uniform_10():
+    r = design.physical_well_resistance(40.0)
+    # 10/(2π·40)·ln(4·40/0.05) = 0.321131
+    assert r.rho_a == 10.0 and r.C == 0.0
+    assert r.R_well == pytest.approx(0.32113115, rel=1e-6)
+    assert design.PHYSICAL_RHO_OHM == 10.0
+
+
+def test_physical_well_options_best_is_5_wells_and_passes():
+    g = design.grid_layout(150, 100)
+    rm = 0.10856652621783798
+    opts = design.deep_well_options(g, 100.0, 30.0, 10.0, rm, physical=True)
+    assert [o.count for o in opts] == [1, 2, 3, 4, 5]
+    assert opts[0].R_total == pytest.approx(0.081136, rel=1e-4)
+    assert opts[4].R_total == pytest.approx(0.062083, rel=1e-4)
+    best = design.best_deep_well(g, 100.0, 30.0, 10.0, rm, physical=True)
+    assert best.count == 5
+    assert best.R_total <= design.allowed_resistance(IG)
+    assert best.R_total / design.allowed_resistance(IG) == pytest.approx(0.7023, rel=1e-3)
+    # physical 时井的两层参数被当成 10/10
+    assert best.rho1 == 10.0 and best.rho2 == 10.0 and best.rho_a == 10.0
