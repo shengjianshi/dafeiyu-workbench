@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """大肥鱼工作台 v0.8.1（PyQt5 版）
 
 布局：
@@ -42,6 +42,7 @@ from PyQt5.QtWidgets import (
 from clearance_page import ClearancePage
 from insulation_page import InsulationPage
 from grounding_page import GroundingPage
+from grounding_design_page import GroundingDesignPage
 
 try:  # 分层合成「动效版」：纯 Qt 绘制，无需 QtWebEngine
     from pet_view import WhalePetWidget
@@ -356,6 +357,11 @@ class MainWindow(QMainWindow):
         self.grounding_page.spoke.connect(self._queue_speech)
         self.grounding_page.working.connect(lambda: self._mood("busy"))
         self.stack.addWidget(self.grounding_page)
+        self.grounding_design_page = GroundingDesignPage()
+        self.grounding_design_page.closed.connect(self.close_module)
+        self.grounding_design_page.spoke.connect(self._queue_speech)
+        self.grounding_design_page.working.connect(lambda: self._mood("busy"))
+        self.stack.addWidget(self.grounding_design_page)
         self.stack.addWidget(self._build_about_page())
         lay.addWidget(self.stack)
         return box
@@ -385,12 +391,14 @@ class MainWindow(QMainWindow):
         self.clearance_btn = self._fn_card("净距计算", "配电装置海拔修正", self.open_clearance)
         self.insulation_btn = self._fn_card("绝缘水平", "Q/GDW 13001-2025", self.open_insulation)
         self.grounding_btn = self._fn_card("入地电流计算", "站内单相接地 I_G", self.open_grounding)
+        self.design_btn = self._fn_card("接地设计", "允许值 · 地网 · 降阻 · 电位差", self.open_design)
         self.about_btn = self._fn_card("关于", "版本 · 版权 · 制作", self.open_about)
 
         for col, widget in enumerate((self.clearance_btn, self.insulation_btn,
-                                      self.grounding_btn, self.about_btn)):
+                                      self.grounding_btn, self.design_btn)):
             grid.addWidget(widget, 0, col)
             grid.setColumnStretch(col, 1)
+        grid.addWidget(self.about_btn, 1, 0)
 
         lay.addLayout(grid)
         lay.addStretch(1)
@@ -495,12 +503,25 @@ class MainWindow(QMainWindow):
         self.status.showMessage("已打开「入地电流计算」 · 填参数自动出 I_G")
         self._mood("busy")
 
+    def open_design(self) -> None:
+        if self._module_open:
+            return
+        self._module_open = True
+        self._module_name = "接地设计"
+        self.stack.setCurrentIndex(4)
+        self._animate_card(self.CARD_NARROW)
+        if self.whale is not None:
+            self.whale.set_zoom(PET_ZOOM_MODULE)
+        self.header_hint.setText("接地设计 · 允许值 → 地网 → 降阻 → 接触/跨步")
+        self.status.showMessage("已打开「接地设计」 · 填参数自动算")
+        self._mood("busy")
+
     def open_about(self) -> None:
         if self._module_open:
             return
         self._module_open = True
         self._module_name = "关于"
-        self.stack.setCurrentIndex(4)
+        self.stack.setCurrentIndex(5)
         self._animate_card(self.CARD_NARROW)
         if self.whale is not None:
             self.whale.set_zoom(PET_ZOOM_MODULE)

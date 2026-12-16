@@ -17,7 +17,7 @@ a = Analysis(
                    "grounding.inflow", "grounding.three_winding",
                    "grounding.pns_network", "grounding.zero_network",
                    "grounding_link", "grounding_seq", "grounding_mathdraw",
-                   "grounding_preview"],
+                   "grounding_preview", "grounding_design_page", "grounding.design", "grounding.touch_step"],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
