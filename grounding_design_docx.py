@@ -73,6 +73,9 @@ def build_design_book(d: dict, path: str) -> str:
                                 % (ig * 1000.0, allowed)))
     else:
         parts.append(plain_line("非有效接地（过渡口径）：R ≤ 4 Ω —— 本算例允许 %.3f Ω" % allowed))
+    if d.get("gpr_limit", 2000.0) >= 5000.0:
+        parts.append(plain_line("按 4.2.1-1 第2款：符合 4.3.3 条时，接地网地电位升高可提高至 5 kV "
+                                "→ 允许 R = 5000/I_G = %.6f Ω" % allowed))
 
     # ------------------------------------------------------------------ 三
     parts.append(heading("三、接地导体热稳定截面（附录 E.0.1）与腐蚀", 2))
@@ -193,7 +196,22 @@ def build_design_book(d: dict, path: str) -> str:
                                "合格" if ts.step_passed else "不合格")))
 
     # ------------------------------------------------------------------ 九
-    parts.append(heading("九、结论", 2))
+    parts.append(heading("九、地电位升高与低压反击（4.3.3）", 2))
+    parts.append(plain_line("地电位升高 U_GPR = I_G·R = %.1f V（限值 %g V）"
+                            % (d.get("gpr_v", 0.0), d.get("gpr_limit", 2000.0))))
+    if d.get("lv_needed"):
+        lv = d.get("lv")
+        parts.append(plain_line("0.4 kV 绕组短时(1min)交流耐受电压 = %.0f V；应 ≥ 1.4×U_GPR = %.0f V"
+                                " → %s（%.2f×）"
+                                % (d.get("withstand_v", 0.0), lv.required_v,
+                                   "合格" if lv.passed else "不合格", lv.ratio)))
+    else:
+        parts.append(plain_line("U_GPR ≤ 2000 V，不触发 4.3.3 条。"))
+    parts.append(plain_line("注：U_GPR＞2000 V 时还应满足 4.3.3 的 TN 系统、二次电缆屏蔽、"
+                            "避雷器吸能、隔离措施等，且接触/跨步须合格。"))
+
+    # ------------------------------------------------------------------ 十
+    parts.append(heading("十、结论", 2))
     parts.append(plain_line("最终接地电阻 R = %.6f Ω；允许 %.6f Ω → %s"
                             % (d["final"], allowed,
                                "合格" if d["ok"] else "不合格（%.3f× 允许值）"
@@ -201,6 +219,9 @@ def build_design_book(d: dict, path: str) -> str:
     parts.append(plain_line("接触电位差：%s；跨步电位差：%s"
                             % ("合格" if ts.touch_passed else "不合格",
                                "合格" if ts.step_passed else "不合格")))
+    all_ok = bool(d.get("ok")) and ts.touch_passed and ts.step_passed
+    parts.append(plain_line("综合结论：%s"
+                            % ("合格" if all_ok else "不合格（见上文不合格项）")))
     if d.get("ins"):
         parts.append(plain_line("已按高阻绝缘表层复核（ρ_s=%g Ω·m，h_s=%.2f m，C_s=%.4f）。"
                                 % (ts.rho_s, ts.h_s or 0.0, ts.cs)))

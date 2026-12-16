@@ -393,3 +393,23 @@ def test_ion_vertical_electrodes_helper_uses_reduction():
     assert v.R_rod == pytest.approx(33.078247 * 0.8, rel=1e-6)
     v90 = design.ion_vertical_electrodes(g, 100.0, 0.35667239, reduction=0.90)
     assert v90.R_rod == pytest.approx(33.078247 * 0.1, rel=1e-6)
+
+def test_allowed_resistance_gpr_limit_5000():
+    assert design.GPR_LIMIT_DEFAULT_V == 2000.0
+    assert design.GPR_LIMIT_RAISED_V == 5000.0
+    assert design.allowed_resistance(IG, "有效接地", 5000.0) == pytest.approx(
+        5000.0 / 22625.26879253565, rel=1e-12)
+    assert design.allowed_resistance(IG, "有效接地", 5000.0) == pytest.approx(0.2210, rel=1e-3)
+    # 非有效接地不受 5000 影响，还是 4Ω
+    assert design.allowed_resistance(IG, "非有效接地", 5000.0) == 4.0
+
+
+def test_low_voltage_backflash_433():
+    assert design.LV_WITHSTAND_DEFAULT_V == 3000.0
+    lv = design.low_voltage_backflash(2456.4, 3000.0)
+    assert lv.required_v == pytest.approx(1.4 * 2456.4)
+    assert lv.passed is False
+    ok = design.low_voltage_backflash(2000.0, 3000.0)
+    assert ok.required_v == pytest.approx(2800.0)
+    assert ok.passed is True
+    assert ok.ratio == pytest.approx(2800.0 / 3000.0)

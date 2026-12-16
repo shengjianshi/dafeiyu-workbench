@@ -189,14 +189,6 @@ class GroundingDesignPage(QWidget):
         sub = QLabel("GB/T 50065-2011 · 允许值 · 地网 · 降阻措施 · 接触/跨步")
         sub.setObjectName("panelSub")
         sub.setContentsMargins(0, 7, 0, 0)
-        self.read_ig_btn = QPushButton("从入地电流读取")
-        self.read_ig_btn.setObjectName("gTool")
-        self.read_ig_btn.setCursor(Qt.PointingHandCursor)
-        self.read_ig_btn.clicked.connect(lambda: self._load_ig())
-        self.export_btn = QPushButton("导出计算书")
-        self.export_btn.setObjectName("gTool")
-        self.export_btn.setCursor(Qt.PointingHandCursor)
-        self.export_btn.clicked.connect(self._export_book)
         back = QPushButton("退出")
         back.setObjectName("backBtn")
         back.setFixedSize(86, 32)
@@ -205,8 +197,6 @@ class GroundingDesignPage(QWidget):
         head.addWidget(title)
         head.addWidget(sub)
         head.addStretch(1)
-        head.addWidget(self.read_ig_btn)
-        head.addWidget(self.export_btn)
         head.addWidget(back)
         root.addLayout(head)
 
@@ -248,6 +238,21 @@ class GroundingDesignPage(QWidget):
         self.ig_src.setWordWrap(True)
         lay.addWidget(self.ig_src)
 
+        btns = QHBoxLayout()
+        btns.setSpacing(8)
+        self.read_ig_btn = QPushButton("从入地电流读取")
+        self.read_ig_btn.setObjectName("gTool")
+        self.read_ig_btn.setCursor(Qt.PointingHandCursor)
+        self.read_ig_btn.clicked.connect(lambda: self._load_ig())
+        self.export_btn = QPushButton("导出计算书")
+        self.export_btn.setObjectName("gTool")
+        self.export_btn.setCursor(Qt.PointingHandCursor)
+        self.export_btn.clicked.connect(self._export_book)
+        btns.addWidget(self.read_ig_btn)
+        btns.addWidget(self.export_btn)
+        btns.addStretch(1)
+        lay.addLayout(btns)
+
         lay.addWidget(self._section("站址与土壤"))
         self.len_spin = self._spin(10, 2000, 150, " m", 1)
         self.wid_spin = self._spin(10, 2000, 100, " m", 1)
@@ -265,6 +270,14 @@ class GroundingDesignPage(QWidget):
         self.years_spin = self._spin(1, 100, 40, " a", 0)
         lay.addLayout(self._row("短路时间 t_e", self.te_spin))
         lay.addLayout(self._row("设计年限", self.years_spin))
+
+        lay.addWidget(self._section("地电位升高 / 低压反击"))
+        self.chk_gpr = QCheckBox("按 4.3.3 放宽：地电位升高限值 5000 V")
+        self.chk_gpr.setToolTip("4.2.1-1 第2款：符合 4.3.3 条时，接地网地电位升高可提高至 5 kV")
+        self.uw_spin = self._spin(100, 50000, 3000, " V", 0)
+        self.uw_spin.setToolTip("站用变 0.4 kV 绕组短时(1min)交流耐受电压（4.3.3-4-1）")
+        lay.addWidget(self.chk_gpr)
+        lay.addLayout(self._row("0.4kV 绕组 1min 耐受", self.uw_spin))
 
         lay.addWidget(self._section("降阻措施（可多选）"))
         self.chk_deep = QCheckBox("深井接地极（方法二）")
@@ -301,8 +314,9 @@ class GroundingDesignPage(QWidget):
         for w in (self.ig_spin, self.len_spin, self.wid_spin, self.rho_spin,
                   self.season_spin, self.h_spin, self.te_spin, self.years_spin,
                   self.h2_spin, self.rho2_spin, self.rnear_spin,
-                  self.ion_rate_spin):
+                  self.ion_rate_spin, self.uw_spin):
             w.valueChanged.connect(self._queue)
+        self.chk_gpr.stateChanged.connect(self._on_toggle)
         self.chk_deep.stateChanged.connect(self._on_toggle)
         self.chk_physical.stateChanged.connect(self._on_toggle)
         self.chk_near.stateChanged.connect(self._on_toggle)
@@ -476,7 +490,9 @@ class GroundingDesignPage(QWidget):
         te = self.te_spin.value()
         years = self.years_spin.value()
 
-        allowed = gd.allowed_resistance(ig, gt)
+        gpr_limit = (gd.GPR_LIMIT_RAISED_V if self.chk_gpr.isChecked()
+                     else gd.GPR_LIMIT_DEFAULT_V)
+        allowed = gd.allowed_resistance(ig, gt, gpr_limit)
         secs = gd.min_sections(ig, te)
         bar = gd.select_flat_bar(secs.grid_mm2, years)
         layout = gd.grid_layout(L, W)
@@ -528,7 +544,15 @@ class GroundingDesignPage(QWidget):
             r3 = near.R_total
 
         final = r3
-        ok = final <= allowed
+
+        # ── 地电位升高 + 低压反击（4.3.3-4-1） ─────────────────────────
+        gpr_v = ig * 1000.0 * final
+        withstand_v = self.uw_spin.value()
+        lv = gd.low_voltage_backflash(gpr_v, withstand_v)
+        lv_needed = gpr_v > gd.GPR_LIMIT_DEFAULT_V
+        lv_ok = (not lv_needed) or lv.passed
+        r_ok = final <= allowed
+        ok = r_ok and lv_ok
 
         # ── 接触/跨步电位差 ────────────────────────────────────────────
         ins = self.chk_surface.isChecked()
@@ -550,19 +574,29 @@ class GroundingDesignPage(QWidget):
             rho2_in=rho2_in, h2_in=h2_in,
             near=near, rnear=self.rnear_spin.value(),
             ins=ins, rho_s=rho_s, h_s=h_s, ts=ts,
-            final=final, ok=ok,
+            final=final, ok=ok, gpr_limit=gpr_limit, gpr_v=gpr_v,
+            withstand_v=withstand_v, lv=lv, lv_needed=lv_needed, lv_ok=lv_ok,
+            r_ok=r_ok,
         )
 
         # ── 界面 ────────────────────────────────────────────────────────
         self.big.setText("%.6f" % final)
         self.sub_allow.setText(
             "允许 %.6f Ω（%s · %s） · 最终 ÷ 允许 = %.4f×"
-            % (allowed, gt, "2000/I_G" if gt == "有效接地" else "4 Ω",
+            % (allowed, gt,
+               ("%g/I_G" % gpr_limit) if gt == "有效接地" else "4 Ω",
                final / allowed))
-        self._set_verdict(ok, ("合格 ✓ 最终接地电阻 %.6f Ω ≤ 允许 %.6f Ω"
-                               % (final, allowed)) if ok else
-                          ("不合格 ✗ 最终接地电阻 %.6f Ω ＞ 允许 %.6f Ω（%.3f×）"
-                           % (final, allowed, final / allowed)))
+        if not r_ok:
+            vtxt = ("不合格 ✗ 最终接地电阻 %.6f Ω ＞ 允许 %.6f Ω（%.3f×）"
+                    % (final, allowed, final / allowed))
+        elif not lv_ok:
+            vtxt = ("不合格 ✗ 电阻合格，但低压反击校验不过：1.4×GPR = %.0f V ＞ 耐受 %.0f V"
+                    % (lv.required_v, withstand_v))
+        else:
+            vtxt = "合格 ✓ 最终接地电阻 %.6f Ω ≤ 允许 %.6f Ω" % (final, allowed)
+            if lv_needed:
+                vtxt += "；低压反击 ✓"
+        self._set_verdict(ok, vtxt)
 
         rows = []
         rows.append("热稳定：引下线 %d mm² ｜ 水平网 %d mm² → 选 %s"
@@ -586,6 +620,16 @@ class GroundingDesignPage(QWidget):
         if near is not None:
             rows.append("就近光伏地网 %.2f Ω（%d 根）并联 → <b>%.6f Ω</b>"
                         % (near.R_near, near.conductors, near.R_total))
+        rows.append("地电位升高 I_G·R = <b>%.1f V</b>（限值 %g V%s）"
+                    % (gpr_v, gpr_limit,
+                       "，4.2.1-1 第2款放宽" if self.chk_gpr.isChecked() else ""))
+        if lv_needed:
+            rows.append("低压反击（4.3.3-4-1）：0.4 kV 绕组 1 min 耐受 %.0f V vs "
+                        "1.4×GPR = %.0f V → %s（%.2f×）"
+                        % (withstand_v, lv.required_v,
+                           "✓" if lv.passed else "✗", lv.ratio))
+        else:
+            rows.append("地电位升高 ≤ 2000 V，不需按 4.3.3 校核")
         self.detail.setText("<br>".join(rows))
 
         # 接触 / 跨步
@@ -605,14 +649,21 @@ class GroundingDesignPage(QWidget):
         self.touch_lbl.setText(t_html)
 
         notes = []
-        if not ok:
+        if not r_ok:
             notes.append("接地电阻不够：可勾选深井接地极 / 就近光伏地网 / 离子接地极，"
                          "或加绝缘表层后看接触/跨步。")
+        if not lv_ok:
+            notes.append("低压反击不过（4.3.3-4-1）：0.4 kV 绕组 1 min 耐受须 ≥ 1.4×地电位升高 —— "
+                         "调高耐受电压（输入）或继续降阻。")
+        if lv_needed and ok:
+            notes.append("GPR＞2000 V：还应满足 4.3.3 的 TN 系统、二次电缆屏蔽、"
+                         "避雷器能力、隔离措施等，且接触/跨步须合格。")
         if not t_ok:
             notes.append(INSULATION_HINT)
         elif not ins:
             notes.append("接触/跨步已合格（未加绝缘表层）。")
-        self.hint.setObjectName("gBanner" if notes and (not ok or not t_ok) else "gBannerOk")
+        bad = (not r_ok) or (not lv_ok) or (not t_ok)
+        self.hint.setObjectName("gBanner" if bad else "gBannerOk")
         self._repolish(self.hint)
         self.hint.setText("　".join(notes) if notes else "接触/跨步已合格 ✓")
 

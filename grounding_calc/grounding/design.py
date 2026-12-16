@@ -98,17 +98,70 @@ def utilization_eta(count: int) -> float:
 # --------------------------------------------------------------------------- #
 # 1) 允许接地电阻
 # --------------------------------------------------------------------------- #
-def allowed_resistance(ig_ka: float, grounding_type: str = TYPE_EFFECTIVE) -> float:
+#: 4.2.1-1：有效接地 R ≤ 2000/I_G；
+#: 4.2.1-1 第 2 款：不符合时可经技术经济比较增大 R，**符合 4.3.3 条时地电位升高可提高至 5 kV**
+GPR_LIMIT_DEFAULT_V = 2000.0
+GPR_LIMIT_RAISED_V = 5000.0
+
+#: 4.3.3-4-1)：站用变 0.4 kV 绕组短时(1min)交流耐受电压应比地电位升高 40%
+#:   → 耐受电压 ≥ 1.4 × 地电位升高
+LV_BACKFLASH_MARGIN = 1.4
+#: 0.4 kV 绕组 1 min 工频耐受电压默认 3000 V（GB 1094.11 干式变的典型值；可改）
+LV_WITHSTAND_DEFAULT_V = 3000.0
+
+
+def allowed_resistance(
+    ig_ka: float,
+    grounding_type: str = TYPE_EFFECTIVE,
+    gpr_limit_v: float = GPR_LIMIT_DEFAULT_V,
+) -> float:
     """允许接地电阻（Ω）。
 
     有效接地：R ≤ 2000 / I_G（4.2.1-1），I_G 单位 A → 2000 / (ig_ka*1000)。
+    4.2.1-1 第 2 款：符合 4.3.3 条时，地电位升高可提高至 5 kV
+    → 传 gpr_limit_v=5000 就是 5000/I_G。
     非有效接地：先按 4 Ω（过渡口径）。
     """
     if ig_ka is None or ig_ka <= 0:
         raise ValueError("I_G 必须大于 0")
+    if gpr_limit_v <= 0:
+        raise ValueError("地电位升高限值必须大于 0")
     if grounding_type == TYPE_EFFECTIVE:
-        return 2000.0 / (ig_ka * 1000.0)
+        return gpr_limit_v / (ig_ka * 1000.0)
     return INEFFECTIVE_LIMIT
+
+
+@dataclass(frozen=True)
+class LowVoltageCheck:
+    """4.3.3-4-1) 低压反击校验：0.4 kV 绕组耐受 ≥ 1.4 × 地电位升高。"""
+
+    gpr_v: float              # 接地网地电位升高 = I_G × R
+    withstand_v: float        # 0.4 kV 绕组短时(1min)交流耐受电压
+    required_v: float         # 1.4 × GPR
+
+    @property
+    def passed(self) -> bool:
+        return self.withstand_v >= self.required_v
+
+    @property
+    def ratio(self) -> float:
+        """需要 / 有 的倍数（≤1 才合格）。"""
+        return self.required_v / self.withstand_v
+
+
+def low_voltage_backflash(
+    gpr_v: float,
+    withstand_v: float = LV_WITHSTAND_DEFAULT_V,
+) -> LowVoltageCheck:
+    """4.3.3-4-1) 低压反击：0.4 kV 绕组短时(1min)交流耐受电压应比接地网地电位升高 40%。
+
+        U_耐受 ≥ 1.4 × U_GPR
+    """
+    if gpr_v < 0 or withstand_v <= 0:
+        raise ValueError("地电位升高 / 耐受电压必须正常")
+    required = LV_BACKFLASH_MARGIN * gpr_v
+    return LowVoltageCheck(gpr_v=float(gpr_v), withstand_v=float(withstand_v),
+                           required_v=required)
 
 
 # --------------------------------------------------------------------------- #
