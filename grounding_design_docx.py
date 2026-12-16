@@ -197,21 +197,25 @@ def build_design_book(d: dict, path: str) -> str:
 
     # ------------------------------------------------------------------ 九
     parts.append(heading("九、地电位升高与低压反击（4.3.3）", 2))
-    parts.append(plain_line("地电位升高 U_GPR = I_G·R = %.1f V（限值 %g V）"
-                            % (d.get("gpr_v", 0.0), d.get("gpr_limit", 2000.0))))
-    if d.get("target", allowed) < allowed - 1e-12:
-        parts.append(plain_line("低压反击约束：R 还要继续降到 ≤ %.6f Ω（GPR ≤ 耐受/1.4 = %.0f V）"
-                                % (d.get("target"), d.get("withstand_v", 0.0) / 1.4)))
-    if d.get("lv_needed"):
-        lv = d.get("lv")
-        parts.append(plain_line("0.4 kV 绕组短时(1min)交流耐受电压 = %.0f V；应 ≥ 1.4×U_GPR = %.0f V"
-                                " → %s（%.2f×）"
-                                % (d.get("withstand_v", 0.0), lv.required_v,
-                                   "合格" if lv.passed else "不合格", lv.ratio)))
+    if d.get("gt", "有效接地") == "有效接地":
+        parts.append(plain_line("地电位升高 U_GPR = I_G·R = %.1f V（限值 %g V）"
+                                % (d.get("gpr_v", 0.0), d.get("gpr_limit", 2000.0))))
+        if d.get("target", allowed) < allowed - 1e-12:
+            parts.append(plain_line("低压反击约束：R 还要继续降到 ≤ %.6f Ω（GPR ≤ 耐受/1.4 = %.0f V）"
+                                    % (d.get("target"), d.get("withstand_v", 0.0) / 1.4)))
+        if d.get("lv_needed"):
+            lv = d.get("lv")
+            parts.append(plain_line("0.4 kV 绕组短时(1min)交流耐受电压 = %.0f V；应 ≥ 1.4×U_GPR = %.0f V"
+                                    " → %s（%.2f×）"
+                                    % (d.get("withstand_v", 0.0), lv.required_v,
+                                       "合格" if lv.passed else "不合格", lv.ratio)))
+        else:
+            parts.append(plain_line("U_GPR ≤ 2000 V，不触发 4.3.3 条。"))
+        parts.append(plain_line("注：U_GPR＞2000 V 时还应满足 4.3.3 的 TN 系统、二次电缆屏蔽、"
+                                "避雷器吸能、隔离措施等，且接触/跨步须合格。"))
     else:
-        parts.append(plain_line("U_GPR ≤ 2000 V，不触发 4.3.3 条。"))
-    parts.append(plain_line("注：U_GPR＞2000 V 时还应满足 4.3.3 的 TN 系统、二次电缆屏蔽、"
-                            "避雷器吸能、隔离措施等，且接触/跨步须合格。"))
+        parts.append(plain_line("地电位升高 U_GPR = I_G·R = %.1f V（非有效接地，"
+                                "不适用 4.3.3 的低压反击校核）" % d.get("gpr_v", 0.0)))
 
     # ------------------------------------------------------------------ 十
     parts.append(heading("十、结论", 2))

@@ -23,8 +23,8 @@ from typing import Optional
 from PyQt5.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QColor, QPainter, QPen
 from PyQt5.QtWidgets import (
-    QCheckBox, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
-    QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout,
+    QLabel, QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
 from grounding import design as gd
@@ -166,7 +166,6 @@ class GroundingDesignPage(QWidget):
         super().__init__(parent)
         self.setObjectName("groundingPage")
         self.setStyleSheet(_STYLE)
-        self.grounding_type = "有效接地"
         self._last = None
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -252,9 +251,11 @@ class GroundingDesignPage(QWidget):
         lay.addWidget(self._section("入地电流"))
         self.ig_spin = self._spin(0.01, 500.0, 22.6253, " kA", 4)
         lay.addLayout(self._row("I_G", self.ig_spin))
-        self.gt_lbl = QLabel("—")
-        self.gt_lbl.setObjectName("gVal")
-        lay.addLayout(self._row("接地方式", self.gt_lbl))
+        self.gt_combo = QComboBox()
+        self.gt_combo.addItems(["有效接地", "非有效接地"])
+        self.gt_combo.setToolTip("有效接地：R ≤ 2000/I_G（符合 4.3.3 可放宽到 5000 V）\n"
+                                 "非有效接地（不接地 / 谐振 / 高电阻）：先按 R ≤ 4 Ω")
+        lay.addLayout(self._row("接地方式", self.gt_combo))
         self.ig_src = QLabel("")
         self.ig_src.setObjectName("gNote")
         self.ig_src.setWordWrap(True)
@@ -320,6 +321,7 @@ class GroundingDesignPage(QWidget):
         self.chk_near.stateChanged.connect(self._on_toggle)
         self.chk_ion.stateChanged.connect(self._on_toggle)
         self.chk_surface.stateChanged.connect(self._on_toggle)
+        self.gt_combo.currentIndexChanged.connect(self._on_toggle)
 
         scroll = QScrollArea()
         scroll.setObjectName("gParamScroll")
@@ -442,6 +444,8 @@ class GroundingDesignPage(QWidget):
 
     # ------------------------------------------------------------------
     def _on_toggle(self, *_args) -> None:
+        # 5000 V 放宽（4.2.1-1 第2款）只适用于有效接地
+        self.chk_gpr.setEnabled(self.gt_combo.currentText() == "有效接地")
         deep = self.chk_deep.isChecked()
         self.chk_physical.setEnabled(deep)
         self.h2_spin.setEnabled(deep)
@@ -470,10 +474,17 @@ class GroundingDesignPage(QWidget):
         self.ig_spin.blockSignals(True)
         self.ig_spin.setValue(ig)
         self.ig_spin.blockSignals(False)
-        self.grounding_type = str(data.get("grounding_type", "有效接地") or "有效接地")
-        self.gt_lbl.setText(self.grounding_type)
+        gt = str(data.get("grounding_type", "有效接地") or "有效接地")
+        if gt not in ("有效接地", "非有效接地"):
+            gt = "有效接地"
+        idx = self.gt_combo.findText(gt)
+        if idx >= 0:
+            self.gt_combo.blockSignals(True)
+            self.gt_combo.setCurrentIndex(idx)
+            self.gt_combo.blockSignals(False)
+        self._on_toggle()
         self.ig_src.setText("I_G %.4f kA · %s · 导出时间 %s"
-                            % (ig, self.grounding_type,
+                            % (ig, gt,
                                data.get("calc_time", data.get("saved_at", "—"))))
         self._queue()
 
@@ -507,7 +518,7 @@ class GroundingDesignPage(QWidget):
     # ------------------------------------------------------------------
     def _do_compute(self) -> None:
         ig = self.ig_spin.value()
-        gt = self.grounding_type or "有效接地"
+        gt = self.gt_combo.currentText()
         L = self.len_spin.value()
         W = self.wid_spin.value()
         rho = self.rho_spin.value()
@@ -517,7 +528,8 @@ class GroundingDesignPage(QWidget):
         years = self.years_spin.value()
 
         uw = self.uw_spin.value()
-        gpr_limit = (gd.GPR_LIMIT_RAISED_V if self.chk_gpr.isChecked()
+        gpr_limit = ((gd.GPR_LIMIT_RAISED_V if self.chk_gpr.isChecked()
+                      else gd.GPR_LIMIT_DEFAULT_V) if gt == "有效接地"
                      else gd.GPR_LIMIT_DEFAULT_V)
         # 允许值就是 2000/I_G 或 5000/I_G —— 低压反击不控制它
         allowed = gd.allowed_resistance(ig, gt, gpr_limit)
@@ -582,7 +594,7 @@ class GroundingDesignPage(QWidget):
         gpr_v = ig * 1000.0 * final
         withstand_v = uw
         lv = gd.low_voltage_backflash(gpr_v, withstand_v)
-        lv_needed = gpr_v > gd.GPR_LIMIT_DEFAULT_V
+        lv_needed = (gt == "有效接地") and gpr_v > gd.GPR_LIMIT_DEFAULT_V
         lv_ok = (not lv_needed) or lv.passed
         r_ok = final <= allowed
         ok = r_ok and lv_ok
@@ -665,16 +677,21 @@ class GroundingDesignPage(QWidget):
         if target < allowed - 1e-12:
             rows.append("低压反击约束：GPR 须 ≤ 耐受/1.4 = %.0f V → R 还要继续降到 ≤ %.6f Ω"
                         % (uw / gd.LV_BACKFLASH_MARGIN, target))
-        rows.append("地电位升高 I_G·R = <b>%.1f V</b>（限值 %g V%s）"
-                    % (gpr_v, gpr_limit,
-                       "，4.2.1-1 第2款放宽" if self.chk_gpr.isChecked() else ""))
+        if gt == "有效接地":
+            rows.append("地电位升高 I_G·R = <b>%.1f V</b>（限值 %g V%s）"
+                        % (gpr_v, gpr_limit,
+                           "，4.2.1-1 第2款放宽" if self.chk_gpr.isChecked() else ""))
+        else:
+            rows.append("地电位升高 I_G·R = <b>%.1f V</b>（非有效接地）" % gpr_v)
         if lv_needed:
             rows.append("低压反击（4.3.3-4-1）：0.4 kV 绕组 1 min 耐受 %.0f V vs "
                         "1.4×GPR = %.0f V → %s（%.2f×）"
                         % (withstand_v, lv.required_v,
                            "✓" if lv.passed else "✗", lv.ratio))
-        else:
+        elif gt == "有效接地":
             rows.append("地电位升高 ≤ 2000 V，不需按 4.3.3 校核")
+        else:
+            rows.append("非有效接地：不适用 4.3.3 的低压反击校核")
         self.detail.setText("<br>".join(rows))
 
         # 接触 / 跨步
