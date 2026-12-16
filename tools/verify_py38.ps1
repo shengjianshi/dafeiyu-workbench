@@ -6,7 +6,8 @@
 # 说明：
 #   - 虚拟环境默认放 C:\Temp\py38venv（**必须是 ASCII 路径**，
 #     放在含中文的目录下 Qt 会找不到 platform plugin，报 "Could not find the Qt platform plugin windows"）
-#   - 依次做四件事：语法编译 → insulation 测试 → clearance 测试 → Qt 冒烟（出图）
+#   - 依次做：语法编译 → 三个计算模块测试 → 顶部公共测试（含转图工具单元测试）→ Qt 冒烟（出图）
+#   - 转图工具的“真 Visio / 真 LibreOffice”集成测试默认跳过（需要额外软件），见 docs/visio-converter.md
 
 param(
     [string]$Venv = 'C:\Temp\py38venv'
@@ -28,27 +29,31 @@ if (-not (Test-Path $vp)) {
 }
 & $vp -c "import sys; from PyQt5.QtCore import QT_VERSION_STR; print('  Python', sys.version.split()[0], '| Qt', QT_VERSION_STR)"
 
-Step "1/5 全仓库语法编译（3.8 语法）"
+Step "1/6 全仓库语法编译（3.8 语法）"
 & $vp -m compileall -q $repo
 if ($LASTEXITCODE -ne 0) { $fail = 1; Write-Host "  编译失败" -ForegroundColor Red } else { Write-Host "  OK" -ForegroundColor Green }
 
 Push-Location $repo
 try {
-    Step "2/5 insulation_calc 测试"
+    Step "2/6 insulation_calc 测试"
     & $vp -m pytest -q insulation_calc/tests
     if ($LASTEXITCODE -ne 0) { $fail = 1 }
 
-    Step "3/5 clearance_calc 测试"
+    Step "3/6 clearance_calc 测试"
     & $vp -m pytest -q clearance_calc/tests
     if ($LASTEXITCODE -ne 0) { $fail = 1 }
 
-    Step "4/5 grounding_calc 测试"
+    Step "4/6 grounding_calc 测试"
     & $vp -m pytest -q grounding_calc/tests
+    if ($LASTEXITCODE -ne 0) { $fail = 1 }
+
+    Step "5/6 顶部公共测试 + 转图工具单元测试"
+    & $vp -m pytest -q tests -p no:cacheprovider
     if ($LASTEXITCODE -ne 0) { $fail = 1 }
 }
 finally { Pop-Location }
 
-Step "5/5 Qt 冒烟：QGuiApplication + 出 PNG"
+Step "6/6 Qt 冒烟：QGuiApplication + 出 PNG"
 $tmp = Join-Path $env:TEMP "py38_smoke.png"
 $code = @'
 import sys
