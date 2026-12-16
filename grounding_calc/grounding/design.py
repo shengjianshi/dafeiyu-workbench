@@ -392,6 +392,27 @@ def vertical_electrodes(
 
 
 # --------------------------------------------------------------------------- #
+# 3b-2) 离子接地极方案（主人 2026-12-16 晚新加的方法）
+# --------------------------------------------------------------------------- #
+#: 把垂直接地极的土壤电阻率按 10 Ω·m 算；其余（交点布置、85% 填充、3 m、φ17.3、η 表）
+#: 和方法一完全相同。
+ION_RHO_OHM = 10.0
+
+
+def ion_vertical_electrodes(
+    layout: GridLayout,
+    r_horizontal: float,
+    fill: float = DEFAULT_FILL,
+    length_m: float = ROD_LENGTH_M,
+    diameter_mm: float = ROD_DIAMETER_MM,
+    eta: Optional[float] = None,
+) -> VerticalResult:
+    """离子接地极方案：把垂直接地极的 ρ 按 10 Ω·m 算（其余同方法一）。"""
+    return vertical_electrodes(layout, ION_RHO_OHM, r_horizontal,
+                               fill, length_m, diameter_mm, eta)
+
+
+# --------------------------------------------------------------------------- #
 # 3c) 方法二：深钻接地极（双层土壤，附录 A.0.5）
 # --------------------------------------------------------------------------- #
 #: 深钻接地极（主人 2026-12-16 晚定）：井径 0.20 m；A.0.5 的 d 用内部接地极直径 0.05 m
@@ -729,12 +750,15 @@ def evaluate(
     rod_length_m: float = ROD_LENGTH_M,
     rod_diameter_mm: float = ROD_DIAMETER_MM,
     eta: Optional[float] = None,
+    ionic: bool = False,
 ) -> DesignResult:
     """完整链路：允许值 → 热稳定截面 → 选扁钢 → 布网 → A.0.3 → 垂直接地极 → 比大小。
 
     with_rods=False 只看水平网（A.0.3 的 R_n）；默认 True 就把 3 m 钢棒按
     填充率加到全站每个交点，再与水平网合成（5.1.9）。η 不传就按表 F.0.4
     查根数档（超 6 根 → 0.65）。
+
+    ionic=True → **离子接地极方案**：垂直接地极的 ρ 按 10 Ω·m 算（其余同方法一）。
     """
     allowed = allowed_resistance(ig_ka, grounding_type)
     secs = min_sections(ig_ka, t_e_s)
@@ -743,8 +767,9 @@ def evaluate(
     grid = resistance_a03(layout, rho, h_m, bar.width_mm, season)
     vertical = None
     if with_rods:
+        rho_vertical = ION_RHO_OHM if ionic else grid.rho_design
         vertical = vertical_electrodes(
-            layout, grid.rho_design, grid.R_n,
+            layout, rho_vertical, grid.R_n,
             fill, rod_length_m, rod_diameter_mm, eta,
         )
     return DesignResult(allowed, secs, bar, layout, grid, vertical)

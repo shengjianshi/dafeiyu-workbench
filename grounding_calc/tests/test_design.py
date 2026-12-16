@@ -345,3 +345,25 @@ def test_physical_well_options_best_is_5_wells_and_passes():
     assert best.R_total / design.allowed_resistance(IG) == pytest.approx(0.7023, rel=1e-3)
     # physical 时井的两层参数被当成 10/10
     assert best.rho1 == 10.0 and best.rho2 == 10.0 and best.rho_a == 10.0
+# ----------------------------- 离子接地极方案 ------------------------------- #
+def test_ion_vertical_electrodes_use_rho_10():
+    g = design.grid_layout(150, 100)
+    res = design.evaluate(IG, "有效接地", 1.0, 40, 150, 100, 100, 1.0, 0.8, ionic=True)
+    v = res.vertical
+    assert v.R_rod == pytest.approx(3.307825, rel=1e-6)     # 33.0782 / 10
+    assert v.R_vertical == pytest.approx(0.008797, rel=1e-4)
+    assert v.eta == 0.65
+    assert v.R_parallel == pytest.approx(0.008586, rel=1e-4)
+    assert v.R_total == pytest.approx(0.013209, rel=1e-4)
+    assert res.passed is True
+    assert res.ratio == pytest.approx(0.1494, rel=1e-3)
+    # 不改其它参数：普通垂直接地极还是 1.228 倍
+    normal = design.evaluate(IG, "有效接地", 1.0, 40, 150, 100, 100, 1.0, 0.8)
+    assert normal.ratio == pytest.approx(1.2282, rel=1e-3)
+
+
+def test_ion_vertical_electrodes_helper():
+    g = design.grid_layout(150, 100)
+    v = design.ion_vertical_electrodes(g, 0.35667239)
+    assert v.count == 376
+    assert v.R_rod == pytest.approx(33.078247 / 10.0, rel=1e-6)
