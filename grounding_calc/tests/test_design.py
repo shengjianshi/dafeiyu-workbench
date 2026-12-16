@@ -413,3 +413,15 @@ def test_low_voltage_backflash_433():
     assert ok.required_v == pytest.approx(2800.0)
     assert ok.passed is True
     assert ok.ratio == pytest.approx(2800.0 / 3000.0)
+
+def test_effective_gpr_cap_accounts_for_lv_withstand():
+    # 不提高：2000
+    assert design.effective_gpr_cap(2000.0, 3000.0) == pytest.approx(2000.0)
+    # 放宽 5000 + 耐受 3000 → GPR 上限 = 3000/1.4 = 2142.857 V
+    assert design.effective_gpr_cap(5000.0, 3000.0) == pytest.approx(3000.0 / 1.4)
+    # 耐受 4000 → 4000/1.4 = 2857.14
+    assert design.effective_gpr_cap(5000.0, 4000.0) == pytest.approx(4000.0 / 1.4)
+    # 耐受非常大 → 回到 5000
+    assert design.effective_gpr_cap(5000.0, 20000.0) == pytest.approx(5000.0)
+    # 耐受小到 /1.4 < 2000 → 只能 2000
+    assert design.effective_gpr_cap(5000.0, 2000.0) == pytest.approx(2000.0)

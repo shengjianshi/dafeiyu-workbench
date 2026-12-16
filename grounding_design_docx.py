@@ -74,8 +74,11 @@ def build_design_book(d: dict, path: str) -> str:
     else:
         parts.append(plain_line("非有效接地（过渡口径）：R ≤ 4 Ω —— 本算例允许 %.3f Ω" % allowed))
     if d.get("gpr_limit", 2000.0) >= 5000.0:
-        parts.append(plain_line("按 4.2.1-1 第2款：符合 4.3.3 条时，接地网地电位升高可提高至 5 kV "
-                                "→ 允许 R = 5000/I_G = %.6f Ω" % allowed))
+        cap = d.get("gpr_cap", d.get("gpr_limit", 2000.0))
+        parts.append(plain_line("按 4.2.1-1 第2款：符合 4.3.3 条时，接地网地电位升高可提高至 5 kV。"))
+        parts.append(plain_line("计入 4.3.3-4-1) 低压反击（0.4 kV 绕组耐受 %.0f V）后，"
+                                "地电位升高限值 = %g V → 允许 R = %g/I_G = %.6f Ω"
+                                % (d.get("withstand_v", 0.0), cap, cap, allowed)))
 
     # ------------------------------------------------------------------ 三
     parts.append(heading("三、接地导体热稳定截面（附录 E.0.1）与腐蚀", 2))
@@ -198,7 +201,8 @@ def build_design_book(d: dict, path: str) -> str:
     # ------------------------------------------------------------------ 九
     parts.append(heading("九、地电位升高与低压反击（4.3.3）", 2))
     parts.append(plain_line("地电位升高 U_GPR = I_G·R = %.1f V（限值 %g V）"
-                            % (d.get("gpr_v", 0.0), d.get("gpr_limit", 2000.0))))
+                            % (d.get("gpr_v", 0.0),
+                               d.get("gpr_cap", d.get("gpr_limit", 2000.0)))))
     if d.get("lv_needed"):
         lv = d.get("lv")
         parts.append(plain_line("0.4 kV 绕组短时(1min)交流耐受电压 = %.0f V；应 ≥ 1.4×U_GPR = %.0f V"

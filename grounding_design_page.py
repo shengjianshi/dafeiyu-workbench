@@ -23,8 +23,8 @@ from typing import Optional
 from PyQt5.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QColor, QPainter, QPen
 from PyQt5.QtWidgets import (
-    QCheckBox, QDoubleSpinBox, QFrame, QHBoxLayout, QLabel, QMessageBox,
-    QPushButton, QScrollArea, QVBoxLayout, QWidget,
+    QCheckBox, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
+    QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
 from grounding import design as gd
@@ -189,6 +189,20 @@ class GroundingDesignPage(QWidget):
         sub = QLabel("GB/T 50065-2011 · 允许值 · 地网 · 降阻措施 · 接触/跨步")
         sub.setObjectName("panelSub")
         sub.setContentsMargins(0, 7, 0, 0)
+        self.chk_gpr = QCheckBox("提高地电位到 5000 V")
+        self.chk_gpr.setToolTip("4.2.1-1 第2款：符合 4.3.3 条时，接地网地电位升高可提高至 5 kV")
+        uw_lab = QLabel("0.4kV 耐压")
+        uw_lab.setObjectName("gField")
+        self.uw_spin = self._spin(100, 50000, 3000, " V", 0)
+        self.uw_spin.setToolTip("站用变 0.4 kV 绕组短时(1min)交流耐受电压（4.3.3-4-1）")
+        self.read_ig_btn = QPushButton("从入地电流读取")
+        self.read_ig_btn.setObjectName("gTool")
+        self.read_ig_btn.setCursor(Qt.PointingHandCursor)
+        self.read_ig_btn.clicked.connect(lambda: self._load_ig())
+        self.export_btn = QPushButton("导出计算书")
+        self.export_btn.setObjectName("gTool")
+        self.export_btn.setCursor(Qt.PointingHandCursor)
+        self.export_btn.clicked.connect(self._export_book)
         back = QPushButton("退出")
         back.setObjectName("backBtn")
         back.setFixedSize(86, 32)
@@ -197,8 +211,16 @@ class GroundingDesignPage(QWidget):
         head.addWidget(title)
         head.addWidget(sub)
         head.addStretch(1)
+        head.addWidget(self.chk_gpr)
+        head.addWidget(uw_lab)
+        head.addWidget(self.uw_spin)
+        head.addWidget(self.read_ig_btn)
+        head.addWidget(self.export_btn)
         head.addWidget(back)
         root.addLayout(head)
+
+        self.uw_spin.valueChanged.connect(self._queue)
+        self.chk_gpr.stateChanged.connect(self._on_toggle)
 
         body = QHBoxLayout()
         body.setSpacing(12)
@@ -238,21 +260,6 @@ class GroundingDesignPage(QWidget):
         self.ig_src.setWordWrap(True)
         lay.addWidget(self.ig_src)
 
-        btns = QHBoxLayout()
-        btns.setSpacing(8)
-        self.read_ig_btn = QPushButton("从入地电流读取")
-        self.read_ig_btn.setObjectName("gTool")
-        self.read_ig_btn.setCursor(Qt.PointingHandCursor)
-        self.read_ig_btn.clicked.connect(lambda: self._load_ig())
-        self.export_btn = QPushButton("导出计算书")
-        self.export_btn.setObjectName("gTool")
-        self.export_btn.setCursor(Qt.PointingHandCursor)
-        self.export_btn.clicked.connect(self._export_book)
-        btns.addWidget(self.read_ig_btn)
-        btns.addWidget(self.export_btn)
-        btns.addStretch(1)
-        lay.addLayout(btns)
-
         lay.addWidget(self._section("站址与土壤"))
         self.len_spin = self._spin(10, 2000, 150, " m", 1)
         self.wid_spin = self._spin(10, 2000, 100, " m", 1)
@@ -270,14 +277,6 @@ class GroundingDesignPage(QWidget):
         self.years_spin = self._spin(1, 100, 40, " a", 0)
         lay.addLayout(self._row("短路时间 t_e", self.te_spin))
         lay.addLayout(self._row("设计年限", self.years_spin))
-
-        lay.addWidget(self._section("地电位升高 / 低压反击"))
-        self.chk_gpr = QCheckBox("按 4.3.3 放宽：地电位升高限值 5000 V")
-        self.chk_gpr.setToolTip("4.2.1-1 第2款：符合 4.3.3 条时，接地网地电位升高可提高至 5 kV")
-        self.uw_spin = self._spin(100, 50000, 3000, " V", 0)
-        self.uw_spin.setToolTip("站用变 0.4 kV 绕组短时(1min)交流耐受电压（4.3.3-4-1）")
-        lay.addWidget(self.chk_gpr)
-        lay.addLayout(self._row("0.4kV 绕组 1min 耐受", self.uw_spin))
 
         lay.addWidget(self._section("降阻措施（可多选）"))
         self.chk_deep = QCheckBox("深井接地极（方法二）")
@@ -314,9 +313,8 @@ class GroundingDesignPage(QWidget):
         for w in (self.ig_spin, self.len_spin, self.wid_spin, self.rho_spin,
                   self.season_spin, self.h_spin, self.te_spin, self.years_spin,
                   self.h2_spin, self.rho2_spin, self.rnear_spin,
-                  self.ion_rate_spin, self.uw_spin):
+                  self.ion_rate_spin):
             w.valueChanged.connect(self._queue)
-        self.chk_gpr.stateChanged.connect(self._on_toggle)
         self.chk_deep.stateChanged.connect(self._on_toggle)
         self.chk_physical.stateChanged.connect(self._on_toggle)
         self.chk_near.stateChanged.connect(self._on_toggle)
@@ -346,15 +344,26 @@ class GroundingDesignPage(QWidget):
         self.verdict.setWordWrap(True)
         lay.addWidget(self.verdict)
 
-        bigrow = QHBoxLayout()
-        self.big = QLabel("—")
-        self.big.setObjectName("gBig")
-        self.big_unit = QLabel("Ω")
-        self.big_unit.setObjectName("gBigUnit")
-        bigrow.addWidget(self.big)
-        bigrow.addWidget(self.big_unit)
-        bigrow.addStretch(1)
-        lay.addLayout(bigrow)
+        sg = QGridLayout()
+        sg.setHorizontalSpacing(26)
+        sg.setVerticalSpacing(4)
+        box, self.v_mat = self._stat("用的材料")
+        sg.addWidget(box, 0, 0)
+        box, self.v_allow = self._stat("电阻允许值")
+        sg.addWidget(box, 0, 1)
+        box, self.v_actual = self._stat("电阻实际值")
+        sg.addWidget(box, 0, 2)
+        box, self.v_ut_allow = self._stat("接触电势允许值")
+        sg.addWidget(box, 0, 3)
+        box, self.v_ut = self._stat("接触电势实际值")
+        sg.addWidget(box, 1, 0)
+        box, self.v_us_allow = self._stat("跨步电压允许值")
+        sg.addWidget(box, 1, 1)
+        box, self.v_us = self._stat("跨步电压实际值")
+        sg.addWidget(box, 1, 2)
+        box, self.v_gpr = self._stat("地电位升高")
+        sg.addWidget(box, 1, 3)
+        lay.addLayout(sg)
 
         self.sub_allow = QLabel("")
         self.sub_allow.setObjectName("gFormula")
@@ -396,6 +405,21 @@ class GroundingDesignPage(QWidget):
         lab = QLabel(text)
         lab.setObjectName("gSection")
         return lab
+
+    def _stat(self, title: str):
+        """大号结果格：小标题 + 大数值。返回 (widget, value_label)。"""
+        box = QWidget()
+        v = QVBoxLayout(box)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(0)
+        t = QLabel(title)
+        t.setObjectName("gField")
+        val = QLabel("—")
+        val.setObjectName("gStatVal")
+        val.setStyleSheet("font-size: 16pt; font-weight: 700; color: #006E6B;")
+        v.addWidget(t)
+        v.addWidget(val)
+        return box, val
 
     def _row(self, label: str, widget: QWidget) -> QHBoxLayout:
         row = QHBoxLayout()
@@ -462,7 +486,9 @@ class GroundingDesignPage(QWidget):
             self.verdict.setObjectName("gBanner")
             self._repolish(self.verdict)
             self.verdict.setText("算不了：%s" % exc)
-            self.big.setText("—")
+            for lab in (self.v_mat, self.v_allow, self.v_actual, self.v_ut_allow,
+                        self.v_ut, self.v_us_allow, self.v_us, self.v_gpr):
+                lab.setText("—")
             self.detail.setText("")
             self.touch_lbl.setText("")
             self.hint.setText("")
@@ -490,9 +516,16 @@ class GroundingDesignPage(QWidget):
         te = self.te_spin.value()
         years = self.years_spin.value()
 
+        uw = self.uw_spin.value()
         gpr_limit = (gd.GPR_LIMIT_RAISED_V if self.chk_gpr.isChecked()
                      else gd.GPR_LIMIT_DEFAULT_V)
-        allowed = gd.allowed_resistance(ig, gt, gpr_limit)
+        if gt == "有效接地":
+            # 5000 V 放宽时，还要受 4.3.3-4-1) 低压反击（耐受 ≥ 1.4×GPR）约束
+            gpr_cap = gd.effective_gpr_cap(gpr_limit, uw)
+            allowed = gpr_cap / (ig * 1000.0)
+        else:
+            gpr_cap = gpr_limit
+            allowed = gd.allowed_resistance(ig, gt, gpr_limit)
         secs = gd.min_sections(ig, te)
         bar = gd.select_flat_bar(secs.grid_mm2, years)
         layout = gd.grid_layout(L, W)
@@ -547,7 +580,7 @@ class GroundingDesignPage(QWidget):
 
         # ── 地电位升高 + 低压反击（4.3.3-4-1） ─────────────────────────
         gpr_v = ig * 1000.0 * final
-        withstand_v = self.uw_spin.value()
+        withstand_v = uw
         lv = gd.low_voltage_backflash(gpr_v, withstand_v)
         lv_needed = gpr_v > gd.GPR_LIMIT_DEFAULT_V
         lv_ok = (not lv_needed) or lv.passed
@@ -574,17 +607,24 @@ class GroundingDesignPage(QWidget):
             rho2_in=rho2_in, h2_in=h2_in,
             near=near, rnear=self.rnear_spin.value(),
             ins=ins, rho_s=rho_s, h_s=h_s, ts=ts,
-            final=final, ok=ok, gpr_limit=gpr_limit, gpr_v=gpr_v,
-            withstand_v=withstand_v, lv=lv, lv_needed=lv_needed, lv_ok=lv_ok,
-            r_ok=r_ok,
+            final=final, ok=ok, gpr_limit=gpr_limit, gpr_cap=gpr_cap,
+            gpr_v=gpr_v, withstand_v=withstand_v, lv=lv,
+            lv_needed=lv_needed, lv_ok=lv_ok, r_ok=r_ok,
         )
 
         # ── 界面 ────────────────────────────────────────────────────────
-        self.big.setText("%.6f" % final)
+        self.v_mat.setText(bar.label)
+        self.v_allow.setText("%.6f Ω" % allowed)
+        self.v_actual.setText("%.6f Ω" % final)
+        self.v_ut_allow.setText("%.2f V" % ts.U_t_allow)
+        self.v_ut.setText("%.2f V" % ts.U_m)
+        self.v_us_allow.setText("%.2f V" % ts.U_s_allow)
+        self.v_us.setText("%.2f V" % ts.U_s)
+        self.v_gpr.setText("%.0f V" % gpr_v)
         self.sub_allow.setText(
             "允许 %.6f Ω（%s · %s） · 最终 ÷ 允许 = %.4f×"
             % (allowed, gt,
-               ("%g/I_G" % gpr_limit) if gt == "有效接地" else "4 Ω",
+               ("地电位限值 %g V ÷ I_G" % gpr_cap) if gt == "有效接地" else "4 Ω",
                final / allowed))
         if not r_ok:
             vtxt = ("不合格 ✗ 最终接地电阻 %.6f Ω ＞ 允许 %.6f Ω（%.3f×）"
@@ -621,7 +661,7 @@ class GroundingDesignPage(QWidget):
             rows.append("就近光伏地网 %.2f Ω（%d 根）并联 → <b>%.6f Ω</b>"
                         % (near.R_near, near.conductors, near.R_total))
         rows.append("地电位升高 I_G·R = <b>%.1f V</b>（限值 %g V%s）"
-                    % (gpr_v, gpr_limit,
+                    % (gpr_v, gpr_cap,
                        "，4.2.1-1 第2款放宽" if self.chk_gpr.isChecked() else ""))
         if lv_needed:
             rows.append("低压反击（4.3.3-4-1）：0.4 kV 绕组 1 min 耐受 %.0f V vs "
@@ -635,17 +675,14 @@ class GroundingDesignPage(QWidget):
         # 接触 / 跨步
         t_ok = ts.touch_passed and ts.step_passed
         t_html = (
-            "<b>接触/跨步电位差</b>（附录 D · 4.2.2）<br>"
-            "U_m 接触 = %.2f V ｜ 允许 %.2f V → %.3f× %s<br>"
-            "U_s 跨步 = %.2f V ｜ 允许 %.2f V → %.3f× %s<br>"
-            "<span style='color:#8FAFAC'>n=%.3f · K_m=%.4f · K_s=%.4f · K_i=%.4f · "
-            "C_s=%.4f · ρ_s=%.0f%s</span>"
-        ) % (ts.U_m, ts.U_t_allow, ts.touch_ratio,
-             "✓" if ts.touch_passed else "✗",
-             ts.U_s, ts.U_s_allow, ts.step_ratio,
-             "✓" if ts.step_passed else "✗",
-             ts.n, ts.K_m, ts.K_s, ts.K_i, ts.cs, ts.rho_s,
-             (" ｜ h_s=%.2f m" % ts.h_s) if ts.h_s else "")
+            "<span style='color:#8FAFAC'>附录 D：n=%.3f · K_m=%.4f · K_s=%.4f · "
+            "K_i=%.4f · K_h=%.4f · L_M=%.1f m · L_s=%.1f m · "
+            "C_s=%.4f · ρ_s=%.0f%s · 接触 %.3f× %s · 跨步 %.3f× %s</span>"
+        ) % (ts.n, ts.K_m, ts.K_s, ts.K_i, ts.K_h, ts.L_M, ts.L_s,
+             ts.cs, ts.rho_s,
+             (" ｜ h_s=%.2f m" % ts.h_s) if ts.h_s else "",
+             ts.touch_ratio, "✓" if ts.touch_passed else "✗",
+             ts.step_ratio, "✓" if ts.step_passed else "✗")
         self.touch_lbl.setText(t_html)
 
         notes = []

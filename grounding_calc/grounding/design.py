@@ -164,6 +164,25 @@ def low_voltage_backflash(
                            required_v=required)
 
 
+def effective_gpr_cap(
+    gpr_limit_v: float,
+    withstand_v: float,
+    margin: float = LV_BACKFLASH_MARGIN,
+) -> float:
+    """把 4.3.3-4-1) 的 0.4 kV 绕组耐受电压折成「可用的地电位升高限值」。
+
+    - GPR ≤ 2000 V 不触发 4.3.3；
+    - GPR > 2000 V 须满足 耐受 ≥ margin × GPR（margin=1.4）
+    → 可用上限：若 耐受/margin ≤ 2000 就只能取 2000；否则 min(gpr_limit_v, 耐受/margin)
+    """
+    if gpr_limit_v <= 0 or withstand_v <= 0 or margin <= 0:
+        raise ValueError("参数必须大于 0")
+    lv_cap = withstand_v / margin
+    if lv_cap <= GPR_LIMIT_DEFAULT_V:
+        return min(gpr_limit_v, GPR_LIMIT_DEFAULT_V)
+    return min(gpr_limit_v, lv_cap)
+
+
 # --------------------------------------------------------------------------- #
 # 2) 导体选型
 # --------------------------------------------------------------------------- #
