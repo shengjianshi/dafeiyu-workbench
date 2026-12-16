@@ -276,3 +276,34 @@ def test_deep_well_system_ratio_still_fails():
     allowed = design.allowed_resistance(IG)
     assert s.R_total > allowed
     assert s.R_total / allowed == pytest.approx(1.2817, rel=1e-3)
+def test_utilization_eta_single_well_is_one():
+    # 表 F.0.4 从 2 根起；1 根没有相互屏蔽 → 1.0
+    assert design.utilization_eta(1) == 1.0
+
+
+def test_deep_well_options_sweep_1_to_5_and_pick_best():
+    g = design.grid_layout(150, 100)
+    rm = 0.10856652621783798
+    opts = design.deep_well_options(g, 100.0, 30.0, 10.0, rm)
+    assert [o.count for o in opts] == [1, 2, 3, 4, 5]
+    assert [o.eta for o in opts] == [1.0, 0.80, 0.70, 0.70, 0.65]
+    expect = [0.099162, 0.114071, 0.120741, 0.112439, 0.113298]
+    for o, e in zip(opts, expect):
+        assert o.R_total == pytest.approx(e, rel=1e-4)
+    best = design.best_deep_well(g, 100.0, 30.0, 10.0, rm)
+    assert best.count == 1
+    assert best.eta == 1.0
+    assert best.R_total == pytest.approx(0.099162, rel=1e-4)
+    # 最好的也比允许值 0.088397 大 → 还是不合格
+    assert best.R_total > design.allowed_resistance(IG)
+    assert best.R_total / design.allowed_resistance(IG) == pytest.approx(1.1218, rel=1e-3)
+
+
+def test_deep_well_count_subset_uses_first_n_positions():
+    g = design.grid_layout(150, 100)
+    s = design.deep_well_system(g, 100.0, 30.0, 10.0, 0.10856652621783798, count=2)
+    assert s.count == 2
+    assert s.positions == ((0.0, 0.0), (150.0, 0.0))
+    assert s.eta == 0.80
+    with pytest.raises(ValueError):
+        design.deep_well_system(g, 100.0, 30.0, 10.0, 0.1, count=6)

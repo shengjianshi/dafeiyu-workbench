@@ -74,15 +74,16 @@ from .design import (  # noqa: F401
     A03Result, DesignResult, DeepWellResistance, DeepWellSystem, FlatBar,
     GridLayout, Sections, VerticalResult,
     allowed_resistance, corrosion_loss, deep_well_depth, deep_well_resistance,
-    deep_well_system, evaluate, grid_layout, min_sections, place_deep_wells,
-    resistance_a03, select_flat_bar, vertical_electrodes,
-    vertical_rod_resistance, FLAT_BARS,
+    deep_well_system, deep_well_options, best_deep_well, evaluate, grid_layout,
+    min_sections, place_deep_wells, resistance_a03, select_flat_bar,
+    vertical_electrodes, vertical_rod_resistance, FLAT_BARS,
 )
 __all__ += [
     'allowed_resistance', 'min_sections', 'corrosion_loss', 'select_flat_bar',
     'grid_layout', 'resistance_a03', 'evaluate',
     'vertical_rod_resistance', 'vertical_electrodes',
     'deep_well_depth', 'deep_well_resistance', 'place_deep_wells', 'deep_well_system',
+    'deep_well_options', 'best_deep_well',
     'Sections', 'FlatBar', 'GridLayout', 'A03Result', 'DesignResult',
     'VerticalResult', 'DeepWellResistance', 'DeepWellSystem', 'FLAT_BARS',
 ]

@@ -83,9 +83,12 @@ def utilization_eta(count: int) -> float:
     """表 F.0.4 的 η_i（以水平接地极连接的垂直接地极，取每档较小值）。
 
     n=2 → 0.80，n=3 → 0.70，n=4 → 0.70，n=6 → 0.65；超过 6 根 → 0.65。
+    **n=1：单根没有相互屏蔽 → 取 1.0**（表里从 2 根起，1 根本身没有这一档）。
     """
     if count <= 0:
         raise ValueError("根数必须大于 0")
+    if count == 1:
+        return 1.0
     for k, v in ETA_BY_COUNT:
         if count <= k:
             return v
@@ -521,12 +524,15 @@ def deep_well_system(
     diameter_m: float = DEEP_WELL_DIAMETER_M,
     depth_m: Optional[float] = None,
     eta: Optional[float] = None,
+    count: Optional[int] = None,
 ) -> DeepWellSystem:
     """方法二：深井接地极（A.0.5）与主网并联 —— 按 5.1.9 式。
 
     - 井深默认按短边算：`deep_well_depth(min(长, 宽))`
     - 井位：`place_deep_wells`（四角优先、井距 ≥ 2×井深、落交点）
-    - n 口井：η 不传就按表 F.0.4 查（n=5 → 6 根那一档 → 0.65）
+    - count：只用井位序列里的**前 count 口**（默认全放）。
+      主人定的比选：n = 1..N 逐个算（见 `deep_well_options`），挑 R_total 最小的
+    - n 口井：η 不传就按表 F.0.4 查（n=1 → 1.0；n=5 → 6 根档 → 0.65）
     - 合成（主人确认按 5.1.9 的走法，η 打在并联之后）：
 
           R = [ (R_well/n)·R_main / ((R_well/n) + R_main) ] × 1/η
@@ -538,8 +544,14 @@ def deep_well_system(
     if depth_m is None:
         depth_m = deep_well_depth(min(layout.length_m, layout.width_m))
 
-    positions = place_deep_wells(layout, depth_m)
-    count = len(positions)
+    all_positions = place_deep_wells(layout, depth_m)
+    total = len(all_positions)
+    if count is None:
+        count = total
+    if not (1 <= count <= total):
+        raise ValueError("井数必须在 1..%d 之间" % total)
+    positions = all_positions[:count]
+
     res = deep_well_resistance(rho1, rho2, H_m, depth_m, diameter_m)
     if eta is None:
         eta = utilization_eta(count)
@@ -552,6 +564,43 @@ def deep_well_system(
         R_vertical=r_vertical, R_main=float(r_main),
         R_parallel=r_parallel, R_total=r_parallel / eta,
     )
+
+
+def deep_well_options(
+    layout: GridLayout,
+    rho1: float,
+    rho2: float,
+    H_m: float,
+    r_main: float,
+    diameter_m: float = DEEP_WELL_DIAMETER_M,
+    depth_m: Optional[float] = None,
+) -> Tuple[DeepWellSystem, ...]:
+    """主人定的比选：井数 n = 1,2,…,N（N=能放下的井数，150×100 时是 5）逐个算。
+
+    每一条都取井位序列的前 n 口；返回的元组按 n 升序，页面自己挑 R_total 最小。
+    """
+    if depth_m is None:
+        depth_m = deep_well_depth(min(layout.length_m, layout.width_m))
+    total = len(place_deep_wells(layout, depth_m))
+    return tuple(
+        deep_well_system(layout, rho1, rho2, H_m, r_main,
+                         diameter_m, depth_m, None, n)
+        for n in range(1, total + 1)
+    )
+
+
+def best_deep_well(
+    layout: GridLayout,
+    rho1: float,
+    rho2: float,
+    H_m: float,
+    r_main: float,
+    diameter_m: float = DEEP_WELL_DIAMETER_M,
+    depth_m: Optional[float] = None,
+) -> DeepWellSystem:
+    """1..N 逐个算完，取 R_total 最小的那条（并列取井数少的）。"""
+    return min(deep_well_options(layout, rho1, rho2, H_m, r_main, diameter_m, depth_m),
+               key=lambda s: (s.R_total, s.count))
 
 
 # --------------------------------------------------------------------------- #
