@@ -1,4 +1,4 @@
-﻿"""接地计算内核（GB/T 50065-2011）：入地电流 I_n → I_g → I_G → 允许接地电阻。"""
+"""接地计算内核（GB/T 50065-2011）：入地电流 I_n → I_g → I_G → 允许接地电阻。"""
 
 from .inflow import (  # noqa: F401
     LAYOUTS,
@@ -68,5 +68,16 @@ from .zero_network import (  # noqa: F401
 __all__ += [
     'PositiveSolveError', 'solve_positive', 'solve_positive_auto', 'trafo_branches',
     'theoretical_currents', 'ZeroSolveError', 'solve_zero_network',
+]
+
+from .design import (  # noqa: F401
+    A03Result, DesignResult, FlatBar, GridLayout, Sections,
+    allowed_resistance, corrosion_loss, evaluate, grid_layout,
+    min_sections, resistance_a03, select_flat_bar, FLAT_BARS,
+)
+__all__ += [
+    'allowed_resistance', 'min_sections', 'corrosion_loss', 'select_flat_bar',
+    'grid_layout', 'resistance_a03', 'evaluate',
+    'Sections', 'FlatBar', 'GridLayout', 'A03Result', 'DesignResult', 'FLAT_BARS',
 ]
 

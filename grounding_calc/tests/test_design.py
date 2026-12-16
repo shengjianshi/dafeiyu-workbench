@@ -1,0 +1,171 @@
+# -*- coding: utf-8 -*-
+"""接地设计内核测试：允许值 / 热稳定+腐蚀选型 / A.0.3 水平地网。
+
+基准算例（主人 2026-12-16 给的）：
+    I_G = 22.62526879253565 kA，有效接地，t_e = 1 s，设计年限 40 a
+    变电站 150 m × 100 m，ρ = 100 Ω·m，K季 = 1，埋深 h = 0.8 m
+
+手算：
+    R_allow = 2000 / 22625.26879253565 = 0.0883967 Ω
+    S_引 = 22625.2688/70 × 1 = 323.218 → 324 mm²
+    S_网 = ceil(0.75 × 324) = 243 mm²
+    ΔT = 0.065 × 40 = 2.6 mm
+    60×6 → 60×3.4 = 204 < 243；60×8 → 60×5.4 = 324 ≥ 243 → 选 60×8
+    地网：150/6=25 跨（s=6.0）→ 26 根；100/6→16 跨（s=6.25）→ 17 根
+          L = 26×100 + 17×150 = 5150 m，L₀ = 500 m，S = 15000 m²
+          d = 60/2 = 30 mm = 0.03 m
+          B = 1/(1+4.6·0.8/√15000) = 0.970829
+          α₁ = (3·ln(500/√15000) − 0.2)·√15000/500 = 0.984723
+          R_e = 0.213·100/√15000·(1+B) + 100/(2π·5150)·(ln(15000/(9·0.8·0.03)) − 5B)
+              = 0.359437 + 0.003110 ... → 见下方断言
+          R_n = α₁·R_e = 0.356672 Ω
+    比：0.356672 / 0.0883967 = 4.0349 倍 → 不合格
+"""
+
+import math
+
+import pytest
+
+from grounding import design
+
+
+IG = 22.62526879253565   # kA
+
+
+def test_allowed_effective():
+    assert design.allowed_resistance(IG, "有效接地") == pytest.approx(0.08839674, rel=1e-6)
+    assert design.allowed_resistance(IG) == pytest.approx(0.08839674, rel=1e-6)
+
+
+def test_allowed_ineffective_is_4_ohm_for_now():
+    assert design.allowed_resistance(IG, "非有效接地") == 4.0
+    assert design.allowed_resistance(1.0, "非有效接地") == 4.0
+
+
+def test_allowed_requires_positive_current():
+    with pytest.raises(ValueError):
+        design.allowed_resistance(0.0)
+
+
+def test_min_sections_round_up_and_75_percent():
+    s = design.min_sections(IG, 1.0)
+    assert (s.lead_mm2, s.grid_mm2) == (324, 243)
+    s = design.min_sections(IG, 0.5)
+    assert (s.lead_mm2, s.grid_mm2) == (229, 172)
+    s = design.min_sections(IG, 0.6)
+    assert (s.lead_mm2, s.grid_mm2) == (251, 189)
+
+
+def test_min_sections_invalid():
+    with pytest.raises(ValueError):
+        design.min_sections(IG, 0.0)
+    with pytest.raises(ValueError):
+        design.min_sections(0.0, 1.0)
+
+
+def test_corrosion_loss():
+    assert design.corrosion_loss(40) == pytest.approx(2.6)
+    assert design.corrosion_loss(0) == 0.0
+    assert design.corrosion_loss() == pytest.approx(design.CORROSION_RATE * 40)
+
+
+def test_flat_bar_series_is_given_table():
+    assert design.FLAT_BARS == (
+        (50.0, 4.0), (50.0, 6.0), (60.0, 6.0), (60.0, 8.0),
+        (80.0, 8.0), (80.0, 10.0), (100.0, 10.0), (125.0, 10.0),
+    )
+
+
+def test_select_flat_bar_243_picks_60x8():
+    bar = design.select_flat_bar(243, 40)
+    assert (bar.width_mm, bar.thick_mm) == (60.0, 8.0)
+    assert bar.area_mm2 == 480.0
+    assert bar.net_area_mm2 == pytest.approx(60.0 * (8.0 - 2.6))
+    assert bar.equiv_diameter_m == pytest.approx(0.03)
+    assert bar.label == "60×8"
+
+
+def test_select_flat_bar_172_skips_50x6_by_a_hair():
+    # 50×6 = 50×3.4 = 170 < 172，差 2 mm² 也要跳到 60×6
+    assert design.select_flat_bar(172, 40).label == "60×6"
+    # 170 正好的时候用 50×6
+    assert design.select_flat_bar(170, 40).label == "50×6"
+
+
+def test_select_flat_bar_none_big_enough_raises():
+    with pytest.raises(ValueError):
+        design.select_flat_bar(5000, 40)
+
+
+def test_select_flat_bar_corrosion_eats_thickness():
+    # 40 年损失 2.6mm 后 50×4 只剩 50×1.4 = 70
+    bar = design.select_flat_bar(70, 40)
+    assert bar.label == "50×4"
+
+
+def test_grid_layout_150x100():
+    g = design.grid_layout(150, 100)
+    assert g.nx == 25 and g.sx_m == 6.0
+    assert g.ny == 16 and g.sy_m == 6.25
+    assert g.area_m2 == 15000
+    assert g.perimeter_m == 500
+    assert g.conductor_long == 17      # 沿长边方向（每条 150m）: ny+1
+    assert g.conductor_short == 26     # 沿短边方向（每条 100m）: nx+1
+    assert g.total_length_m == pytest.approx(17 * 150 + 26 * 100)
+    assert g.total_length_m == 5150
+
+
+def test_spacing_short_side_boundary_splits_in_two():
+    # 11m：按 6m 分只有 1 跨 = 11m > 10 → 分两跨摊开（5.5m）
+    assert design._spans(11.0) == (2, 5.5)
+    assert design._spans(10.0) == (1, 10.0)
+    assert design._spans(12.0) == (2, 6.0)
+    assert design._spans(13.0) == (2, 6.5)
+
+
+def test_resistance_a03_base_50mm():
+    g = design.grid_layout(150, 100)
+    r = design.resistance_a03(g, rho=100, h_m=0.8, width_mm=50, season=1.0)
+    assert r.B == pytest.approx(0.9708294, rel=1e-6)
+    assert r.alpha == pytest.approx(0.9847233, rel=1e-6)
+    assert r.d_m == pytest.approx(0.025)
+    assert r.R_e == pytest.approx(0.36276914, rel=1e-6)
+    assert r.R_n == pytest.approx(0.35722722, rel=1e-6)
+
+
+def test_resistance_a03_60mm_matches_hand_calc():
+    g = design.grid_layout(150, 100)
+    r = design.resistance_a03(g, rho=100, h_m=0.8, width_mm=60, season=1.0)
+    # 手算 R_e：0.213·100/√15000·(1+0.970829) = 0.342750
+    #           100/(2π·5150)·(ln(15000/(9·0.8·0.03)) − 5·0.970829)
+    #         = 0.0030906·(11.3307 − 4.8541) = 0.020014
+    re = 0.213 * 100 / math.sqrt(15000) * (1 + 0.9708294165) \
+        + 100 / (2 * math.pi * 5150) * (math.log(15000 / (9 * 0.8 * 0.03)) - 5 * 0.9708294165)
+    assert r.R_e == pytest.approx(re, rel=1e-9)
+    assert r.R_n == pytest.approx(0.9847233 * re, rel=1e-6)
+    assert r.R_n == pytest.approx(0.35667239, rel=1e-6)
+
+
+def test_season_factor_scales_resistance_linearly():
+    g = design.grid_layout(150, 100)
+    a = design.resistance_a03(g, 100, 0.8, 60, season=1.0)
+    b = design.resistance_a03(g, 100, 0.8, 60, season=1.2)
+    assert b.rho_design == pytest.approx(120)
+    assert b.R_n / a.R_n == pytest.approx(1.2, rel=1e-12)
+
+
+def test_evaluate_end_to_end_fails_against_2000_over_IG():
+    res = design.evaluate(IG, "有效接地", 1.0, 40, 150, 100, 100, 1.0, 0.8)
+    assert res.allowed_ohm == pytest.approx(0.08839674, rel=1e-6)
+    assert res.sections.grid_mm2 == 243
+    assert res.bar.label == "60×8"
+    assert res.grid.R_n == pytest.approx(0.35667239, rel=1e-6)
+    assert res.passed is False
+    assert res.ratio == pytest.approx(4.0349, rel=1e-4)
+
+
+def test_evaluate_passes_in_low_resistivity_soil():
+    # ρ=20 时 0.356672×0.2 = 0.07133 < 0.08840
+    res = design.evaluate(IG, "有效接地", 1.0, 40, 150, 100, 20, 1.0, 0.8)
+    assert res.passed is True
+    assert res.grid.R_n == pytest.approx(0.071334, rel=1e-5)
