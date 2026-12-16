@@ -97,10 +97,12 @@ __all__ += [
 from .touch_step import (  # noqa: F401
     TouchStepAllowable, TouchStepResult, allowable_touch_step, touch_step_calc,
     DEFAULT_SURFACE_RHO, DEFAULT_CS, SURFACE_METHODS,
-    SURFACE_RHO_INSULATED, INSULATION_HINT,
+    SURFACE_RHO_INSULATED, INSULATION_HINT, surface_attenuation,
+    SURFACE_THICKNESS, FOOT_DISC_RADIUS,
 )
 __all__ += [
     'touch_step_calc', 'allowable_touch_step', 'TouchStepResult', 'TouchStepAllowable',
     'DEFAULT_SURFACE_RHO', 'DEFAULT_CS', 'SURFACE_METHODS',
-    'SURFACE_RHO_INSULATED', 'INSULATION_HINT',
+    'SURFACE_RHO_INSULATED', 'INSULATION_HINT', 'surface_attenuation',
+    'SURFACE_THICKNESS', 'FOOT_DISC_RADIUS',
 ]

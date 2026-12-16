@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Optional
 
 from .design import GridLayout
 
@@ -41,6 +42,41 @@ SURFACE_RHO_INSULATED = 5000.0
 
 #: 算不够时的提示文案（页面用）
 INSULATION_HINT = "接触/跨步电位差不满足，建议加绝缘表层（ρ_s=5000 Ω·m）复核"
+
+#: 高阻表层的厚度默认 100 mm（主人：土建标准图集上大概是 100mm；具体看土建专业）
+SURFACE_THICKNESS = 0.1
+#: 人脚金属圆盘的半径 b（附录 C 规定取 0.08 m）
+FOOT_DISC_RADIUS = 0.08
+
+
+def surface_attenuation(
+    rho: float,
+    rho_s: float,
+    h_s: float,
+    b: float = FOOT_DISC_RADIUS,
+) -> float:
+    """附录 C 的表层衰减系数 C_s（镜像法级数，两个同轴圆盘相距 2n·h_s）。
+
+        C_s = 1 + Σ_{n≥1} Kⁿ · (16b/ρ_s) · R_m(2nh_s)
+            = 1 + Σ_{n≥1} Kⁿ · (4/π) · asin( b / √(b² + (2n·h_s)²) )
+        K = (ρ − ρ_s)/(ρ + ρ_s)            （C.0.1-4）
+        R_m(2nh_s) = ρ_s/(4πb)·asin(...)   （C.0.1-6，取 r=0 同轴）
+
+    b = 0.08 m（人脚金属圆盘半径，附录 C 的规定）。
+    级数在 |K| 接近 1 时收敛慢（交替级数），这里一直加到项 < 1e-14 或 200000 项。
+    """
+    if rho <= 0 or rho_s <= 0 or h_s <= 0 or b <= 0:
+        raise ValueError("C_s 的参数必须大于 0")
+    k = (rho - rho_s) / (rho + rho_s)
+    if k == 0.0:
+        return 1.0
+    s = 0.0
+    for n in range(1, 200001):
+        term = (k ** n) * (4.0 / math.pi) * math.asin(b / math.hypot(b, 2.0 * n * h_s))
+        s += term
+        if abs(term) < 1e-14:
+            break
+    return 1.0 + s
 
 
 @dataclass(frozen=True)
@@ -99,6 +135,9 @@ class TouchStepResult:
     U_s: float          # 最大跨步电位差
     U_t_allow: float
     U_s_allow: float
+    cs: float = DEFAULT_CS                 # 用的表层衰减系数
+    rho_s: float = DEFAULT_SURFACE_RHO     # 用的表层电阻率
+    h_s: Optional[float] = None            # 表层厚度（没给就是 None）
 
     @property
     def touch_passed(self) -> bool:
@@ -132,9 +171,10 @@ def touch_step_calc(
     rod_length_m: float = 3.0,
     t_s: float = 1.0,
     rho_s: float = DEFAULT_SURFACE_RHO,
-    cs: float = DEFAULT_CS,
+    cs: Optional[float] = None,
     grounding_type: str = "有效接地",
     k_ii: float = 1.0,
+    h_s: Optional[float] = None,
 ) -> TouchStepResult:
     """GB/T 50065-2011 附录 D：均匀土壤里等间距布置接地网的接触/跨步电位差。
 
@@ -147,6 +187,10 @@ def touch_step_calc(
     d_m    : 接地导体等效直径 (m) —— 扁钢 d = b/2
     L_R    : 所有垂直接地极的总长度 (m)（376 根 × 3 m = 1128）
     rod_length_m : 单根垂直接地极长度 L_r (m)
+    rho_s  : 人站的地表层电阻率；默认 200（不加措施）
+    cs     : 表层衰减系数；**不传**时：给了 h_s → 按附录 C 的 surface_attenuation 算；
+             没给 h_s → C_s=1
+    h_s    : 表层厚度 (m)；土建标准图集大概 100mm → SURFACE_THICKNESS=0.1
     k_ii   : 1.0（沿周边/四角有垂直接地极时按规范取 1；我们的极是满布的）
     """
     if ig_ka <= 0 or rho <= 0 or season <= 0 or h_m <= 0 or d_m <= 0 or t_s <= 0:
@@ -194,9 +238,20 @@ def touch_step_calc(
     L_s = 0.75 * Lc + 0.85 * L_R
     U_s = rho_d * ig_ka * 1000.0 * K_s * K_i / L_s
 
-    allow = allowable_touch_step(grounding_type, rho_s, cs, t_s)
+    if cs is None:
+        if h_s is not None and h_s > 0:
+            cs_eff = surface_attenuation(rho_d, rho_s, h_s)
+        else:
+            cs_eff = DEFAULT_CS
+    else:
+        if cs < 0:
+            raise ValueError("C_s 不能为负")
+        cs_eff = cs
+
+    allow = allowable_touch_step(grounding_type, rho_s, cs_eff, t_s)
     return TouchStepResult(
         n=n, D_m=D, K_h=K_h, K_ii=k_ii, K_m=K_m, K_s=K_s, K_i=K_i,
         L_M=L_M, L_s=L_s, rho_design=rho_d, U_m=U_m, U_s=U_s,
         U_t_allow=allow.U_t, U_s_allow=allow.U_s,
+        cs=cs_eff, rho_s=rho_s, h_s=h_s,
     )

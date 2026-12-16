@@ -117,3 +117,26 @@ def test_insulated_surface_5000_passes():
 
 def test_insulation_hint_exists():
     assert "绝缘" in ts.INSULATION_HINT
+
+def test_surface_attenuation_cs_5000_100mm():
+    cs = ts.surface_attenuation(100.0, 5000.0, 0.1)
+    assert cs == pytest.approx(0.67849, rel=1e-4)
+    assert ts.surface_attenuation(100.0, 100.0, 0.1) == pytest.approx(1.0)
+    assert ts.SURFACE_THICKNESS == 0.1
+    assert ts.FOOT_DISC_RADIUS == 0.08
+
+
+def test_insulated_5000_with_100mm_layer_uses_cs_from_appendix_c():
+    r = _res(rho_s=5000.0, h_s=ts.SURFACE_THICKNESS, cs=None)
+    assert r.cs == pytest.approx(0.67849, rel=1e-4)
+    assert r.h_s == 0.1
+    assert r.U_t_allow == pytest.approx(750.72, rel=1e-4)
+    assert r.U_s_allow == pytest.approx(2548.72, rel=1e-4)
+    assert r.passed is True
+    assert r.touch_ratio == pytest.approx(0.7267, rel=1e-3)
+
+
+def test_cs_none_without_hs_falls_back_to_one():
+    r = _res(rho_s=5000.0, cs=None)
+    assert r.cs == 1.0
+    assert r.U_t_allow == pytest.approx(1024.0)
