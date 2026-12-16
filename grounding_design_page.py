@@ -16,13 +16,15 @@
 
 from __future__ import annotations
 
+import time
+from pathlib import Path
 from typing import Optional
 
 from PyQt5.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QColor, QPainter, QPen
 from PyQt5.QtWidgets import (
-    QCheckBox, QDoubleSpinBox, QFrame, QHBoxLayout, QLabel, QPushButton,
-    QScrollArea, QVBoxLayout, QWidget,
+    QCheckBox, QDoubleSpinBox, QFrame, QHBoxLayout, QLabel, QMessageBox,
+    QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
 from grounding import design as gd
@@ -165,6 +167,7 @@ class GroundingDesignPage(QWidget):
         self.setObjectName("groundingPage")
         self.setStyleSheet(_STYLE)
         self.grounding_type = "有效接地"
+        self._last = None
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.setInterval(150)
@@ -190,6 +193,10 @@ class GroundingDesignPage(QWidget):
         self.read_ig_btn.setObjectName("gTool")
         self.read_ig_btn.setCursor(Qt.PointingHandCursor)
         self.read_ig_btn.clicked.connect(lambda: self._load_ig())
+        self.export_btn = QPushButton("导出计算书")
+        self.export_btn.setObjectName("gTool")
+        self.export_btn.setCursor(Qt.PointingHandCursor)
+        self.export_btn.clicked.connect(self._export_book)
         back = QPushButton("退出")
         back.setObjectName("backBtn")
         back.setFixedSize(86, 32)
@@ -199,6 +206,7 @@ class GroundingDesignPage(QWidget):
         head.addWidget(sub)
         head.addStretch(1)
         head.addWidget(self.read_ig_btn)
+        head.addWidget(self.export_btn)
         head.addWidget(back)
         root.addLayout(head)
 
@@ -476,16 +484,19 @@ class GroundingDesignPage(QWidget):
 
         # ── 方法一：水平网 + 垂直接地极（或离子接地极替换它） ──────────────
         ion = self.chk_ion.isChecked()
+        ion_plan = None
+        v = None
         if ion:
             rate = self.ion_rate_spin.value() / 100.0
-            plan = gd.ion_replace_until_pass(
+            ion_plan = gd.ion_replace_until_pass(
                 layout, grid.rho_design, grid.R_n, allowed,
                 gd.DEFAULT_FILL, gd.ROD_LENGTH_M, gd.ROD_DIAMETER_MM, rate)
-            r1 = plan.R_total
-            n_rods = plan.total
+            r1 = ion_plan.R_total
+            n_rods = ion_plan.total
             ion_txt = ("离子接地极（降阻率 %.0f%%）：换 %d/%d 根 → %.6f Ω%s"
-                       % (rate * 100, plan.replaced, plan.total, plan.R_total,
-                          "" if plan.passed else "（全换完仍不够）"))
+                       % (rate * 100, ion_plan.replaced, ion_plan.total,
+                          ion_plan.R_total,
+                          "" if ion_plan.passed else "（全换完仍不够）"))
         else:
             v = gd.vertical_electrodes(
                 layout, grid.rho_design, grid.R_n,
@@ -496,12 +507,17 @@ class GroundingDesignPage(QWidget):
 
         # ── 方法二：深井接地极 ──────────────────────────────────────────
         deep = None
+        deep_opts = ()
+        phys = False
+        rho2_in = self.rho2_spin.value()
+        h2_in = self.h2_spin.value()
         r2 = r1
         if self.chk_deep.isChecked():
             phys = self.chk_physical.isChecked()
-            deep = gd.best_deep_well(
-                layout, rho, self.rho2_spin.value(), self.h2_spin.value(), r1,
+            deep_opts = gd.deep_well_options(
+                layout, rho, rho2_in, h2_in, r1,
                 gd.DEEP_WELL_DIAMETER_M, None, phys)
+            deep = min(deep_opts, key=lambda s: (s.R_total, s.count))
             r2 = deep.R_total
 
         # ── 方法三：与就近光伏地网相连 ─────────────────────────────────
@@ -522,6 +538,20 @@ class GroundingDesignPage(QWidget):
             layout, ig, rho, season=season, h_m=h, d_m=bar.width_mm / 2000.0,
             L_R=n_rods * gd.ROD_LENGTH_M, rod_length_m=gd.ROD_LENGTH_M, t_s=te,
             rho_s=rho_s, cs=None, grounding_type=gt, k_ii=1.0, h_s=h_s)
+
+        # 给「导出计算书」留一份快照
+        self._last = dict(
+            ig=ig, gt=gt, L=L, W=W, rho=rho, season=season, h=h, te=te,
+            years=years, allowed=allowed, secs=secs, bar=bar, layout=layout,
+            grid=grid, ion=ion,
+            ion_rate=(self.ion_rate_spin.value() / 100.0) if ion else None,
+            ion_plan=ion_plan, vertical=v, n_rods=n_rods, r1=r1,
+            deep=deep, deep_opts=deep_opts, physical=phys,
+            rho2_in=rho2_in, h2_in=h2_in,
+            near=near, rnear=self.rnear_spin.value(),
+            ins=ins, rho_s=rho_s, h_s=h_s, ts=ts,
+            final=final, ok=ok,
+        )
 
         # ── 界面 ────────────────────────────────────────────────────────
         self.big.setText("%.6f" % final)
@@ -591,3 +621,30 @@ class GroundingDesignPage(QWidget):
                               deep.positions if deep is not None else (),
                               has_rods=True)
         self.computed.emit("接地设计已算：%.6f Ω" % final)
+
+
+    # ------------------------------------------------------------------
+    def _export_book(self) -> None:
+        """把当前算例导出成 Word 计算书（放桌面）。"""
+        d = getattr(self, "_last", None)
+        if not d:
+            QMessageBox.information(self, "导出计算书", "先算出结果再导出。")
+            return
+        try:
+            from grounding_design_docx import build_design_book
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "导出计算书", "导出模块未加载：%s" % exc)
+            return
+        desk = Path.home() / "Desktop"
+        target = desk if desk.is_dir() else Path.cwd()
+        name = "接地设计计算书_%s.docx" % time.strftime("%Y%m%d_%H%M%S")
+        path = target / name
+        try:
+            build_design_book(d, str(path))
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "导出失败", "%s" % exc)
+            return
+        self.hint.setObjectName("gBannerOk")
+        self._repolish(self.hint)
+        self.hint.setText("计算书已导出：%s" % path)
+        QMessageBox.information(self, "导出计算书", "已保存到：\n%s" % path)
