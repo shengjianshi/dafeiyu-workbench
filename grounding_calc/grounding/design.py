@@ -392,43 +392,54 @@ def vertical_electrodes(
 
 
 # --------------------------------------------------------------------------- #
-# 3b-2) 离子接地极方案（主人 2026-12-16 晚新加的方法）
+# 3b-2) 离子接地极方案（主人 2026-12-16 晚加；2026-12-17 改成按「降阻率」）
 # --------------------------------------------------------------------------- #
-#: 把垂直接地极的土壤电阻率按 10 Ω·m 算；其余（交点布置、85% 填充、3 m、φ17.3、η 表）
-#: 和方法一完全相同。
-ION_RHO_OHM = 10.0
+#: 单根降阻率默认 20%（主人 2026-12-16 晚定）：R_ion = R_normal·(1 − reduction)。
+#: 之前写过「ρ=10 整根」= −90%（ION_RHO_OHM）——公开文献口径：3m 离子极半年后降阻约 50%，
+#: 大网里效果更小；所以 ρ=10 只当**厂家极限档**参考，不当默认。
+ION_DEFAULT_REDUCTION = 0.20
+ION_RHO_OHM = 10.0          # 厂家极限档（ρ=10 整根 → −90%），只作对照
 
 
 def ion_vertical_electrodes(
     layout: GridLayout,
+    rho_normal: float,
     r_horizontal: float,
+    reduction: float = ION_DEFAULT_REDUCTION,
     fill: float = DEFAULT_FILL,
     length_m: float = ROD_LENGTH_M,
     diameter_mm: float = ROD_DIAMETER_MM,
     eta: Optional[float] = None,
 ) -> VerticalResult:
-    """离子接地极方案：把垂直接地极的 ρ 按 10 Ω·m 算（其余同方法一）。"""
-    return vertical_electrodes(layout, ION_RHO_OHM, r_horizontal,
+    """离子接地极方案（全部换成离子极）：单根 R_ion = R_normal·(1 − reduction)。
+
+    reduction = 单根降阻率（0~1），默认 20%。
+    因为 R_v ∝ ρ，等价于把该根的 ρ 乘 (1 − reduction) 再用 A.0.1。
+    """
+    if not (0.0 <= reduction < 1.0):
+        raise ValueError("降阻率必须在 [0, 1) 之间")
+    rho_eff = rho_normal * (1.0 - reduction)
+    return vertical_electrodes(layout, rho_eff, r_horizontal,
                                fill, length_m, diameter_mm, eta)
 
 
 @dataclass(frozen=True)
 class IonReplaceResult:
-    """离子接地极方案：一根根把垂直接地极换成离子极（ρ=10），换到合格就停。
-
-    全换完还不合格 → 就全换完（replaced = total）。
+    """离子接地极方案：一根根把垂直接地极换成离子极（单根降阻率 reduction），
+    换到合格就停；全换完还不合格 → 就全换完（replaced = total）。
     """
 
     total: int          # 垂直接地极总根数
     replaced: int       # 换成离子接地极的根数（停下来的地方）
     eta: float
     R_normal: float     # 普通单根（ρ = ρ设计）
-    R_ion: float        # 离子单根（ρ = 10）
+    R_ion: float        # 离子单根 = R_normal·(1 − reduction)
     R_bank: float       # 混合后的垂直接地极组等效电阻
     R_horizontal: float
     R_parallel: float
     R_total: float
     allowed_ohm: float
+    reduction: float = 0.0   # 单根降阻率
 
     @property
     def passed(self) -> bool:
@@ -443,10 +454,12 @@ def ion_replace_until_pass(
     fill: float = DEFAULT_FILL,
     length_m: float = ROD_LENGTH_M,
     diameter_mm: float = ROD_DIAMETER_MM,
+    reduction: float = ION_DEFAULT_REDUCTION,
 ) -> IonReplaceResult:
-    """离子接地极方案（主人 2026-12-16 晚定）：
+    """离子接地极方案：
 
-    从 k=0 起，把垂直接地极**一根根**换成离子接地极（该根 ρ 按 10 Ω·m 算），
+    从 k=0 起，把垂直接地极**一根根**换成离子接地极
+    （该根 R_ion = R_normal·(1 − reduction)，默认 reduction=20%），
     **换到 R_total ≤ allowed_ohm 就停下**；全换完还不满足 → **就全换完**。
 
     混合后垂直接地极组（n 根里 k 根离子）的等效电阻：
@@ -457,6 +470,8 @@ def ion_replace_until_pass(
         raise ValueError("填充率必须在 (0, 1] 之间")
     if r_horizontal <= 0 or allowed_ohm <= 0 or rho_normal <= 0:
         raise ValueError("电阻参数必须大于 0")
+    if not (0.0 <= reduction < 1.0):
+        raise ValueError("降阻率必须在 [0, 1) 之间")
 
     n = int(round((layout.nx + 1) * (layout.ny + 1) * fill))
     if n <= 0:
@@ -464,7 +479,7 @@ def ion_replace_until_pass(
 
     eta = utilization_eta(n)
     r_normal = vertical_rod_resistance(rho_normal, length_m, diameter_mm)
-    r_ion = vertical_rod_resistance(ION_RHO_OHM, length_m, diameter_mm)
+    r_ion = r_normal * (1.0 - reduction)
 
     def _make(k: int) -> IonReplaceResult:
         r_bank = 1.0 / ((n - k) / r_normal + k / r_ion)
@@ -472,7 +487,7 @@ def ion_replace_until_pass(
         return IonReplaceResult(
             total=n, replaced=k, eta=eta, R_normal=r_normal, R_ion=r_ion,
             R_bank=r_bank, R_horizontal=r_horizontal, R_parallel=r_par,
-            R_total=r_par / eta, allowed_ohm=allowed_ohm,
+            R_total=r_par / eta, allowed_ohm=allowed_ohm, reduction=reduction,
         )
 
     for k in range(0, n + 1):
@@ -822,6 +837,7 @@ def evaluate(
     rod_diameter_mm: float = ROD_DIAMETER_MM,
     eta: Optional[float] = None,
     ionic: bool = False,
+    ion_reduction: float = ION_DEFAULT_REDUCTION,
 ) -> DesignResult:
     """完整链路：允许值 → 热稳定截面 → 选扁钢 → 布网 → A.0.3 → 垂直接地极 → 比大小。
 
@@ -829,7 +845,8 @@ def evaluate(
     填充率加到全站每个交点，再与水平网合成（5.1.9）。η 不传就按表 F.0.4
     查根数档（超 6 根 → 0.65）。
 
-    ionic=True → **离子接地极方案**：把垂直接地极一根根换成离子极（该根 ρ 按 10 Ω·m），
+    ionic=True → **离子接地极方案**：把垂直接地极一根根换成离子极
+    （单根 R_ion = R_normal·(1 − ion_reduction)，默认降阻率 20%）；
     **换到 R_total ≤ 允许值就停**；全换完还不满足 → 就全换完。停在几根看 `res.ion.replaced`。
     """
     allowed = allowed_resistance(ig_ka, grounding_type)
@@ -843,7 +860,7 @@ def evaluate(
         if ionic:
             ion_plan = ion_replace_until_pass(
                 layout, grid.rho_design, grid.R_n, allowed,
-                fill, rod_length_m, rod_diameter_mm,
+                fill, rod_length_m, rod_diameter_mm, ion_reduction,
             )
             vertical = VerticalResult(
                 nodes=(layout.nx + 1) * (layout.ny + 1), fill=fill,

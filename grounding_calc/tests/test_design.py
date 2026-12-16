@@ -346,42 +346,50 @@ def test_physical_well_options_best_is_5_wells_and_passes():
     # physical 时井的两层参数被当成 10/10
     assert best.rho1 == 10.0 and best.rho2 == 10.0 and best.rho_a == 10.0
 # ----------------------------- 离子接地极方案 ------------------------------- #
-def test_ion_replace_stops_at_12_rods():
+def test_ion_default_reduction_is_20_percent():
+    assert design.ION_DEFAULT_REDUCTION == 0.20
+
+
+def test_ion_replace_default_20pct_all_376_still_fails():
+    # 降阻率只有 20% → 换到全换完也不够（0.0904），按规则「全换完就全换完」
     res = design.evaluate(IG, "有效接地", 1.0, 40, 150, 100, 100, 1.0, 0.8, ionic=True)
     plan = res.ion
     assert plan is not None
+    assert plan.reduction == 0.20
     assert plan.total == 376
-    assert plan.replaced == 12          # 换到第 12 根刚好合格，停下
-    assert plan.R_total == pytest.approx(0.088236, rel=1e-4)
-    assert plan.passed is True
-    assert res.vertical.R_total == pytest.approx(plan.R_total)
-    assert res.passed is True
-    assert res.ratio == pytest.approx(0.9982, rel=1e-3)
+    assert plan.replaced == 376          # 全换完
+    assert plan.R_ion == pytest.approx(33.078247 * 0.8, rel=1e-6)
+    assert plan.R_total == pytest.approx(0.090432, rel=1e-4)
+    assert plan.passed is False
+    assert res.passed is False
+    assert res.ratio == pytest.approx(1.0230, rel=1e-3)
 
 
-def test_ion_replace_11_still_fails():
+def test_ion_replace_50pct_needs_107_rods():
     g = design.grid_layout(150, 100)
     allowed = design.allowed_resistance(IG)
-    plan = design.ion_replace_until_pass(g, 100.0, 0.3566723882125305, allowed)
-    rn, ri = plan.R_normal, plan.R_ion
-    bank11 = 1.0 / ((376 - 11) / rn + 11 / ri)
-    par11 = bank11 * 0.3566723882125305 / (bank11 + 0.3566723882125305)
-    tot11 = par11 / 0.65
-    assert tot11 == pytest.approx(0.089635, rel=1e-3)
-    assert tot11 > allowed                 # 11 根还不够 → 才要继续换到 12
+    plan = design.ion_replace_until_pass(g, 100.0, 0.3566723882125305, allowed,
+                                         reduction=0.50)
+    assert plan.replaced == 107
+    assert plan.R_total == pytest.approx(0.088390, rel=1e-4)
+    assert plan.passed is True
 
 
-def test_ion_replace_all_when_never_satisfied():
+def test_ion_replace_90pct_old_extreme_is_12():
+    # 旧口径（ρ=10 → 降阻率 90%）只有 12 根 —— 只当厂家极限档
     g = design.grid_layout(150, 100)
-    # 允许值卡到离谱的低 → 全换完也不合格 → 就全换完
-    plan = design.ion_replace_until_pass(g, 100.0, 0.3566723882125305, 1e-6)
-    assert plan.replaced == plan.total == 376
-    assert plan.passed is False
-    assert plan.R_total == pytest.approx(0.013209, rel=1e-3)
+    allowed = design.allowed_resistance(IG)
+    plan = design.ion_replace_until_pass(g, 100.0, 0.3566723882125305, allowed,
+                                         reduction=0.90)
+    assert plan.replaced == 12
+    assert plan.R_total == pytest.approx(0.088236, rel=1e-4)
+    assert plan.passed is True
 
 
-def test_ion_vertical_electrodes_helper_all():
+def test_ion_vertical_electrodes_helper_uses_reduction():
     g = design.grid_layout(150, 100)
-    v = design.ion_vertical_electrodes(g, 0.35667239)
+    v = design.ion_vertical_electrodes(g, 100.0, 0.35667239)   # default 20%
     assert v.count == 376
-    assert v.R_rod == pytest.approx(33.078247 / 10.0, rel=1e-6)
+    assert v.R_rod == pytest.approx(33.078247 * 0.8, rel=1e-6)
+    v90 = design.ion_vertical_electrodes(g, 100.0, 0.35667239, reduction=0.90)
+    assert v90.R_rod == pytest.approx(33.078247 * 0.1, rel=1e-6)
