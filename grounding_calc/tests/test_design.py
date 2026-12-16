@@ -223,3 +223,56 @@ def test_evaluate_with_rods_uses_065_eta_and_fails_at_rho_100():
     assert res.passed is False
     assert res.ratio == pytest.approx(1.2282, rel=1e-3)
 
+
+# ----------------------------- 方法二：深钻接地极 -------------------------- #
+def test_deep_well_depth_rule():
+    assert design.deep_well_depth(100) == 40.0     # min(40, (100-8)/2=46) → 40
+    assert design.deep_well_depth(60) == 25.0      # (60-8)/2=26 → 25
+    assert design.deep_well_depth(80) == 35.0      # (80-8)/2=36 → 35
+    assert design.deep_well_depth(50) == 20.0      # (50-8)/2=21 → 20
+    with pytest.raises(ValueError):
+        design.deep_well_depth(12)                  # (12-8)/2=2 → 不够 5
+
+
+def test_deep_well_layout_5_at_corners_plus_center():
+    g = design.grid_layout(150, 100)
+    pos = design.place_deep_wells(g, 40.0)
+    assert len(pos) == 5
+    assert pos[:4] == ((0.0, 0.0), (150.0, 0.0), (0.0, 100.0), (150.0, 100.0))
+    assert pos[4] == (72.0, 50.0)
+    for i in range(len(pos)):
+        for j in range(i + 1, len(pos)):
+            assert math.hypot(pos[i][0] - pos[j][0], pos[i][1] - pos[j][1]) >= 80.0 - 1e-9
+
+
+def test_deep_well_resistance_a05():
+    r = design.deep_well_resistance(100.0, 30.0, 10.0, 40.0, 0.05)
+    assert r.rho_a == pytest.approx(36.36363636363637, rel=1e-12)
+    assert r.C == pytest.approx(-0.159194942, rel=1e-6)
+    assert r.R_well == pytest.approx(1.14471631, rel=1e-6)
+
+
+def test_deep_well_resistance_upper_only():
+    # l ≤ H 时 ρa = ρ1（电极没穿入下层）
+    r = design.deep_well_resistance(100.0, 30.0, 50.0, 40.0, 0.05)
+    assert r.rho_a == 100.0
+
+
+def test_deep_well_system_end_to_end():
+    g = design.grid_layout(150, 100)
+    s = design.deep_well_system(g, 100.0, 30.0, 10.0, 0.10856652621783798)
+    assert s.count == 5
+    assert s.depth_m == 40.0
+    assert s.eta == 0.65            # 5 口井 → 表 F.0.4 的 6 根档最小值
+    assert s.R_well == pytest.approx(1.14471631, rel=1e-6)
+    assert s.R_vertical == pytest.approx(0.22894326, rel=1e-6)
+    assert s.R_parallel == pytest.approx(0.07364401, rel=1e-5)
+    assert s.R_total == pytest.approx(0.11329848, rel=1e-5)
+
+
+def test_deep_well_system_ratio_still_fails():
+    g = design.grid_layout(150, 100)
+    s = design.deep_well_system(g, 100.0, 30.0, 10.0, 0.10856652621783798)
+    allowed = design.allowed_resistance(IG)
+    assert s.R_total > allowed
+    assert s.R_total / allowed == pytest.approx(1.2817, rel=1e-3)

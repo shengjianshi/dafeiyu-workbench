@@ -389,6 +389,172 @@ def vertical_electrodes(
 
 
 # --------------------------------------------------------------------------- #
+# 3c) 方法二：深钻接地极（双层土壤，附录 A.0.5）
+# --------------------------------------------------------------------------- #
+#: 深钻接地极（主人 2026-12-16 晚定）：井径 0.20 m；A.0.5 的 d 用内部接地极直径 0.05 m
+DEEP_WELL_BORE_M = 0.20
+DEEP_WELL_DIAMETER_M = 0.05
+DEEP_WELL_MAX_DEPTH_M = 40.0
+DEEP_WELL_DEPTH_STEP_M = 5.0
+DEEP_WELL_SHORT_MARGIN_M = 8.0
+
+
+def deep_well_depth(short_side_m: float) -> float:
+    """深井深度：min(40, (短边 − 8)/2)，按 5 m 向下取整。"""
+    raw = min(DEEP_WELL_MAX_DEPTH_M,
+              (short_side_m - DEEP_WELL_SHORT_MARGIN_M) / 2.0)
+    if raw < DEEP_WELL_DEPTH_STEP_M:
+        raise ValueError("变电站短边 %.1f m 太短，算不出深井深度" % short_side_m)
+    return float(math.floor(raw / DEEP_WELL_DEPTH_STEP_M) * DEEP_WELL_DEPTH_STEP_M)
+
+
+@dataclass(frozen=True)
+class DeepWellResistance:
+    """附录 A.0.5-1~4：双层土壤里一根深埋垂直接地极的工频接地电阻。"""
+
+    rho1: float
+    rho2: float
+    H_m: float
+    depth_m: float
+    diameter_m: float
+    rho_a: float
+    C: float
+    R_well: float
+
+
+def deep_well_resistance(
+    rho1: float,
+    rho2: float,
+    H_m: float,
+    depth_m: float,
+    diameter_m: float = DEEP_WELL_DIAMETER_M,
+) -> DeepWellResistance:
+    """GB/T 50065-2011 附录 A.0.5：双层土壤中的深埋垂直接地极。
+
+    上层土厚 H、电阻率 rho1；下层 rho2；井深 l；d = 内部接地极直径（0.05 m）。
+
+        R = ρa/(2πl)·(ln(4l/d) + C)
+        l ≤ H：ρa = ρ1
+        l > H：ρa = ρ1ρ2 / [(H/l)(ρ2 − ρ1) + ρ1]
+        C = Σ_{n≥1} kⁿ·ln[(2nH + l)/(2(n−1)H + l)]，k = (ρ2 − ρ1)/(ρ2 + ρ1)
+    """
+    if rho1 <= 0 or rho2 <= 0 or H_m <= 0 or depth_m <= 0 or diameter_m <= 0:
+        raise ValueError("双层土壤参数必须大于 0")
+
+    if depth_m <= H_m:
+        rho_a = rho1
+    else:
+        rho_a = rho1 * rho2 / ((H_m / depth_m) * (rho2 - rho1) + rho1)
+
+    k = (rho2 - rho1) / (rho2 + rho1)
+    C = 0.0
+    for n in range(1, 20001):
+        term = (k ** n) * math.log((2.0 * n * H_m + depth_m)
+                                   / (2.0 * (n - 1) * H_m + depth_m))
+        C += term
+        if abs(term) < 1e-16:
+            break
+
+    R = rho_a / (2.0 * math.pi * depth_m) * (math.log(4.0 * depth_m / diameter_m) + C)
+    return DeepWellResistance(float(rho1), float(rho2), float(H_m), float(depth_m),
+                              float(diameter_m), rho_a, C, R)
+
+
+def _grid_node_positions(layout: GridLayout) -> Tuple[Tuple[float, float], ...]:
+    xs = [layout.length_m * i / layout.nx for i in range(layout.nx + 1)]
+    ys = [layout.width_m * j / layout.ny for j in range(layout.ny + 1)]
+    return tuple((x, y) for x in xs for y in ys)
+
+
+def place_deep_wells(layout: GridLayout, depth_m: float) -> Tuple[Tuple[float, float], ...]:
+    """方法二井位：四角优先；井距 ≥ 2×井深；井位落在水平网交点上。
+
+    规则（主人确认的算法）：四角先占 → 每一口新井在「离已选井都 ≥ 2l」的
+    水平网交点里挑「离已选井最近的那个距离」最大的（最远点贪心），直到放不下。
+    """
+    if depth_m <= 0:
+        raise ValueError("井深必须大于 0")
+    nodes = _grid_node_positions(layout)
+    chosen = [(0.0, 0.0), (layout.length_m, 0.0),
+              (0.0, layout.width_m), (layout.length_m, layout.width_m)]
+    sep = 2.0 * depth_m
+    while True:
+        best = None
+        best_d = -1.0
+        for p in nodes:
+            dmin = min(math.hypot(p[0] - c[0], p[1] - c[1]) for c in chosen)
+            if dmin >= sep and dmin > best_d:
+                best, best_d = p, dmin
+        if best is None:
+            break
+        chosen.append(best)
+    return tuple(chosen)
+
+
+@dataclass(frozen=True)
+class DeepWellSystem:
+    """方法二：深钻接地极（A.0.5）与主网（方法一结果）按 5.1.9 式合成。"""
+
+    depth_m: float
+    diameter_m: float
+    rho1: float
+    rho2: float
+    H_m: float
+    count: int
+    positions: Tuple[Tuple[float, float], ...]
+    eta: float
+    rho_a: float
+    C: float
+    R_well: float          # 单根深井（A.0.5）
+    R_vertical: float      # R_well / n
+    R_main: float          # 主网（方法一的结果）
+    R_parallel: float      # 并联（未计 η）
+    R_total: float         # 并联 / η
+
+
+def deep_well_system(
+    layout: GridLayout,
+    rho1: float,
+    rho2: float,
+    H_m: float,
+    r_main: float,
+    diameter_m: float = DEEP_WELL_DIAMETER_M,
+    depth_m: Optional[float] = None,
+    eta: Optional[float] = None,
+) -> DeepWellSystem:
+    """方法二：深井接地极（A.0.5）与主网并联 —— 按 5.1.9 式。
+
+    - 井深默认按短边算：`deep_well_depth(min(长, 宽))`
+    - 井位：`place_deep_wells`（四角优先、井距 ≥ 2×井深、落交点）
+    - n 口井：η 不传就按表 F.0.4 查（n=5 → 6 根那一档 → 0.65）
+    - 合成（主人确认按 5.1.9 的走法，η 打在并联之后）：
+
+          R = [ (R_well/n)·R_main / ((R_well/n) + R_main) ] × 1/η
+
+    - rho1 用土层电阻率原值（深井不计季节系数，主人定的）
+    """
+    if r_main <= 0:
+        raise ValueError("主网电阻必须大于 0")
+    if depth_m is None:
+        depth_m = deep_well_depth(min(layout.length_m, layout.width_m))
+
+    positions = place_deep_wells(layout, depth_m)
+    count = len(positions)
+    res = deep_well_resistance(rho1, rho2, H_m, depth_m, diameter_m)
+    if eta is None:
+        eta = utilization_eta(count)
+    r_vertical = res.R_well / count
+    r_parallel = r_vertical * r_main / (r_vertical + r_main)
+    return DeepWellSystem(
+        depth_m=depth_m, diameter_m=diameter_m, rho1=float(rho1),
+        rho2=float(rho2), H_m=float(H_m), count=count, positions=positions,
+        eta=eta, rho_a=res.rho_a, C=res.C, R_well=res.R_well,
+        R_vertical=r_vertical, R_main=float(r_main),
+        R_parallel=r_parallel, R_total=r_parallel / eta,
+    )
+
+
+# --------------------------------------------------------------------------- #
 # 4) 一条龙：算到「合不合格」
 # --------------------------------------------------------------------------- #
 @dataclass(frozen=True)
