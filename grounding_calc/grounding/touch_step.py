@@ -1,0 +1,196 @@
+# -*- coding: utf-8 -*-
+"""接触电位差 / 跨步电位差（GB/T 50065-2011 4.2.2 + 附录 D）。
+
+两条链：
+1) 允许值（4.2.2）
+   - 有效接地 / 低电阻接地（4.2.2-1/-2）：
+       U_t = (174 + 0.17·ρ_s·C_s)/√t_s
+       U_s = (174 + 0.70·ρ_s·C_s)/√t_s
+   - 6~66kV 不接地 / 谐振 / 高电阻（不迅速切除，4.2.2-3/-4）：
+       U_t = 50 + 0.05·ρ_s·C_s
+       U_s = 50 + 0.20·ρ_s·C_s
+2) 实际值（附录 D，均匀土壤、等间距布置）
+
+主人 2026-12-16 定的口径：
+- t_s 就同热稳定那个 t_e 输入
+- D 取两个方向间距的平均（等间距近似）
+- n 用 D.0.3-5~9 的 n_a·n_b·n_c·n_d 公式（不用 √(n1·n2) 简化）
+- L_R 是所有垂直接地极的总长（376 根 × 3 m = 1128 m）
+- 公式里的 ρ 用设计值 ρ × 季节系数
+- ρ_s（人站的地方）先固定 200 Ω·m、C_s=1；
+  以后上三种表层方法（铺碎石 / 铺沥青 / 铺绝缘水泥）再换各自的参数
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+from .design import GridLayout
+
+#: 人站的地表层电阻率先按固定 200 Ω·m（主人 2026-12-16）
+DEFAULT_SURFACE_RHO = 200.0
+#: 先 C_s = 1（还没上三种表层方法）
+DEFAULT_CS = 1.0
+
+#: 表层处理的三个方法（主人 2026-12-16）：参数（ρ_s / 厚度 h_s）等主人给
+SURFACE_METHODS = ("铺碎石", "铺沥青", "铺绝缘水泥")
+
+
+@dataclass(frozen=True)
+class TouchStepAllowable:
+    """4.2.2 的允许值（V）以及用的是哪一款。"""
+
+    U_t: float
+    U_s: float
+    formula: str
+
+
+def allowable_touch_step(
+    grounding_type: str = "有效接地",
+    rho_s: float = DEFAULT_SURFACE_RHO,
+    cs: float = DEFAULT_CS,
+    t_s: float = 1.0,
+) -> TouchStepAllowable:
+    """4.2.2 允许接触/跨步电位差。
+
+    有效接地 → (174 + 0.17 ρ_s C_s)/√t_s、 (174 + 0.7 ρ_s C_s)/√t_s
+    非有效（6~66kV 不接地/谐振/高电阻，不迅速切除）→ 50 + 0.05 ρ_s C_s、50 + 0.2 ρ_s C_s
+    """
+    if rho_s < 0 or cs < 0:
+        raise ValueError("ρ_s / C_s 不能为负")
+    if t_s <= 0:
+        raise ValueError("t_s 必须大于 0")
+
+    if grounding_type == "有效接地":
+        return TouchStepAllowable(
+            U_t=(174.0 + 0.17 * rho_s * cs) / math.sqrt(t_s),
+            U_s=(174.0 + 0.70 * rho_s * cs) / math.sqrt(t_s),
+            formula="4.2.2-1/-2",
+        )
+    return TouchStepAllowable(
+        U_t=50.0 + 0.05 * rho_s * cs,
+        U_s=50.0 + 0.20 * rho_s * cs,
+        formula="4.2.2-3/-4",
+    )
+
+
+@dataclass(frozen=True)
+class TouchStepResult:
+    """附录 D 的中间量 + 接触/跨步电位差，以及和 4.2.2 允许值的比较。"""
+
+    n: float            # 一个方向的平行导体数（n_a·n_b·n_c·n_d）
+    D_m: float          # 平行导体间距（两方向平均）
+    K_h: float
+    K_ii: float
+    K_m: float          # 网孔电压几何校正系数
+    K_s: float          # 跨步电位差几何校正系数
+    K_i: float          # 接地网不规则校正系数
+    L_M: float          # 有效埋设长度（m）
+    L_s: float          # 跨步计算的等效长度（m）
+    rho_design: float   # ρ × 季节系数
+    U_m: float          # 网孔电压（接触电位差最大值）
+    U_s: float          # 最大跨步电位差
+    U_t_allow: float
+    U_s_allow: float
+
+    @property
+    def touch_passed(self) -> bool:
+        return self.U_m <= self.U_t_allow
+
+    @property
+    def step_passed(self) -> bool:
+        return self.U_s <= self.U_s_allow
+
+    @property
+    def passed(self) -> bool:
+        return self.touch_passed and self.step_passed
+
+    @property
+    def touch_ratio(self) -> float:
+        return self.U_m / self.U_t_allow
+
+    @property
+    def step_ratio(self) -> float:
+        return self.U_s / self.U_s_allow
+
+
+def touch_step_calc(
+    layout: GridLayout,
+    ig_ka: float,
+    rho: float,
+    season: float = 1.0,
+    h_m: float = 0.8,
+    d_m: float = 0.03,
+    L_R: float = 0.0,
+    rod_length_m: float = 3.0,
+    t_s: float = 1.0,
+    rho_s: float = DEFAULT_SURFACE_RHO,
+    cs: float = DEFAULT_CS,
+    grounding_type: str = "有效接地",
+    k_ii: float = 1.0,
+) -> TouchStepResult:
+    """GB/T 50065-2011 附录 D：均匀土壤里等间距布置接地网的接触/跨步电位差。
+
+    参数
+    ----
+    layout : design.grid_layout(...) 的结果（提供 A、L₀、L_c、L_x、L_y、sx、sy）
+    ig_ka  : 入地电流 I_G (kA)
+    rho    : 实测土壤电阻率 (Ω·m)；内部乘 season 成 ρ设计
+    h_m    : 接地网埋深 (m)
+    d_m    : 接地导体等效直径 (m) —— 扁钢 d = b/2
+    L_R    : 所有垂直接地极的总长度 (m)（376 根 × 3 m = 1128）
+    rod_length_m : 单根垂直接地极长度 L_r (m)
+    k_ii   : 1.0（沿周边/四角有垂直接地极时按规范取 1；我们的极是满布的）
+    """
+    if ig_ka <= 0 or rho <= 0 or season <= 0 or h_m <= 0 or d_m <= 0 or t_s <= 0:
+        raise ValueError("接触/跨步计算参数必须大于 0")
+    if L_R < 0 or rod_length_m <= 0:
+        raise ValueError("L_R 不能为负，垂直接地极长度必须大于 0")
+
+    rho_d = rho * season
+    Lx, Ly = layout.length_m, layout.width_m
+    S = layout.area_m2
+    Lp = layout.perimeter_m
+    Lc = layout.total_length_m
+    D = (layout.sx_m + layout.sy_m) / 2.0
+    Dm = math.hypot(Lx, Ly)
+
+    # D.0.3-5 ~ 9：n = n_a·n_b·n_c·n_d
+    n_a = 2.0 * Lc / Lp
+    n_b = math.sqrt(Lp / (4.0 * math.sqrt(S)))
+    n_c = (Lx * Ly / S) ** (0.7 * S / (Lx * Ly))
+    n_d = Dm / math.sqrt(Lx * Lx + Ly * Ly)
+    n = n_a * n_b * n_c * n_d
+
+    # D.0.3-2 / -3
+    K_h = math.sqrt(1.0 + h_m)
+    K_m = (1.0 / (2.0 * math.pi)) * (
+        math.log(D * D / (16.0 * h_m * d_m)
+                 + (D + 2.0 * h_m) ** 2 / (8.0 * D * d_m)
+                 - h_m / (4.0 * d_m))
+        + (k_ii / K_h) * math.log(8.0 / (math.pi * (2.0 * n - 1.0)))
+    )
+    K_i = 0.644 + 0.148 * n
+
+    # D.0.3-11/12 有效埋设长度
+    if L_R > 0:
+        L_M = Lc + (1.55 + 1.22 * rod_length_m / math.hypot(Lx, Ly)) * L_R
+    else:
+        L_M = Lc
+
+    U_m = rho_d * ig_ka * 1000.0 * K_m * K_i / L_M
+
+    # D.0.3-13/-14/-15
+    K_s = (1.0 / math.pi) * (
+        1.0 / (2.0 * h_m) + 1.0 / (D + h_m) + (1.0 - 0.5 ** (n - 2.0)) / D
+    )
+    L_s = 0.75 * Lc + 0.85 * L_R
+    U_s = rho_d * ig_ka * 1000.0 * K_s * K_i / L_s
+
+    allow = allowable_touch_step(grounding_type, rho_s, cs, t_s)
+    return TouchStepResult(
+        n=n, D_m=D, K_h=K_h, K_ii=k_ii, K_m=K_m, K_s=K_s, K_i=K_i,
+        L_M=L_M, L_s=L_s, rho_design=rho_d, U_m=U_m, U_s=U_s,
+        U_t_allow=allow.U_t, U_s_allow=allow.U_s,
+    )

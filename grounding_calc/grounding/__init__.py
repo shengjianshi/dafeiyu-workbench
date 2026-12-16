@@ -92,3 +92,13 @@ __all__ += [
     'FLAT_BARS',
 ]
 
+
+
+from .touch_step import (  # noqa: F401
+    TouchStepAllowable, TouchStepResult, allowable_touch_step, touch_step_calc,
+    DEFAULT_SURFACE_RHO, DEFAULT_CS, SURFACE_METHODS,
+)
+__all__ += [
+    'touch_step_calc', 'allowable_touch_step', 'TouchStepResult', 'TouchStepAllowable',
+    'DEFAULT_SURFACE_RHO', 'DEFAULT_CS', 'SURFACE_METHODS',
+]
