@@ -71,8 +71,25 @@ ROD_LENGTH_M = 3.0
 #: 垂直接地极填充率：全站交点里按 85% 放
 DEFAULT_FILL = 0.85
 
-#: 工频利用系数（附录 F.0.4：「工频利用系数可取 0.9」）
-UTILIZATION_ETA = 0.9
+#: 利用系数 η —— 表 F.0.4「以水平接地极连接的垂直接地极」的冲击利用系数 η_i。
+#: 表中：2 根 → 0.80~0.85；3 根 → 0.70~0.80；4 根 → 0.70~0.75；6 根 → 0.65~0.70。
+#: 备注：较小值用于 D/l = 2 时 —— 我们的 D=6m、l=3m 正好 D/l=2，取每档较小值。
+#: 超过 6 根 → 取 0.65（主人 2026-12-16 明确：表里 6 根就是 0.65，再多也按 0.65）。
+ETA_BY_COUNT = ((2, 0.80), (3, 0.70), (4, 0.70), (6, 0.65))
+UTILIZATION_ETA = 0.65
+
+
+def utilization_eta(count: int) -> float:
+    """表 F.0.4 的 η_i（以水平接地极连接的垂直接地极，取每档较小值）。
+
+    n=2 → 0.80，n=3 → 0.70，n=4 → 0.70，n=6 → 0.65；超过 6 根 → 0.65。
+    """
+    if count <= 0:
+        raise ValueError("根数必须大于 0")
+    for k, v in ETA_BY_COUNT:
+        if count <= k:
+            return v
+    return UTILIZATION_ETA
 
 
 # --------------------------------------------------------------------------- #
@@ -312,7 +329,7 @@ class VerticalResult:
     count: int            # 实际根数 = round(nodes·fill)
     length_m: float
     diameter_mm: float
-    eta: float            # 工频利用系数
+    eta: float            # 利用系数 η（表 F.0.4；超 6 根取 0.65）
     rho_design: float
     R_rod: float          # 单根 R_v（A.0.1）
     R_vertical: float     # R_v / n
@@ -329,23 +346,24 @@ def vertical_electrodes(
     fill: float = DEFAULT_FILL,
     length_m: float = ROD_LENGTH_M,
     diameter_mm: float = ROD_DIAMETER_MM,
-    eta: float = UTILIZATION_ETA,
+    eta: Optional[float] = None,
 ) -> VerticalResult:
     """垂直接地极：每个交点放，按填充率折根数；与水平网合成用 5.1.9。
 
     - 单根：附录 A.0.1  R_v = ρ/(2πl)·(ln(8l/d) − 1)
-    - n 根与水平网合成（5.1.9 的并联式，冲击量换成工频量，η 取 F.0.4 工频 0.9）：
+    - n 根与水平网合成（5.1.9 的并联式）：
 
           R = [(R_v/n)·R_h] / [(R_v/n) + R_h] · 1/η
 
       ⚠️ 规范 5.1.9 印的分母是「×」—— 那式子恒等于 1/η，物理上不通；
          只能是并联的「+」，这里按「+」算。
+    - η：表 F.0.4「以水平接地极连接的垂直接地极」的冲击利用系数 η_i —— 2/3/4/6 根
+      分别取 0.80/0.70/0.70/0.65（D/l=2 取每档较小值），**超过 6 根取 0.65**
+      （主人 2026-12-16 明确）。传了 eta 就用传的，不传按根数查表。
     - 5.1.8 校核：垂直接地极的间距不应小于其长度的 2 倍 → spacing_ok。
     """
     if not (0 < fill <= 1):
         raise ValueError("填充率必须在 (0, 1] 之间")
-    if eta <= 0:
-        raise ValueError("利用系数必须大于 0")
     if r_horizontal <= 0:
         raise ValueError("水平网电阻必须大于 0")
 
@@ -353,6 +371,10 @@ def vertical_electrodes(
     count = int(round(nodes * fill))
     if count <= 0:
         raise ValueError("按填充率算出来的垂直接地极根数是 0")
+    if eta is None:
+        eta = utilization_eta(count)
+    if eta <= 0:
+        raise ValueError("利用系数必须大于 0")
 
     r_rod = vertical_rod_resistance(rho_design, length_m, diameter_mm)
     r_vertical = r_rod / count
@@ -412,12 +434,13 @@ def evaluate(
     fill: float = DEFAULT_FILL,
     rod_length_m: float = ROD_LENGTH_M,
     rod_diameter_mm: float = ROD_DIAMETER_MM,
-    eta: float = UTILIZATION_ETA,
+    eta: Optional[float] = None,
 ) -> DesignResult:
     """完整链路：允许值 → 热稳定截面 → 选扁钢 → 布网 → A.0.3 → 垂直接地极 → 比大小。
 
     with_rods=False 只看水平网（A.0.3 的 R_n）；默认 True 就把 3 m 钢棒按
-    填充率加到全站每个交点，再与水平网合成（5.1.9，η 取 0.9）。
+    填充率加到全站每个交点，再与水平网合成（5.1.9）。η 不传就按表 F.0.4
+    查根数档（超 6 根 → 0.65）。
     """
     allowed = allowed_resistance(ig_ka, grounding_type)
     secs = min_sections(ig_ka, t_e_s)

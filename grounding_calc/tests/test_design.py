@@ -182,14 +182,27 @@ def test_vertical_rod_resistance_a01():
 def test_vertical_electrodes_85_percent_at_every_node():
     g = design.grid_layout(150, 100)
     v = design.vertical_electrodes(g, 100.0, 0.35667239, fill=0.85,
-                                   length_m=3.0, diameter_mm=17.3, eta=0.9)
+                                   length_m=3.0, diameter_mm=17.3)
     assert v.nodes == 442                 # (25+1)·(16+1)
     assert v.count == 376                 # round(442×0.85) = 376
     assert v.R_rod == pytest.approx(33.078247, rel=1e-6)
     assert v.R_vertical == pytest.approx(33.078247 / 376, rel=1e-6)
     assert v.R_parallel == pytest.approx(0.070568, rel=1e-4)
-    assert v.R_total == pytest.approx(0.078409, rel=1e-4)
+    # η 查表 F.0.4：超过 6 根 → 0.65（主人 2026-12-16 纠正，不是 0.9）
+    assert v.eta == 0.65
+    assert v.R_total == pytest.approx(0.108567, rel=1e-4)
     assert v.spacing_ok is True           # 6.0 ≥ 2×3
+
+
+def test_utilization_eta_table_f04():
+    # 表 F.0.4「以水平接地极连接的垂直接地极」取每档较小值（D/l=2）
+    assert design.utilization_eta(2) == 0.80
+    assert design.utilization_eta(3) == 0.70
+    assert design.utilization_eta(4) == 0.70
+    assert design.utilization_eta(6) == 0.65
+    # 超过 6 根 → 0.65
+    assert design.utilization_eta(7) == 0.65
+    assert design.utilization_eta(376) == 0.65
 
 
 def test_vertical_spacing_rule_513_8_flags_short_side():
@@ -199,11 +212,14 @@ def test_vertical_spacing_rule_513_8_flags_short_side():
     assert v.spacing_ok is False
 
 
-def test_evaluate_with_rods_turns_pass_at_rho_100():
+def test_evaluate_with_rods_uses_065_eta_and_fails_at_rho_100():
+    # η 不是 0.9 而是表 F.0.4 的 0.65 → 0.070568/0.65 = 0.108567 Ω
+    # 0.108567 / 0.088397 = 1.228 倍 → 还是不合格
     res = design.evaluate(IG, "有效接地", 1.0, 40, 150, 100, 100, 1.0, 0.8)
     assert res.vertical is not None
     assert res.vertical.count == 376
-    assert res.resistance_ohm == pytest.approx(0.078409, rel=1e-4)
-    assert res.passed is True
-    assert res.ratio == pytest.approx(0.8870, rel=1e-3)
+    assert res.vertical.eta == 0.65
+    assert res.resistance_ohm == pytest.approx(0.108567, rel=1e-4)
+    assert res.passed is False
+    assert res.ratio == pytest.approx(1.2282, rel=1e-3)
 
