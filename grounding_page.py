@@ -1208,6 +1208,8 @@ class GroundingPage(QWidget):
             return
         try:
             import grounding_link
+            extra["grounding_type"] = grounding_link.grounding_type_from_levels(
+                str(kw.get("voltage_set", "")).split("-"))
             path = grounding_link.export_ig(ig, **extra)
         except Exception as exc:  # noqa: BLE001
             QMessageBox.warning(self, "导出到接地设计", "保存失败：%s" % exc)

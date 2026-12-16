@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """入地电流计算 → 接地设计 的数据交换接口。
 
 「入地电流计算」页点「导出到接地设计」时调用 export_ig() 保存当前 I_G；
@@ -13,6 +13,15 @@ from pathlib import Path
 from typing import Optional
 
 _FILE_NAME = "grounding_design_ig.json"
+
+GROUNDED = "有效接地"
+UNGROUNDED = "非有效接地"
+
+
+def grounding_type_from_levels(levels) -> str:
+    """接地方式：任一电压等级 ≥110 kV → 有效接地；全部 <110 kV → 非有效接地。"""
+    values = [float(v) for v in levels if str(v).strip() != ""]
+    return GROUNDED if any(v >= 110.0 for v in values) else UNGROUNDED
 
 
 def store_path() -> Path:
@@ -33,6 +42,10 @@ def export_ig(ig_ka: float, **extra) -> Path:
         "source": "入地电流计算",
     }
     data.update(extra)
+    if "grounding_type" not in data:
+        levels = str(data.get("voltage_set", "")).split("-")
+        if any(str(v).strip() for v in levels):
+            data["grounding_type"] = grounding_type_from_levels(levels)
     path = store_path()
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     return path
