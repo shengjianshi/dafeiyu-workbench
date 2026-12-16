@@ -104,3 +104,16 @@ def test_rho_s_default_is_200():
     assert ts.DEFAULT_SURFACE_RHO == 200.0
     assert ts.DEFAULT_CS == 1.0
     assert ts.SURFACE_METHODS == ("铺碎石", "铺沥青", "铺绝缘水泥")
+
+def test_insulated_surface_5000_passes():
+    r = _res(rho_s=ts.SURFACE_RHO_INSULATED)
+    assert ts.SURFACE_RHO_INSULATED == 5000.0
+    assert r.U_t_allow == pytest.approx(1024.0)     # 174 + 0.17×5000
+    assert r.U_s_allow == pytest.approx(3674.0)     # 174 + 0.7×5000
+    assert r.passed is True
+    assert r.touch_ratio == pytest.approx(0.5327, rel=1e-3)
+    assert r.step_ratio == pytest.approx(0.1412, rel=1e-3)
+
+
+def test_insulation_hint_exists():
+    assert "绝缘" in ts.INSULATION_HINT
