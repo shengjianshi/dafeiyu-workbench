@@ -307,3 +307,19 @@ def test_deep_well_count_subset_uses_first_n_positions():
     assert s.eta == 0.80
     with pytest.raises(ValueError):
         design.deep_well_system(g, 100.0, 30.0, 10.0, 0.1, count=6)
+# ----------------------------- 方法三：就近光伏地网 ----------------------- #
+def test_nearby_grid_parallel_with_4_ohm():
+    rm = 0.09916187284977929        # 方法一+二（1 口井）的结果
+    r = design.nearby_grid_parallel(rm)
+    assert r.conductors == 6
+    assert r.R_near == 4.0
+    assert r.R_total == pytest.approx(rm * 4.0 / (rm + 4.0), rel=1e-12)
+    assert r.R_total == pytest.approx(0.096763, rel=1e-4)
+    assert r.R_total / design.allowed_resistance(IG) == pytest.approx(1.0946, rel=1e-3)
+
+
+def test_nearby_grid_r_near_is_input():
+    a = design.nearby_grid_parallel(0.1, r_near=10.0)
+    assert a.R_total == pytest.approx(0.1 * 10.0 / 10.1)
+    with pytest.raises(ValueError):
+        design.nearby_grid_parallel(0.1, r_near=0)

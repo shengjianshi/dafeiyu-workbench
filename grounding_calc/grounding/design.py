@@ -604,6 +604,50 @@ def best_deep_well(
 
 
 # --------------------------------------------------------------------------- #
+# 3d) 方法三：与就近光伏地网相连（直接并联）
+# --------------------------------------------------------------------------- #
+#: 方法三（主人 2026-12-16 晚定）：勾选「与就近光伏地网相连」→ 直接并一个地网。
+#: 默认 4 Ω（做成输入）；不计遮蔽系数（η=1）、不计连接线电阻（一般 20~100 m）；
+#: 接出去的根数按 6 根考虑（只记着，不参与电阻计算）。
+NEAR_GRID_DEFAULT_OHM = 4.0
+NEAR_GRID_CONDUCTORS = 6
+
+
+@dataclass(frozen=True)
+class NearbyGridResult:
+    """方法三：与就近光伏地网直接并联的结果。"""
+
+    R_main: float
+    R_near: float
+    conductors: int
+    R_total: float
+
+
+def nearby_grid_parallel(
+    r_main: float,
+    r_near: float = NEAR_GRID_DEFAULT_OHM,
+    conductors: int = NEAR_GRID_CONDUCTORS,
+) -> NearbyGridResult:
+    """方法三：与就近光伏地网**直接并联**（不计遮蔽系数、不计连接线电阻）。
+
+        R = R_main · R_near / (R_main + R_near)
+
+    - r_near 默认 4 Ω，页面做成输入
+    - conductors = 6（接出去的根数；只作记录/出图，不参与电阻计算）
+    """
+    if r_main <= 0:
+        raise ValueError("主网电阻必须大于 0")
+    if r_near <= 0:
+        raise ValueError("就近地网的接地电阻必须大于 0")
+    if conductors <= 0:
+        raise ValueError("连接根数必须大于 0")
+    return NearbyGridResult(
+        R_main=float(r_main), R_near=float(r_near), conductors=int(conductors),
+        R_total=r_main * r_near / (r_main + r_near),
+    )
+
+
+# --------------------------------------------------------------------------- #
 # 4) 一条龙：算到「合不合格」
 # --------------------------------------------------------------------------- #
 @dataclass(frozen=True)
