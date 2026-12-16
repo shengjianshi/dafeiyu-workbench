@@ -169,11 +169,13 @@ def effective_gpr_cap(
     withstand_v: float,
     margin: float = LV_BACKFLASH_MARGIN,
 ) -> float:
-    """把 4.3.3-4-1) 的 0.4 kV 绕组耐受电压折成「可用的地电位升高限值」。
+    """把 4.3.3-4-1) 的 0.4 kV 绕组耐受电压折成「算电阻时还要继续往下降」的目标（不是允许值）。
 
+    ⚠️ 「允许值」仍然只是 2000/I_G 或 5000/I_G；低压反击**不控制允许值**，
+    只让实际电阻继续往下降（例如离子接地极「换到合格就停」时用的目标）。
     - GPR ≤ 2000 V 不触发 4.3.3；
     - GPR > 2000 V 须满足 耐受 ≥ margin × GPR（margin=1.4）
-    → 可用上限：若 耐受/margin ≤ 2000 就只能取 2000；否则 min(gpr_limit_v, 耐受/margin)
+    → 目标上限：若 耐受/margin ≤ 2000 就只能取 2000；否则 min(gpr_limit_v, 耐受/margin)
     """
     if gpr_limit_v <= 0 or withstand_v <= 0 or margin <= 0:
         raise ValueError("参数必须大于 0")

@@ -519,13 +519,13 @@ class GroundingDesignPage(QWidget):
         uw = self.uw_spin.value()
         gpr_limit = (gd.GPR_LIMIT_RAISED_V if self.chk_gpr.isChecked()
                      else gd.GPR_LIMIT_DEFAULT_V)
+        # 允许值就是 2000/I_G 或 5000/I_G —— 低压反击不控制它
+        allowed = gd.allowed_resistance(ig, gt, gpr_limit)
+        # 低压反击只体现在「算电阻时还要继续往下降」：给“换到合格就停”的方法一个更低的目标
         if gt == "有效接地":
-            # 5000 V 放宽时，还要受 4.3.3-4-1) 低压反击（耐受 ≥ 1.4×GPR）约束
-            gpr_cap = gd.effective_gpr_cap(gpr_limit, uw)
-            allowed = gpr_cap / (ig * 1000.0)
+            target = gd.effective_gpr_cap(gpr_limit, uw) / (ig * 1000.0)
         else:
-            gpr_cap = gpr_limit
-            allowed = gd.allowed_resistance(ig, gt, gpr_limit)
+            target = allowed
         secs = gd.min_sections(ig, te)
         bar = gd.select_flat_bar(secs.grid_mm2, years)
         layout = gd.grid_layout(L, W)
@@ -538,7 +538,7 @@ class GroundingDesignPage(QWidget):
         if ion:
             rate = self.ion_rate_spin.value() / 100.0
             ion_plan = gd.ion_replace_until_pass(
-                layout, grid.rho_design, grid.R_n, allowed,
+                layout, grid.rho_design, grid.R_n, target,
                 gd.DEFAULT_FILL, gd.ROD_LENGTH_M, gd.ROD_DIAMETER_MM, rate)
             r1 = ion_plan.R_total
             n_rods = ion_plan.total
@@ -607,7 +607,7 @@ class GroundingDesignPage(QWidget):
             rho2_in=rho2_in, h2_in=h2_in,
             near=near, rnear=self.rnear_spin.value(),
             ins=ins, rho_s=rho_s, h_s=h_s, ts=ts,
-            final=final, ok=ok, gpr_limit=gpr_limit, gpr_cap=gpr_cap,
+            final=final, ok=ok, gpr_limit=gpr_limit, target=target,
             gpr_v=gpr_v, withstand_v=withstand_v, lv=lv,
             lv_needed=lv_needed, lv_ok=lv_ok, r_ok=r_ok,
         )
@@ -621,11 +621,13 @@ class GroundingDesignPage(QWidget):
         self.v_us_allow.setText("%.2f V" % ts.U_s_allow)
         self.v_us.setText("%.2f V" % ts.U_s)
         self.v_gpr.setText("%.0f V" % gpr_v)
+        extra = (" ｜ 计入低压反击还要继续往下降：目标 %.6f Ω" % target
+                 if target < allowed - 1e-12 else "")
         self.sub_allow.setText(
-            "允许 %.6f Ω（%s · %s） · 最终 ÷ 允许 = %.4f×"
+            "允许 %.6f Ω（%s · %s） · 最终 ÷ 允许 = %.4f×%s"
             % (allowed, gt,
-               ("地电位限值 %g V ÷ I_G" % gpr_cap) if gt == "有效接地" else "4 Ω",
-               final / allowed))
+               ("%g/I_G" % gpr_limit) if gt == "有效接地" else "4 Ω",
+               final / allowed, extra))
         if not r_ok:
             vtxt = ("不合格 ✗ 最终接地电阻 %.6f Ω ＞ 允许 %.6f Ω（%.3f×）"
                     % (final, allowed, final / allowed))
@@ -660,8 +662,11 @@ class GroundingDesignPage(QWidget):
         if near is not None:
             rows.append("就近光伏地网 %.2f Ω（%d 根）并联 → <b>%.6f Ω</b>"
                         % (near.R_near, near.conductors, near.R_total))
+        if target < allowed - 1e-12:
+            rows.append("低压反击约束：GPR 须 ≤ 耐受/1.4 = %.0f V → R 还要继续降到 ≤ %.6f Ω"
+                        % (uw / gd.LV_BACKFLASH_MARGIN, target))
         rows.append("地电位升高 I_G·R = <b>%.1f V</b>（限值 %g V%s）"
-                    % (gpr_v, gpr_cap,
+                    % (gpr_v, gpr_limit,
                        "，4.2.1-1 第2款放宽" if self.chk_gpr.isChecked() else ""))
         if lv_needed:
             rows.append("低压反击（4.3.3-4-1）：0.4 kV 绕组 1 min 耐受 %.0f V vs "
