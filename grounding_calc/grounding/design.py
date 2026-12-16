@@ -412,6 +412,76 @@ def ion_vertical_electrodes(
                                fill, length_m, diameter_mm, eta)
 
 
+@dataclass(frozen=True)
+class IonReplaceResult:
+    """离子接地极方案：一根根把垂直接地极换成离子极（ρ=10），换到合格就停。
+
+    全换完还不合格 → 就全换完（replaced = total）。
+    """
+
+    total: int          # 垂直接地极总根数
+    replaced: int       # 换成离子接地极的根数（停下来的地方）
+    eta: float
+    R_normal: float     # 普通单根（ρ = ρ设计）
+    R_ion: float        # 离子单根（ρ = 10）
+    R_bank: float       # 混合后的垂直接地极组等效电阻
+    R_horizontal: float
+    R_parallel: float
+    R_total: float
+    allowed_ohm: float
+
+    @property
+    def passed(self) -> bool:
+        return self.R_total <= self.allowed_ohm
+
+
+def ion_replace_until_pass(
+    layout: GridLayout,
+    rho_normal: float,
+    r_horizontal: float,
+    allowed_ohm: float,
+    fill: float = DEFAULT_FILL,
+    length_m: float = ROD_LENGTH_M,
+    diameter_mm: float = ROD_DIAMETER_MM,
+) -> IonReplaceResult:
+    """离子接地极方案（主人 2026-12-16 晚定）：
+
+    从 k=0 起，把垂直接地极**一根根**换成离子接地极（该根 ρ 按 10 Ω·m 算），
+    **换到 R_total ≤ allowed_ohm 就停下**；全换完还不满足 → **就全换完**。
+
+    混合后垂直接地极组（n 根里 k 根离子）的等效电阻：
+        1 / R_bank = (n − k)/R_normal + k/R_ion
+    再与水平网按 5.1.9 合成：R = (R_bank ∥ R_h) / η（η 仍按总根数 n 查表）。
+    """
+    if not (0 < fill <= 1):
+        raise ValueError("填充率必须在 (0, 1] 之间")
+    if r_horizontal <= 0 or allowed_ohm <= 0 or rho_normal <= 0:
+        raise ValueError("电阻参数必须大于 0")
+
+    n = int(round((layout.nx + 1) * (layout.ny + 1) * fill))
+    if n <= 0:
+        raise ValueError("垂直接地极根数是 0")
+
+    eta = utilization_eta(n)
+    r_normal = vertical_rod_resistance(rho_normal, length_m, diameter_mm)
+    r_ion = vertical_rod_resistance(ION_RHO_OHM, length_m, diameter_mm)
+
+    def _make(k: int) -> IonReplaceResult:
+        r_bank = 1.0 / ((n - k) / r_normal + k / r_ion)
+        r_par = r_bank * r_horizontal / (r_bank + r_horizontal)
+        return IonReplaceResult(
+            total=n, replaced=k, eta=eta, R_normal=r_normal, R_ion=r_ion,
+            R_bank=r_bank, R_horizontal=r_horizontal, R_parallel=r_par,
+            R_total=r_par / eta, allowed_ohm=allowed_ohm,
+        )
+
+    for k in range(0, n + 1):
+        res = _make(k)
+        if res.R_total <= allowed_ohm:
+            return res
+    return _make(n)      # 全换完还不满足 → 全换完
+
+
 # --------------------------------------------------------------------------- #
 # 3c) 方法二：深钻接地极（双层土壤，附录 A.0.5）
 # --------------------------------------------------------------------------- #
@@ -716,6 +786,7 @@ class DesignResult:
     layout: GridLayout
     grid: A03Result
     vertical: Optional[VerticalResult] = None
+    ion: Optional[IonReplaceResult] = None
 
     @property
     def resistance_ohm(self) -> float:
@@ -758,7 +829,8 @@ def evaluate(
     填充率加到全站每个交点，再与水平网合成（5.1.9）。η 不传就按表 F.0.4
     查根数档（超 6 根 → 0.65）。
 
-    ionic=True → **离子接地极方案**：垂直接地极的 ρ 按 10 Ω·m 算（其余同方法一）。
+    ionic=True → **离子接地极方案**：把垂直接地极一根根换成离子极（该根 ρ 按 10 Ω·m），
+    **换到 R_total ≤ 允许值就停**；全换完还不满足 → 就全换完。停在几根看 `res.ion.replaced`。
     """
     allowed = allowed_resistance(ig_ka, grounding_type)
     secs = min_sections(ig_ka, t_e_s)
@@ -766,10 +838,25 @@ def evaluate(
     layout = grid_layout(length_m, width_m)
     grid = resistance_a03(layout, rho, h_m, bar.width_mm, season)
     vertical = None
+    ion_plan = None
     if with_rods:
-        rho_vertical = ION_RHO_OHM if ionic else grid.rho_design
-        vertical = vertical_electrodes(
-            layout, rho_vertical, grid.R_n,
-            fill, rod_length_m, rod_diameter_mm, eta,
-        )
-    return DesignResult(allowed, secs, bar, layout, grid, vertical)
+        if ionic:
+            ion_plan = ion_replace_until_pass(
+                layout, grid.rho_design, grid.R_n, allowed,
+                fill, rod_length_m, rod_diameter_mm,
+            )
+            vertical = VerticalResult(
+                nodes=(layout.nx + 1) * (layout.ny + 1), fill=fill,
+                count=ion_plan.total, length_m=rod_length_m,
+                diameter_mm=rod_diameter_mm, eta=ion_plan.eta,
+                rho_design=grid.rho_design, R_rod=ion_plan.R_normal,
+                R_vertical=ion_plan.R_bank, R_horizontal=grid.R_n,
+                R_parallel=ion_plan.R_parallel, R_total=ion_plan.R_total,
+                spacing_ok=min(layout.sx_m, layout.sy_m) >= 2.0 * rod_length_m,
+            )
+        else:
+            vertical = vertical_electrodes(
+                layout, grid.rho_design, grid.R_n,
+                fill, rod_length_m, rod_diameter_mm, eta,
+            )
+    return DesignResult(allowed, secs, bar, layout, grid, vertical, ion_plan)

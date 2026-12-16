@@ -346,23 +346,41 @@ def test_physical_well_options_best_is_5_wells_and_passes():
     # physical 时井的两层参数被当成 10/10
     assert best.rho1 == 10.0 and best.rho2 == 10.0 and best.rho_a == 10.0
 # ----------------------------- 离子接地极方案 ------------------------------- #
-def test_ion_vertical_electrodes_use_rho_10():
-    g = design.grid_layout(150, 100)
+def test_ion_replace_stops_at_12_rods():
     res = design.evaluate(IG, "有效接地", 1.0, 40, 150, 100, 100, 1.0, 0.8, ionic=True)
-    v = res.vertical
-    assert v.R_rod == pytest.approx(3.307825, rel=1e-6)     # 33.0782 / 10
-    assert v.R_vertical == pytest.approx(0.008797, rel=1e-4)
-    assert v.eta == 0.65
-    assert v.R_parallel == pytest.approx(0.008586, rel=1e-4)
-    assert v.R_total == pytest.approx(0.013209, rel=1e-4)
+    plan = res.ion
+    assert plan is not None
+    assert plan.total == 376
+    assert plan.replaced == 12          # 换到第 12 根刚好合格，停下
+    assert plan.R_total == pytest.approx(0.088236, rel=1e-4)
+    assert plan.passed is True
+    assert res.vertical.R_total == pytest.approx(plan.R_total)
     assert res.passed is True
-    assert res.ratio == pytest.approx(0.1494, rel=1e-3)
-    # 不改其它参数：普通垂直接地极还是 1.228 倍
-    normal = design.evaluate(IG, "有效接地", 1.0, 40, 150, 100, 100, 1.0, 0.8)
-    assert normal.ratio == pytest.approx(1.2282, rel=1e-3)
+    assert res.ratio == pytest.approx(0.9982, rel=1e-3)
 
 
-def test_ion_vertical_electrodes_helper():
+def test_ion_replace_11_still_fails():
+    g = design.grid_layout(150, 100)
+    allowed = design.allowed_resistance(IG)
+    plan = design.ion_replace_until_pass(g, 100.0, 0.3566723882125305, allowed)
+    rn, ri = plan.R_normal, plan.R_ion
+    bank11 = 1.0 / ((376 - 11) / rn + 11 / ri)
+    par11 = bank11 * 0.3566723882125305 / (bank11 + 0.3566723882125305)
+    tot11 = par11 / 0.65
+    assert tot11 == pytest.approx(0.089635, rel=1e-3)
+    assert tot11 > allowed                 # 11 根还不够 → 才要继续换到 12
+
+
+def test_ion_replace_all_when_never_satisfied():
+    g = design.grid_layout(150, 100)
+    # 允许值卡到离谱的低 → 全换完也不合格 → 就全换完
+    plan = design.ion_replace_until_pass(g, 100.0, 0.3566723882125305, 1e-6)
+    assert plan.replaced == plan.total == 376
+    assert plan.passed is False
+    assert plan.R_total == pytest.approx(0.013209, rel=1e-3)
+
+
+def test_ion_vertical_electrodes_helper_all():
     g = design.grid_layout(150, 100)
     v = design.ion_vertical_electrodes(g, 0.35667239)
     assert v.count == 376
