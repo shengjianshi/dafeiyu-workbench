@@ -71,13 +71,16 @@ __all__ += [
 ]
 
 from .design import (  # noqa: F401
-    A03Result, DesignResult, FlatBar, GridLayout, Sections,
+    A03Result, DesignResult, FlatBar, GridLayout, Sections, VerticalResult,
     allowed_resistance, corrosion_loss, evaluate, grid_layout,
-    min_sections, resistance_a03, select_flat_bar, FLAT_BARS,
+    min_sections, resistance_a03, select_flat_bar, vertical_electrodes,
+    vertical_rod_resistance, FLAT_BARS,
 )
 __all__ += [
     'allowed_resistance', 'min_sections', 'corrosion_loss', 'select_flat_bar',
     'grid_layout', 'resistance_a03', 'evaluate',
-    'Sections', 'FlatBar', 'GridLayout', 'A03Result', 'DesignResult', 'FLAT_BARS',
+    'vertical_rod_resistance', 'vertical_electrodes',
+    'Sections', 'FlatBar', 'GridLayout', 'A03Result', 'DesignResult',
+    'VerticalResult', 'FLAT_BARS',
 ]
 

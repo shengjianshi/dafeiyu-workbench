@@ -154,18 +154,56 @@ def test_season_factor_scales_resistance_linearly():
     assert b.R_n / a.R_n == pytest.approx(1.2, rel=1e-12)
 
 
-def test_evaluate_end_to_end_fails_against_2000_over_IG():
-    res = design.evaluate(IG, "有效接地", 1.0, 40, 150, 100, 100, 1.0, 0.8)
+def test_evaluate_horizontal_only_fails_against_2000_over_IG():
+    res = design.evaluate(IG, "有效接地", 1.0, 40, 150, 100, 100, 1.0, 0.8, with_rods=False)
+    assert res.vertical is None
     assert res.allowed_ohm == pytest.approx(0.08839674, rel=1e-6)
     assert res.sections.grid_mm2 == 243
     assert res.bar.label == "60×8"
     assert res.grid.R_n == pytest.approx(0.35667239, rel=1e-6)
+    assert res.resistance_ohm == pytest.approx(0.35667239, rel=1e-6)
     assert res.passed is False
     assert res.ratio == pytest.approx(4.0349, rel=1e-4)
 
 
 def test_evaluate_passes_in_low_resistivity_soil():
     # ρ=20 时 0.356672×0.2 = 0.07133 < 0.08840
-    res = design.evaluate(IG, "有效接地", 1.0, 40, 150, 100, 20, 1.0, 0.8)
+    res = design.evaluate(IG, "有效接地", 1.0, 40, 150, 100, 20, 1.0, 0.8, with_rods=False)
     assert res.passed is True
     assert res.grid.R_n == pytest.approx(0.071334, rel=1e-5)
+
+
+# ----------------------------- 垂直接地极 ---------------------------------- #
+def test_vertical_rod_resistance_a01():
+    # ρ=100, l=3, d=17.3mm: 100/(2π·3)·(ln(24/0.0173) − 1) = 33.078247
+    assert design.vertical_rod_resistance(100, 3.0, 17.3) == pytest.approx(33.078247, rel=1e-6)
+
+
+def test_vertical_electrodes_85_percent_at_every_node():
+    g = design.grid_layout(150, 100)
+    v = design.vertical_electrodes(g, 100.0, 0.35667239, fill=0.85,
+                                   length_m=3.0, diameter_mm=17.3, eta=0.9)
+    assert v.nodes == 442                 # (25+1)·(16+1)
+    assert v.count == 376                 # round(442×0.85) = 376
+    assert v.R_rod == pytest.approx(33.078247, rel=1e-6)
+    assert v.R_vertical == pytest.approx(33.078247 / 376, rel=1e-6)
+    assert v.R_parallel == pytest.approx(0.070568, rel=1e-4)
+    assert v.R_total == pytest.approx(0.078409, rel=1e-4)
+    assert v.spacing_ok is True           # 6.0 ≥ 2×3
+
+
+def test_vertical_spacing_rule_513_8_flags_short_side():
+    # 11m 的边被摊成 5.5m 跨 → 小于 2×3m，校核应报 False
+    g = design.grid_layout(11, 11)
+    v = design.vertical_electrodes(g, 100.0, 0.5, fill=0.85, length_m=3.0)
+    assert v.spacing_ok is False
+
+
+def test_evaluate_with_rods_turns_pass_at_rho_100():
+    res = design.evaluate(IG, "有效接地", 1.0, 40, 150, 100, 100, 1.0, 0.8)
+    assert res.vertical is not None
+    assert res.vertical.count == 376
+    assert res.resistance_ohm == pytest.approx(0.078409, rel=1e-4)
+    assert res.passed is True
+    assert res.ratio == pytest.approx(0.8870, rel=1e-3)
+

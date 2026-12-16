@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Iterable, Sequence, Tuple
+from typing import Optional, Sequence, Tuple
 
 #: 钢的热稳定系数（初始 40℃、允许 400℃）——GB/T 50065-2011 附录 E.0.2
 C_STEEL = 70.0
@@ -63,6 +63,16 @@ TYPE_INEFFECTIVE = "非有效接地"
 
 #: 非有效接地（不接地 / 谐振 / 高电阻）过渡口径的允许值上限（Ω）
 INEFFECTIVE_LIMIT = 4.0
+
+#: 垂直接地极 = 热镀锌钢棒（主人 2026-12-16 给）：直径 17.3 mm、每根长 3 m
+ROD_DIAMETER_MM = 17.3
+ROD_LENGTH_M = 3.0
+
+#: 垂直接地极填充率：全站交点里按 85% 放
+DEFAULT_FILL = 0.85
+
+#: 工频利用系数（附录 F.0.4：「工频利用系数可取 0.9」）
+UTILIZATION_ETA = 0.9
 
 
 # --------------------------------------------------------------------------- #
@@ -274,6 +284,89 @@ def resistance_a03(
 
 
 # --------------------------------------------------------------------------- #
+# 3b) 垂直接地极（热镀锌钢棒）+ 水平网合成
+# --------------------------------------------------------------------------- #
+def vertical_rod_resistance(
+    rho: float,
+    length_m: float = ROD_LENGTH_M,
+    diameter_mm: float = ROD_DIAMETER_MM,
+) -> float:
+    """附录 A.0.1：单根垂直接地极工频接地电阻 R_v = ρ/(2πl)·(ln(8l/d) − 1)。
+
+    rho 用设计值（ρ × 季节系数），与水平网同口径。l、d 单位 m。
+    """
+    if rho <= 0:
+        raise ValueError("土壤电阻率必须大于 0")
+    if length_m <= 0 or diameter_mm <= 0:
+        raise ValueError("垂直接地极的长度 / 直径必须大于 0")
+    d = diameter_mm / 1000.0
+    return rho / (2.0 * math.pi * length_m) * (math.log(8.0 * length_m / d) - 1.0)
+
+
+@dataclass(frozen=True)
+class VerticalResult:
+    """垂直接地极（热镀锌钢棒）与水平网的合成接地电阻。"""
+
+    nodes: int            # 全站交点数 (nx+1)(ny+1)
+    fill: float           # 填充率
+    count: int            # 实际根数 = round(nodes·fill)
+    length_m: float
+    diameter_mm: float
+    eta: float            # 工频利用系数
+    rho_design: float
+    R_rod: float          # 单根 R_v（A.0.1）
+    R_vertical: float     # R_v / n
+    R_horizontal: float   # 水平网 R_n
+    R_parallel: float     # 两者并联（未计 η）
+    R_total: float        # 并联 / η
+    spacing_ok: bool      # 5.1.8：垂直接地极间距 ≥ 2×长度
+
+
+def vertical_electrodes(
+    layout: GridLayout,
+    rho_design: float,
+    r_horizontal: float,
+    fill: float = DEFAULT_FILL,
+    length_m: float = ROD_LENGTH_M,
+    diameter_mm: float = ROD_DIAMETER_MM,
+    eta: float = UTILIZATION_ETA,
+) -> VerticalResult:
+    """垂直接地极：每个交点放，按填充率折根数；与水平网合成用 5.1.9。
+
+    - 单根：附录 A.0.1  R_v = ρ/(2πl)·(ln(8l/d) − 1)
+    - n 根与水平网合成（5.1.9 的并联式，冲击量换成工频量，η 取 F.0.4 工频 0.9）：
+
+          R = [(R_v/n)·R_h] / [(R_v/n) + R_h] · 1/η
+
+      ⚠️ 规范 5.1.9 印的分母是「×」—— 那式子恒等于 1/η，物理上不通；
+         只能是并联的「+」，这里按「+」算。
+    - 5.1.8 校核：垂直接地极的间距不应小于其长度的 2 倍 → spacing_ok。
+    """
+    if not (0 < fill <= 1):
+        raise ValueError("填充率必须在 (0, 1] 之间")
+    if eta <= 0:
+        raise ValueError("利用系数必须大于 0")
+    if r_horizontal <= 0:
+        raise ValueError("水平网电阻必须大于 0")
+
+    nodes = (layout.nx + 1) * (layout.ny + 1)
+    count = int(round(nodes * fill))
+    if count <= 0:
+        raise ValueError("按填充率算出来的垂直接地极根数是 0")
+
+    r_rod = vertical_rod_resistance(rho_design, length_m, diameter_mm)
+    r_vertical = r_rod / count
+    r_parallel = r_vertical * r_horizontal / (r_vertical + r_horizontal)
+    return VerticalResult(
+        nodes=nodes, fill=fill, count=count, length_m=length_m,
+        diameter_mm=diameter_mm, eta=eta, rho_design=rho_design,
+        R_rod=r_rod, R_vertical=r_vertical, R_horizontal=r_horizontal,
+        R_parallel=r_parallel, R_total=r_parallel / eta,
+        spacing_ok=min(layout.sx_m, layout.sy_m) >= 2.0 * length_m,
+    )
+
+
+# --------------------------------------------------------------------------- #
 # 4) 一条龙：算到「合不合格」
 # --------------------------------------------------------------------------- #
 @dataclass(frozen=True)
@@ -285,15 +378,23 @@ class DesignResult:
     bar: FlatBar
     layout: GridLayout
     grid: A03Result
+    vertical: Optional[VerticalResult] = None
+
+    @property
+    def resistance_ohm(self) -> float:
+        """最终接地电阻：有垂直接地极取合成值，没有就取水平网 R_n。"""
+        if self.vertical is not None:
+            return self.vertical.R_total
+        return self.grid.R_n
 
     @property
     def passed(self) -> bool:
-        return self.grid.R_n <= self.allowed_ohm
+        return self.resistance_ohm <= self.allowed_ohm
 
     @property
     def ratio(self) -> float:
-        """R_n / R_允许 —— ≤1 合格；>1 就是超了几倍。"""
-        return self.grid.R_n / self.allowed_ohm
+        """最终电阻 / R_允许 —— ≤1 合格；>1 就是超了几倍。"""
+        return self.resistance_ohm / self.allowed_ohm
 
 
 def evaluate(
@@ -307,11 +408,26 @@ def evaluate(
     season: float = 1.0,
     h_m: float = DEFAULT_DEPTH,
     sizes: Sequence[Tuple[float, float]] = FLAT_BARS,
+    with_rods: bool = True,
+    fill: float = DEFAULT_FILL,
+    rod_length_m: float = ROD_LENGTH_M,
+    rod_diameter_mm: float = ROD_DIAMETER_MM,
+    eta: float = UTILIZATION_ETA,
 ) -> DesignResult:
-    """完整链路：允许值 → 热稳定截面 → 选扁钢 → 布网 → A.0.3 → 比大小。"""
+    """完整链路：允许值 → 热稳定截面 → 选扁钢 → 布网 → A.0.3 → 垂直接地极 → 比大小。
+
+    with_rods=False 只看水平网（A.0.3 的 R_n）；默认 True 就把 3 m 钢棒按
+    填充率加到全站每个交点，再与水平网合成（5.1.9，η 取 0.9）。
+    """
     allowed = allowed_resistance(ig_ka, grounding_type)
     secs = min_sections(ig_ka, t_e_s)
     bar = select_flat_bar(secs.grid_mm2, years, sizes)
     layout = grid_layout(length_m, width_m)
     grid = resistance_a03(layout, rho, h_m, bar.width_mm, season)
-    return DesignResult(allowed, secs, bar, layout, grid)
+    vertical = None
+    if with_rods:
+        vertical = vertical_electrodes(
+            layout, grid.rho_design, grid.R_n,
+            fill, rod_length_m, rod_diameter_mm, eta,
+        )
+    return DesignResult(allowed, secs, bar, layout, grid, vertical)
