@@ -9,9 +9,6 @@
 | PyQt5 5.15 | GPL v3 / 商业许可 | 本程序选择 GPL v3，因此整体以 GPL-3.0 发布 |
 | Qt 5.15 | LGPL v3 / GPL v3 | 随 PyQt5 wheel 分发（不含 QtWebEngine） |
 | Python 3.8 | PSF License | 用 3.8 构建，Win7 也能跑 |
-| pywin32 306 | PSF License | 「大肥鱼转图工具」调用 Visio COM 用；带 `pythoncom`、`pywintypes` 等运行库 |
-| PyInstaller 6.22.3 | GPL v2+（含 bootloader 例外） | 打包工具；Windows 产物含其 bootloader |
-| LibreOffice 25.2.7.2（可选外部依赖） | MPL-2.0 / LGPL v3 等 | 不随仓库或转图 zip 附带；Win7 测试时可另装官方 MSI，仅用于兜底 PDF |
 
 ## 形象素材 `assets/pet_flat/`（当前默认形象）
 

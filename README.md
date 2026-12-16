@@ -23,16 +23,6 @@
 - **桌宠**：新版单张立绘形象（常态 / 笑 / 委屈 / 害羞 / 无奈 / 生气 / 端碗 / 睡着 八态切换），
   呼吸缩放、微摆轻浮、说话气泡、点一下叫醒；闲置久了自己端碗讨投喂
 - 回落：取不到新版素材时，自动用旧的 42 层分件合成（呼吸、晃头、摆尾、眨眼）
-- **转图工具（命令行，Windows 7 SP1 x64 及以上，v0.1.0 测试版）**：
-  装了 Visio 时原生导出 PDF + 逐页 DWG/DXF（可批处理整个文件夹）；
-  没装 Visio 时用 LibreOffice 25.2.7.2 兼容兜底 PDF，并明确报告 DWG 不可用。
-  不联网、源文件只读，输出 `转换报告.txt/json`。见 [docs/visio-converter.md](docs/visio-converter.md)；
-  Win7 现场测试步骤见 [docs/visio-win7-test.txt](docs/visio-win7-test.txt)。
-  ```text
-  FatFishVisioTool.exe 图纸.vsdx -o 输出目录 --to pdf,dwg,dxf
-  FatFishVisioTool.exe 图纸文件夹 -r -o 输出目录
-  FatFishVisioTool.exe 图纸.vsdx --engine libreoffice --to pdf
-  ```
 
 ## 更新（v0.8.1）
 
