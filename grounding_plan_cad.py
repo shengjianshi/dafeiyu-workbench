@@ -269,8 +269,10 @@ def _ps_single(s: str) -> str:
     return "'" + str(s).replace("'", "''") + "'"
 
 
-def export_grounding_plan_dwg(last: dict, dest_dir=None) -> Path:
+def export_grounding_plan_dwg(last: dict, dest_dir=None, progress=None) -> Path:
     """接地设计页「导出接地图」：出 DWG 到 dest_dir（默认桌面），返回 Path。
+
+    progress: 可选回调 ``progress(文字)``，页面用它更新进度提示（大约 10~20 秒）。
 
     步骤：
       1) build_grounding_plan_dxf → 临时 DXF（C:\\Temp\\FatFishWorkbench，ASCII 路径）
@@ -279,6 +281,13 @@ def export_grounding_plan_dwg(last: dict, dest_dir=None) -> Path:
          （字高 1750 → 行距比例 0.685714…；DXF→DWG 那一步会把行距打回 1.0，必须补）
       4) 复制到 dest_dir，文件名 ``接地网平面图_YYYYmmdd_HHMMSS.dwg``
     """
+    def _progress(msg):
+        if progress is not None:
+            try:
+                progress(msg)
+            except Exception:  # noqa: BLE001  提示失败不影响导出
+                pass
+
     exe = _find_accoreconsole()
     if not exe:
         raise RuntimeError("没找到 AutoCAD 的 accoreconsole.exe（可用环境变量 AUTOCAD_ACCORECONSOLE 指定）")
@@ -293,12 +302,14 @@ def export_grounding_plan_dwg(last: dict, dest_dir=None) -> Path:
         if old.exists():
             old.unlink()
 
+    _progress("① 正在生成接地图 DXF …")
     build_grounding_plan_dxf(last, dxf)
     doc = ezdxf.readfile(str(dxf))
     handles = [e.dxf.handle for e in doc.modelspace().query("MULTILEADER")]
     doc = None
 
     # ---- accoreconsole: DXF → DWG 2004 (AC1018) ---------------------------
+    _progress("② AutoCAD 正在把 DXF 转成 2004 DWG …（稍等）")
     scr = work / (base + ".scr")
     scr.write_text('(setvar "FILEDIA" 0)\n_.SAVEAS\n2004\n' + dwg.as_posix() + "\n",
                    encoding="ascii")
@@ -311,6 +322,7 @@ def export_grounding_plan_dwg(last: dict, dest_dir=None) -> Path:
         raise RuntimeError("accoreconsole 没有生成 DWG：%s" % (r.stderr or b"").decode("mbcs", "ignore")[-300:])
 
     # ---- AutoCAD COM：把多行引线行距设回 2000 ------------------------------
+    _progress("③ 正在把多行引线行距补成 2000 …")
     hs = ",".join(_ps_single(h) for h in handles)
     lines = [
         '$ErrorActionPreference = "Stop"',
@@ -343,6 +355,7 @@ def export_grounding_plan_dwg(last: dict, dest_dir=None) -> Path:
         out = (r2.stdout or b"") + (r2.stderr or b"")
         raise RuntimeError("COM 没有保存 DWG：%s" % out.decode("mbcs", "ignore")[-300:])
 
+    _progress("④ 正在保存到桌面 …")
     if not dest_dir:
         dest_dir = Path.home() / "Desktop"
     dest_dir = Path(dest_dir)

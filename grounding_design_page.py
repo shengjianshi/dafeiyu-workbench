@@ -24,8 +24,9 @@ from typing import Optional
 from PyQt5.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QColor, QPainter, QPainterPath, QPen
 from PyQt5.QtWidgets import (
-    QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout,
-    QLabel, QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget,
+    QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QGridLayout,
+    QHBoxLayout, QLabel, QMessageBox, QProgressDialog, QPushButton,
+    QScrollArea, QVBoxLayout, QWidget,
 )
 
 from grounding import design as gd
@@ -890,11 +891,26 @@ class GroundingDesignPage(QWidget):
             return
         desk = Path.home() / "Desktop"
         target = desk if desk.is_dir() else Path.cwd()
+        # 整个导出大约 10~20 秒（DXF → AutoCAD 转 DWG → COM 补行距）——给进度提示，别让主人以为卡了
+        dlg = QProgressDialog("正在导出接地图 …", "", 0, 0, self)
+        dlg.setWindowTitle("导出接地图")
+        dlg.setWindowModality(Qt.WindowModal)
+        dlg.setMinimumDuration(0)
+        dlg.setCancelButton(None)
+        dlg.show()
+        QApplication.processEvents()
+
+        def _progress(msg):
+            dlg.setLabelText(msg + "\n\n大约要 10~20 秒，请稍等（不要关窗口）")
+            QApplication.processEvents()
+
         try:
-            path = export_grounding_plan_dwg(d, target)
+            path = export_grounding_plan_dwg(d, target, progress=_progress)
         except Exception as exc:  # noqa: BLE001
+            dlg.close()
             QMessageBox.warning(self, "导出失败", "%s" % exc)
             return
+        dlg.close()
         self.hint.setObjectName("gBannerOk")
         self._repolish(self.hint)
         self.hint.setText("接地图已导出：%s" % path)
