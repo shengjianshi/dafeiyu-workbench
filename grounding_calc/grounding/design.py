@@ -292,6 +292,7 @@ class GridLayout:
     margin_y_m: float = 0.0           # 短边方向每侧留边（对称，m）
     station_length_m: float = 0.0     # 站房外廓长
     station_width_m: float = 0.0      # 站房外廓宽
+    corner_radius_m: float = 0.0      # 外缘四角倒圆半径（0=不倒角；station_layout 取 3 m）
 
 
 def _spans(length_m: float, s_min: float = SPACING_MIN,
@@ -404,17 +405,29 @@ def station_layout(length_m: float, width_m: float) -> GridLayout:
     n_long = ny + 1
     n_short = nx + 1
     total = n_long * L1 + n_short * W1
+    # 外缘四角倒圆：半径 = 网孔(6 m)的一半 = 3 m（规范 4.3.2：不宜小于均压带间距的 1/2）
+    # 面积/周长/导体总长按圆角算（只改 4 个角，内跨不受影响——内跨 ≥ 6 m > r = 3 m）
+    if nx >= 2 and ny >= 2:
+        rr = min(3.0, L1 / 2.0, W1 / 2.0)
+        area = float(L1 * W1) - (4.0 - math.pi) * rr * rr
+        perim = 2.0 * (L1 + W1) - 8.0 * rr + 2.0 * math.pi * rr
+        total = total - 2.0 * rr * (4.0 - math.pi)
+    else:
+        rr = 0.0
+        area = float(L1 * W1)
+        perim = 2.0 * (L1 + W1)
     return GridLayout(
         length_m=float(L1), width_m=float(W1),
         nx=nx, ny=ny,
         sx_m=float(L1) / nx, sy_m=float(W1) / ny,
-        area_m2=float(L1 * W1),
-        perimeter_m=2.0 * (L1 + W1),
+        area_m2=area,
+        perimeter_m=perim,
         total_length_m=total,
         conductor_long=n_long, conductor_short=n_short,
         spans_x=sx_list, spans_y=sy_list,
         margin_x_m=mx, margin_y_m=my,
         station_length_m=float(length_m), station_width_m=float(width_m),
+        corner_radius_m=rr,
     )
 
 
@@ -513,6 +526,45 @@ class VerticalResult:
     spacing_ok: bool      # 5.1.8：垂直接地极间距 ≥ 2×长度
 
 
+def vertical_electrode_positions(
+    layout: GridLayout,
+    fill: float = DEFAULT_FILL,
+    avoid: Tuple[Tuple[float, float], ...] = (),
+) -> Tuple[Tuple[float, float], ...]:
+    """选垂直接地极的落点（交点）：**优先边上**，一圈圈往内，中间可以空。
+
+    count = round(交点总数 × fill)。按「离最近边的距离」升序（边上 → 内圈），
+    同距离按 (y, x) 排；跳过 avoid 里的打井位置（井位 = 交点时才跳，容差 1e-6 m）。
+    避坑后不满 count 就挑到没有为止。
+    """
+    if not (0 < fill <= 1):
+        raise ValueError("填充率必须在 (0, 1] 之间")
+    nodes = _grid_node_positions(layout)
+    if not nodes:
+        return ()
+    wanted = int(round(len(nodes) * fill))
+    if wanted <= 0:
+        return ()
+    L, W = layout.length_m, layout.width_m
+    av = [(float(p[0]), float(p[1])) for p in avoid]
+
+    def _is_avoid(p):
+        return any(abs(p[0] - a[0]) <= 1e-6 and abs(p[1] - a[1]) <= 1e-6 for a in av)
+
+    def _key(p):
+        edge = min(p[0], L - p[0], p[1], W - p[1])
+        return (round(edge, 6), p[1], p[0])
+
+    out = []
+    for p in sorted(nodes, key=_key):
+        if _is_avoid(p):
+            continue
+        out.append(p)
+        if len(out) >= wanted:
+            break
+    return tuple(out)
+
+
 def vertical_electrodes(
     layout: GridLayout,
     rho_design: float,
@@ -521,6 +573,7 @@ def vertical_electrodes(
     length_m: float = ROD_LENGTH_M,
     diameter_mm: float = ROD_DIAMETER_MM,
     eta: Optional[float] = None,
+    avoid: Tuple[Tuple[float, float], ...] = (),
 ) -> VerticalResult:
     """垂直接地极：每个交点放，按填充率折根数；与水平网合成用 5.1.9。
 
@@ -541,8 +594,9 @@ def vertical_electrodes(
     if r_horizontal <= 0:
         raise ValueError("水平网电阻必须大于 0")
 
-    nodes = (layout.nx + 1) * (layout.ny + 1)
-    count = int(round(nodes * fill))
+    nodes = len(_grid_node_positions(layout))
+    chosen = vertical_electrode_positions(layout, fill, avoid)
+    count = len(chosen)
     if count <= 0:
         raise ValueError("按填充率算出来的垂直接地极根数是 0")
     if eta is None:
@@ -644,7 +698,7 @@ def ion_replace_until_pass(
     if not (0.0 <= reduction < 1.0):
         raise ValueError("降阻率必须在 [0, 1) 之间")
 
-    n = int(round((layout.nx + 1) * (layout.ny + 1) * fill))
+    n = int(round(len(_grid_node_positions(layout)) * fill))
     if n <= 0:
         raise ValueError("垂直接地极根数是 0")
 
@@ -740,10 +794,39 @@ def deep_well_resistance(
                               float(diameter_m), rho_a, C, R)
 
 
+def _axis_positions(total_m: float, n: int, spans: Tuple[float, ...] = ()) -> list:
+    """轴上的交点坐标：有逐跨 spans 就累加，否则按 n 等分。"""
+    if spans:
+        out = [0.0]
+        for s in spans:
+            out.append(out[-1] + float(s))
+        return out
+    return [total_m * i / n for i in range(n + 1)]
+
+
+def _in_rounded_outline(x: float, y: float, layout: GridLayout) -> bool:
+    """点是否在（圆角后的）地网外缘以内/上面。"""
+    r = getattr(layout, "corner_radius_m", 0.0) or 0.0
+    if r <= 0:
+        return True
+    L, W = layout.length_m, layout.width_m
+    if x < r and y < r and (x - r) ** 2 + (y - r) ** 2 > r * r + 1e-12:
+        return False
+    if x > L - r and y < r and (x - (L - r)) ** 2 + (y - r) ** 2 > r * r + 1e-12:
+        return False
+    if x < r and y > W - r and (x - r) ** 2 + (y - (W - r)) ** 2 > r * r + 1e-12:
+        return False
+    if x > L - r and y > W - r and (x - (L - r)) ** 2 + (y - (W - r)) ** 2 > r * r + 1e-12:
+        return False
+    return True
+
+
 def _grid_node_positions(layout: GridLayout) -> Tuple[Tuple[float, float], ...]:
-    xs = [layout.length_m * i / layout.nx for i in range(layout.nx + 1)]
-    ys = [layout.width_m * j / layout.ny for j in range(layout.ny + 1)]
-    return tuple((x, y) for x in xs for y in ys)
+    """地网交点坐标（按逐跨；圆角倒掉后 4 个角点不在网上 → 剔除）。"""
+    xs = _axis_positions(layout.length_m, layout.nx, layout.spans_x)
+    ys = _axis_positions(layout.width_m, layout.ny, layout.spans_y)
+    return tuple((x, y) for x in xs for y in ys
+                 if _in_rounded_outline(x, y, layout))
 
 
 def place_deep_wells(layout: GridLayout, depth_m: float) -> Tuple[Tuple[float, float], ...]:
@@ -755,8 +838,13 @@ def place_deep_wells(layout: GridLayout, depth_m: float) -> Tuple[Tuple[float, f
     if depth_m <= 0:
         raise ValueError("井深必须大于 0")
     nodes = _grid_node_positions(layout)
-    chosen = [(0.0, 0.0), (layout.length_m, 0.0),
-              (0.0, layout.width_m), (layout.length_m, layout.width_m)]
+    # 四角优先：取离 4 个角最近的交点（倒圆后原角点不在网上 → 落到最近的交点）
+    L, W = layout.length_m, layout.width_m
+    chosen = []
+    for cx, cy in ((0.0, 0.0), (L, 0.0), (0.0, W), (L, W)):
+        p = min(nodes, key=lambda q: (math.hypot(q[0] - cx, q[1] - cy), q[0], q[1]))
+        if p not in chosen:
+            chosen.append(p)
     sep = 2.0 * depth_m
     while True:
         best = None

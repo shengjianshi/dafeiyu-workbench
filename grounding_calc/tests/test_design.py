@@ -459,9 +459,10 @@ def test_station_layout_74x538_as_owner_example():
     # 52 = 6×6 + 8×2：8 m 跨往边上（列表尾 = 右/上）放
     assert g.spans_y == (6.0,) * 6 + (8.0, 8.0)
     assert sum(g.spans_y) == 52.0
-    assert g.area_m2 == 3744.0
-    assert g.perimeter_m == 248.0
-    assert g.total_length_m == 1324.0
+    assert g.area_m2 == pytest.approx(3736.274334)
+    assert g.perimeter_m == pytest.approx(242.849556)
+    assert g.total_length_m == pytest.approx(1318.849556)
+    assert g.corner_radius_m == 3.0
     assert g.conductor_long == 9 and g.conductor_short == 13
     assert g.sx_m == 6.0 and g.sy_m == 6.5
     assert g.station_length_m == 74.0 and g.station_width_m == 53.8
@@ -495,4 +496,36 @@ def test_station_layout_150x100_new_spans():
     assert g.nx == 24 and g.ny == 16
     assert g.spans_x == (6.0,) * 22 + (8.0, 8.0)
     assert g.spans_y == (6.0,) * 15 + (8.0,)
-    assert g.total_length_m == 17 * 148.0 + 25 * 98.0
+    assert g.area_m2 == pytest.approx(14496.274334)
+    assert g.perimeter_m == pytest.approx(486.849556)
+    assert g.total_length_m == pytest.approx(4960.849556)
+    assert g.corner_radius_m == 3.0
+
+def test_station_layout_rounded_corners_nodes_and_rod_priority():
+    g = design.station_layout(74.0, 53.8)
+    assert g.corner_radius_m == 3.0
+    nodes = design._grid_node_positions(g)
+    assert len(nodes) == 13 * 9 - 4          # 倒角后 4 个角点不在网上
+    assert (0.0, 0.0) not in nodes and (72.0, 0.0) not in nodes
+    rods = design.vertical_electrode_positions(g)
+    assert len(rods) == 96                    # round(113 × 0.85)
+    edge = lambda p: min(p[0], 72 - p[0], p[1], 52 - p[1])
+    boundary = [p for p in nodes if edge(p) == 0]
+    assert boundary and all(p in rods for p in boundary)   # 边上一个不落
+    assert max(edge(p) for p in rods) <= min(edge(p) for p in nodes if p not in rods)
+    # 打井的位置不放垂直接地极（仍然 96 根，挑后面的补）
+    rods2 = design.vertical_electrode_positions(g, 0.85, avoid=[(6.0, 0.0)])
+    assert (6.0, 0.0) not in rods2 and len(rods2) == 96
+    # vertical_electrodes 的根数也按倒角后的交点数算
+    gd = design.resistance_a03(g, 100.0, 0.8, 50.0, 1.0)
+    v = design.vertical_electrodes(g, gd.rho_design, gd.R_n)
+    assert v.nodes == 113 and v.count == 96
+
+
+def test_deep_well_seeds_land_on_nearest_valid_nodes_after_rounding():
+    g = design.station_layout(74.0, 53.8)
+    pos = design.place_deep_wells(g, 20.0)
+    nodes = set(design._grid_node_positions(g))
+    # 四角倒掉后，前 4 个井位是离 4 个角最近的交点
+    assert all(p in nodes for p in pos[:4])
+    assert pos[0] == (0.0, 6.0) or pos[0] == (6.0, 0.0)

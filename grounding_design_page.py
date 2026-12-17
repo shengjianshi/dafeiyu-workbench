@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Optional
 
 from PyQt5.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
-from PyQt5.QtGui import QColor, QPainter, QPen
+from PyQt5.QtGui import QColor, QPainter, QPainterPath, QPen
 from PyQt5.QtWidgets import (
     QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout,
     QLabel, QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget,
@@ -62,11 +62,13 @@ class GridPreview(QWidget):
         self._layout = None
         self._deep = ()
         self._has_rods = True
+        self._rods = None
 
-    def set_data(self, layout, deep=(), has_rods: bool = True) -> None:
+    def set_data(self, layout, deep=(), has_rods: bool = True, rods=None) -> None:
         self._layout = layout
         self._deep = tuple(deep)
         self._has_rods = has_rods
+        self._rods = None if rods is None else tuple(rods)
         self.update()
 
     def paintEvent(self, event):                # noqa: N802 (Qt 命名)
@@ -107,34 +109,47 @@ class GridPreview(QWidget):
         for s in (g.spans_y or (W / g.ny,) * g.ny):
             ys.append(ys[-1] + s)
 
-        # 外框 + 围墙（虚线，四周留边）
+        # 外框（圆角 R=r）+ 围墙（虚线，四周留边）
         rect = QRectF(ox, oy, L * sc, W * sc)
+        rr = float(getattr(g, "corner_radius_m", 0.0) or 0.0)
         p.setPen(QPen(QColor("#1B3A38"), 1.2))
-        p.drawRect(rect)
+        if rr > 0:
+            path = QPainterPath()
+            path.addRoundedRect(rect, rr * sc, rr * sc)
+            p.drawPath(path)
+        else:
+            p.drawRect(rect)
         if g.margin_x_m > 0 or g.margin_y_m > 0:
             p.setPen(QPen(QColor("#C7A76B"), 1.0, Qt.DashLine))
             p.drawRect(QRectF(ox - g.margin_x_m * sc, oy - g.margin_y_m * sc,
                               (L + 2.0 * g.margin_x_m) * sc,
                               (W + 2.0 * g.margin_y_m) * sc))
 
-        # 水平接地网线（按逐跨坐标）
+        # 水平接地网线（按逐跨坐标；倒角后外缘走圆角路径，只画内部线）
         p.setPen(QPen(QColor("#2E8B57"), 1.0))
-        for xv in xs:
+        xloop = xs[1:-1] if rr > 0 else xs
+        yloop = ys[1:-1] if rr > 0 else ys
+        for xv in xloop:
             x = ox + xv * sc
             p.drawLine(QPointF(x, oy), QPointF(x, oy + W * sc))
-        for yv in ys:
+        for yv in yloop:
             y = oy + (W - yv) * sc
             p.drawLine(QPointF(ox, y), QPointF(ox + L * sc, y))
 
-        # 垂直接地极（交点小点）
+        # 垂直接地极（只画选中的交点：边上优先，避开井位）
         if self._has_rods and g.nx * g.ny <= 2000:
             p.setPen(Qt.NoPen)
             p.setBrush(QColor("#C0504D"))
-            for xv in xs:
-                x = ox + xv * sc
-                for yv in ys:
-                    y = oy + (W - yv) * sc
-                    p.drawEllipse(QPointF(x, y), 1.6, 1.6)
+            if self._rods is not None:
+                for xw, yw in self._rods:
+                    p.drawEllipse(QPointF(ox + xw * sc, oy + (W - yw) * sc),
+                                  1.6, 1.6)
+            else:
+                for xv in xs:
+                    x = ox + xv * sc
+                    for yv in ys:
+                        y = oy + (W - yv) * sc
+                        p.drawEllipse(QPointF(x, y), 1.6, 1.6)
             p.setBrush(Qt.NoBrush)
 
         # 深井（红圈 + 编号）
@@ -626,6 +641,11 @@ class GroundingDesignPage(QWidget):
                 gd.DEEP_WELL_DIAMETER_M, None, phys)
             r2 = deep.R_total
 
+        # 垂直接地极落点（预览用）：边上优先、往内圈，避开打井的位置
+        rod_positions = gd.vertical_electrode_positions(
+            layout, gd.DEFAULT_FILL,
+            deep.positions if deep is not None else ())
+
         # ── 方法三：与就近光伏地网相连 ─────────────────────────────────
         near = None
         r3 = r2
@@ -719,11 +739,11 @@ class GroundingDesignPage(QWidget):
                     % (secs.lead_mm2, secs.grid_mm2, bar.label,
                        bar.area_mm2, bar.loss_mm, bar.net_area_mm2))
         rows.append("地网布置：站 %g×%g m，四周留边 %g / %g m（对称）→ 内净 %g×%g m ｜ "
-                    "%d×%d 跨（%s ｜ %s）｜ 水平导体 %.0f m"
+                    "%d×%d 跨（%s ｜ %s）｜ 倒角 R=%.0f m ｜ 水平导体 %.0f m"
                     % (L, W, layout.margin_x_m, layout.margin_y_m,
                        layout.length_m, layout.width_m, layout.nx, layout.ny,
                        _span_summary(layout.spans_x), _span_summary(layout.spans_y),
-                       layout.total_length_m))
+                       layout.corner_radius_m, layout.total_length_m))
         rows.append("水平网 R_n = ρ·…（A.0.3）= <b>%.6f Ω</b>" % grid.R_n)
         if ion_txt:
             rows.append(ion_txt + " → 方法一 <b>%.6f Ω</b>" % r1)
@@ -807,7 +827,7 @@ class GroundingDesignPage(QWidget):
         # 预览
         self.preview.set_data(layout,
                               deep.positions if deep is not None else (),
-                              has_rods=True)
+                              has_rods=True, rods=rod_positions)
         self.computed.emit("接地设计已算：%.6f Ω" % final)
 
 

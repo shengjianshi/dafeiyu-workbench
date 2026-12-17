@@ -109,6 +109,7 @@ def build_design_book(d: dict, path: str) -> str:
         ("外缘边线总长 L₀", "%.0f m" % lay.perimeter_m),
         ("水平接地极总长 L", "%.0f m" % lay.total_length_m),
         ("跨数（长边 × 短边）", "%d × %d" % (lay.nx, lay.ny)),
+        ("外缘四角倒圆半径", "R = %g m" % getattr(lay, "corner_radius_m", 0.0)),
         ("跨长（长边方向）", "%s m" % _span_summary(lay.spans_x or (lay.sx_m,) * lay.nx)),
         ("跨长（短边方向）", "%s m" % _span_summary(lay.spans_y or (lay.sy_m,) * lay.ny)),
         ("导体等效直径 d = b/2", "%.4f m（扁钢宽 %g mm）" % (grid.d_m, bar.width_mm)),
