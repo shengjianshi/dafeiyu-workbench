@@ -140,3 +140,26 @@ def test_cs_none_without_hs_falls_back_to_one():
     r = _res(rho_s=5000.0, cs=None)
     assert r.cs == 1.0
     assert r.U_t_allow == pytest.approx(1024.0)
+
+def test_deep_well_length_is_also_a_vertical_electrode():
+    g = design.grid_layout(74, 53)
+    kw = dict(ig_ka=4.11, rho=450.0, season=1.5, h_m=2.2, d_m=0.025,
+              L_R=99 * 3.0, rod_length_m=3.0, t_s=1.0, rho_s=200.0, cs=1.0,
+              grounding_type="有效接地")
+    base = ts.touch_step_calc(g, **kw)
+    deep = ts.touch_step_calc(g, **kw, L_R_deep=3 * 20.0, deep_length_m=20.0)
+    diag = math.hypot(74.0, 53.0)
+    # L_M / L_s 里都要把 3 口 × 20 m = 60 m 的井身加进去（按 20 m 单独套系数）
+    assert deep.L_M == pytest.approx(base.L_M + (1.55 + 1.22 * 20.0 / diag) * 60.0)
+    assert deep.L_s == pytest.approx(base.L_s + 0.85 * 60.0)
+    assert deep.U_m == pytest.approx(base.U_m * base.L_M / deep.L_M)
+    assert deep.U_s == pytest.approx(base.U_s * base.L_s / deep.L_s)
+    assert deep.U_m < base.U_m and deep.U_s < base.U_s
+    # 不给 deep_length_m → 用 rod_length_m 套系数
+    d2 = ts.touch_step_calc(g, **kw, L_R_deep=60.0)
+    assert d2.L_M == pytest.approx(base.L_M + (1.55 + 1.22 * 3.0 / diag) * 60.0)
+
+
+def test_surface_thickness_choices_02_03():
+    assert ts.surface_attenuation(675.0, 5000.0, 0.2) == pytest.approx(0.8581, rel=1e-3)
+    assert ts.surface_attenuation(675.0, 5000.0, 0.3) == pytest.approx(0.9045, rel=1e-3)

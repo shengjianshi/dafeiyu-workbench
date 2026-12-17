@@ -30,7 +30,7 @@ from PyQt5.QtWidgets import (
 from grounding import design as gd
 from grounding.touch_step import (
     DEFAULT_SURFACE_RHO, INSULATION_HINT, SURFACE_RHO_INSULATED,
-    SURFACE_THICKNESS, touch_step_calc,
+    touch_step_calc,
 )
 from grounding_page import _STYLE
 from ui_widgets import SelectAllDoubleSpin
@@ -301,8 +301,13 @@ class GroundingDesignPage(QWidget):
         lay.addLayout(self._row("单根降阻率", self.ion_rate_spin))
 
         self.chk_surface = QCheckBox("加绝缘表层（碎石/沥青/绝缘水泥）")
-        self.chk_surface.setToolTip("ρ_s=5000 Ω·m，厚 0.1 m，按附录 C 算 C_s")
+        self.chk_surface.setToolTip("ρ_s=5000 Ω·m，按附录 C 算 C_s")
         lay.addWidget(self.chk_surface)
+        self.thick_combo = QComboBox()
+        for _hs in (0.1, 0.2, 0.3):
+            self.thick_combo.addItem("%.1f m" % _hs, _hs)
+        self.thick_combo.setToolTip("高阻表层厚度 h_s：0.1 / 0.2 / 0.3 m，影响 C_s")
+        lay.addLayout(self._row("表层厚度 h_s", self.thick_combo))
 
         note = QLabel("固定：垂直接地极 85% 填充、长 3 m、φ17.3；"
                       "间距 6~10 m（按 6 m 分跨、零头摊开）")
@@ -321,6 +326,7 @@ class GroundingDesignPage(QWidget):
         self.chk_near.stateChanged.connect(self._on_toggle)
         self.chk_ion.stateChanged.connect(self._on_toggle)
         self.chk_surface.stateChanged.connect(self._on_toggle)
+        self.thick_combo.currentIndexChanged.connect(self._on_toggle)
         self.gt_combo.currentIndexChanged.connect(self._on_toggle)
 
         scroll = QScrollArea()
@@ -452,6 +458,7 @@ class GroundingDesignPage(QWidget):
         self.rho2_spin.setEnabled(deep)
         self.rnear_spin.setEnabled(self.chk_near.isChecked())
         self.ion_rate_spin.setEnabled(self.chk_ion.isChecked())
+        self.thick_combo.setEnabled(self.chk_surface.isChecked())
         self._queue()
 
     def _queue(self, *_args) -> None:
@@ -605,11 +612,15 @@ class GroundingDesignPage(QWidget):
         # ── 接触/跨步电位差 ────────────────────────────────────────────
         ins = self.chk_surface.isChecked()
         rho_s = SURFACE_RHO_INSULATED if ins else DEFAULT_SURFACE_RHO
-        h_s = SURFACE_THICKNESS if ins else None
+        h_s = float(self.thick_combo.currentData()) if ins else None
+        # 深井也是垂直接地极：井数×井深 的总长并进 L_R（D.0.3-11/-12）
+        L_R_deep = (deep.count * deep.depth_m) if deep is not None else 0.0
+        deep_len = deep.depth_m if deep is not None else None
         ts = touch_step_calc(
             layout, ig, rho, season=season, h_m=h, d_m=bar.width_mm / 2000.0,
             L_R=n_rods * gd.ROD_LENGTH_M, rod_length_m=gd.ROD_LENGTH_M, t_s=te,
-            rho_s=rho_s, cs=None, grounding_type=gt, k_ii=1.0, h_s=h_s)
+            rho_s=rho_s, cs=None, grounding_type=gt, k_ii=1.0, h_s=h_s,
+            L_R_deep=L_R_deep, deep_length_m=deep_len)
 
         # 给「导出计算书」留一份快照
         self._last = dict(
@@ -621,7 +632,7 @@ class GroundingDesignPage(QWidget):
             deep=deep, deep_opts=deep_opts, physical=phys,
             rho2_in=rho2_in, h2_in=h2_in,
             near=near, rnear=self.rnear_spin.value(),
-            ins=ins, rho_s=rho_s, h_s=h_s, ts=ts,
+            ins=ins, rho_s=rho_s, h_s=h_s, ts=ts, L_R_deep=L_R_deep,
             final=final, ok=ok, gpr_limit=gpr_limit, target=target,
             gpr_v=gpr_v, withstand_v=withstand_v, lv=lv,
             lv_needed=lv_needed, lv_ok=lv_ok, r_ok=r_ok,
@@ -671,10 +682,12 @@ class GroundingDesignPage(QWidget):
                         % (n_rods, gd.utilization_eta(n_rods), r1))
         if deep is not None:
             rows.append("深井：打够就停 %d 口 × %.0f m（%s，η=%.2f，单井 %.4f Ω；"
-                        "R ≤ 目标 %.6f Ω 即停）→ <b>%.6f Ω</b>%s"
+                        "R ≤ 目标 %.6f Ω 即停；井身 %.0f m 计入垂直接地极 L_R）→ "
+                        "<b>%.6f Ω</b>%s"
                         % (deep.count, deep.depth_m,
                            "物理降阻 ρ=10" if self.chk_physical.isChecked() else "双层土",
-                           deep.eta, deep.R_well, target, deep.R_total,
+                           deep.eta, deep.R_well, target,
+                           deep.count * deep.depth_m, deep.R_total,
                            "" if deep.R_total <= target else "（全打完仍不够）"))
         if near is not None:
             rows.append("就近光伏地网 %.2f Ω（%d 根）并联 → <b>%.6f Ω</b>"

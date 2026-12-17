@@ -195,6 +195,12 @@ def build_design_book(d: dict, path: str) -> str:
                             % (ts.n, ts.K_h, ts.K_m, ts.K_i)))
     parts.append(plain_line("L_M = %.1f m；L_s = %.1f m；K_s = %.4f"
                             % (ts.L_M, ts.L_s, ts.K_s)))
+    deep = d.get("deep")
+    if deep is not None:
+        parts.append(plain_line("深井 %d 口 × %.0f m = %.0f m，也按垂直接地极计入 L_M、L_s"
+                                "（单根 %.0f m 单独套系数）"
+                                % (deep.count, deep.depth_m,
+                                   deep.count * deep.depth_m, deep.depth_m)))
     parts.append(plain_line("接触：U_m = %.2f V ＞/≤ 允许 %.2f V → %.3f×（%s）"
                             % (ts.U_m, ts.U_t_allow, ts.touch_ratio,
                                "合格" if ts.touch_passed else "不合格")))

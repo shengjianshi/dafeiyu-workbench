@@ -175,6 +175,8 @@ def touch_step_calc(
     grounding_type: str = "有效接地",
     k_ii: float = 1.0,
     h_s: Optional[float] = None,
+    L_R_deep: float = 0.0,
+    deep_length_m: Optional[float] = None,
 ) -> TouchStepResult:
     """GB/T 50065-2011 附录 D：均匀土壤里等间距布置接地网的接触/跨步电位差。
 
@@ -192,10 +194,13 @@ def touch_step_calc(
              没给 h_s → C_s=1
     h_s    : 表层厚度 (m)；土建标准图集大概 100mm → SURFACE_THICKNESS=0.1
     k_ii   : 1.0（沿周边/四角有垂直接地极时按规范取 1；我们的极是满布的）
+    L_R_deep : 深井接地极总长（井数 × 井深，m）——主人 2026-12-17：**深井也当垂直接地极**
+               L_M、L_s 里都要算上（按自己的单根长度单独套系数）
+    deep_length_m : 单口深井长度 (m)；不给就用 rod_length_m
     """
     if ig_ka <= 0 or rho <= 0 or season <= 0 or h_m <= 0 or d_m <= 0 or t_s <= 0:
         raise ValueError("接触/跨步计算参数必须大于 0")
-    if L_R < 0 or rod_length_m <= 0:
+    if L_R < 0 or rod_length_m <= 0 or L_R_deep < 0:
         raise ValueError("L_R 不能为负，垂直接地极长度必须大于 0")
 
     rho_d = rho * season
@@ -224,10 +229,15 @@ def touch_step_calc(
     K_i = 0.644 + 0.148 * n
 
     # D.0.3-11/12 有效埋设长度
+    #   深井也是垂直接地极：L_R_deep（井数×井深）要计入 L_M，并按自己的单根长度套系数
+    diag = math.hypot(Lx, Ly)
+    L_M = Lc
     if L_R > 0:
-        L_M = Lc + (1.55 + 1.22 * rod_length_m / math.hypot(Lx, Ly)) * L_R
-    else:
-        L_M = Lc
+        L_M += (1.55 + 1.22 * rod_length_m / diag) * L_R
+    L_R_well = float(L_R_deep or 0.0)
+    if L_R_well > 0:
+        lr_well = deep_length_m if deep_length_m else rod_length_m
+        L_M += (1.55 + 1.22 * lr_well / diag) * L_R_well
 
     U_m = rho_d * ig_ka * 1000.0 * K_m * K_i / L_M
 
@@ -235,7 +245,7 @@ def touch_step_calc(
     K_s = (1.0 / math.pi) * (
         1.0 / (2.0 * h_m) + 1.0 / (D + h_m) + (1.0 - 0.5 ** (n - 2.0)) / D
     )
-    L_s = 0.75 * Lc + 0.85 * L_R
+    L_s = 0.75 * Lc + 0.85 * (L_R + L_R_well)
     U_s = rho_d * ig_ka * 1000.0 * K_s * K_i / L_s
 
     if cs is None:
