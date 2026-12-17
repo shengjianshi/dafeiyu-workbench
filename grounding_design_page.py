@@ -212,7 +212,7 @@ class GroundingDesignPage(QWidget):
         self._timer.setInterval(150)
         self._timer.timeout.connect(self._recompute)
         self._build()
-        # 默认算例（主人 2026-12-17 定）：ρ=450、K季=1.5、I_G=4.11 kA、74×53、有效接地、h=2.2 m
+        # 默认算例（主人 2026-12-17 定）：ρ=450、K季=1.4、I_G=4.11 kA、74×53、有效接地、h=2.2 m
         # 不再在启动时自动读 JSON 覆盖默认值 —— 要导入最新 I_G 点「从入地电流读取」
         self.ig_src.setText("默认算例：I_G 4.1100 kA · 有效接地（「从入地电流读取」可导入最新值）")
         self._on_toggle()
@@ -307,7 +307,7 @@ class GroundingDesignPage(QWidget):
         self.len_spin = self._spin(10, 2000, 74, " m", 1)
         self.wid_spin = self._spin(10, 2000, 53, " m", 1)
         self.rho_spin = self._spin(1, 20000, 450, " Ω·m", 1)
-        self.season_spin = self._spin(0.5, 5.0, 1.5, "", 2)
+        self.season_spin = self._spin(0.5, 5.0, 1.4, "", 2)
         self.h_spin = self._spin(0.3, 5.0, 2.2, " m", 2)
         lay.addLayout(self._row("变电站长", self.len_spin))
         lay.addLayout(self._row("变电站宽", self.wid_spin))
