@@ -189,7 +189,8 @@ class GridPreview(QWidget):
         p.drawText(QRectF(ox, oy + W * sc + 4, L * sc, 18), int(Qt.AlignCenter),
                    "%g m" % L)
         p.save()
-        p.translate(14, oy + W * sc / 2.0)
+        # 宽度标注贴着网格左边放（原来固定在窗口最左边 x=14，离网格太远）
+        p.translate(max(8.0, ox - 20.0), oy + W * sc / 2.0)
         p.rotate(-90)
         p.drawText(QRectF(-60, -10, 120, 18), int(Qt.AlignCenter), "%g m" % W)
         p.restore()
