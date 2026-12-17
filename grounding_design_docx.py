@@ -153,8 +153,15 @@ def build_design_book(d: dict, path: str) -> str:
             for s in opts:
                 rows.append((str(s.count), "%.2f" % s.eta, "%.6f" % s.R_total))
             parts.append(table(rows, (2400, 2400, 4800)))
-        parts.append(plain_line("井数比选：取 R_total 最小的 n = %d → %.6f Ω"
-                                % (deep.count, deep.R_total)))
+        tgt = d.get("target", 0.0) or 0.0
+        if tgt > 0:
+            parts.append(plain_line("井数：打够就停——从 n=1 起逐口加井，第一个 R_total ≤ 目标 %.6f Ω "
+                                    "的 n = %d → %.6f Ω%s"
+                                    % (tgt, deep.count, deep.R_total,
+                                       "" if deep.R_total <= tgt else "（全打完仍不够）")))
+        else:
+            parts.append(plain_line("井数：打够就停——n = %d → %.6f Ω"
+                                    % (deep.count, deep.R_total)))
 
     # ------------------------------------------------------------------ 七
     if d.get("near") is not None:

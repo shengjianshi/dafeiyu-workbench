@@ -796,6 +796,32 @@ def best_deep_well(
                key=lambda s: (s.R_total, s.count))
 
 
+def deep_wells_until(
+    layout: GridLayout,
+    rho1: float,
+    rho2: float,
+    H_m: float,
+    r_main: float,
+    target_ohm: float,
+    diameter_m: float = DEEP_WELL_DIAMETER_M,
+    depth_m: Optional[float] = None,
+    physical: bool = False,
+) -> DeepWellSystem:
+    """打够就停：从 n=1 起逐口加井，第一个 R_total ≤ target_ohm 的 n 就停。
+
+    一口口往下打，够了就不打了。全打完（N 口）还不够就全打完。
+    （不是把 1..N 全部算完再挑最小的 —— 那是「一次打满」。）
+    """
+    if target_ohm <= 0:
+        raise ValueError("目标电阻必须大于 0")
+    options = deep_well_options(layout, rho1, rho2, H_m, r_main,
+                                diameter_m, depth_m, physical)
+    for opt in options:
+        if opt.R_total <= target_ohm:
+            return opt
+    return options[-1]
+
+
 # --------------------------------------------------------------------------- #
 # 3d) 方法三：与就近光伏地网相连（直接并联）
 # --------------------------------------------------------------------------- #

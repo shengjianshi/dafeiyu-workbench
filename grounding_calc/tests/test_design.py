@@ -425,3 +425,25 @@ def test_effective_gpr_cap_accounts_for_lv_withstand():
     assert design.effective_gpr_cap(5000.0, 20000.0) == pytest.approx(5000.0)
     # 耐受小到 /1.4 < 2000 → 只能 2000
     assert design.effective_gpr_cap(5000.0, 2000.0) == pytest.approx(2000.0)
+
+def test_deep_wells_until_stops_when_enough():
+    g = design.grid_layout(150, 100)
+    rm = 0.10856652621783798
+    # 目标 0.1 Ω：1 口 0.099162 已够 → 停在 1 口
+    s = design.deep_wells_until(g, 100.0, 30.0, 10.0, rm, 0.1)
+    assert s.count == 1
+    # 物理降阻、目标 0.07：1~3 口都不够，4 口 0.065933 才够 → 停 4 口
+    s2 = design.deep_wells_until(g, 100.0, 30.0, 10.0, rm, 0.07, physical=True)
+    assert s2.count == 4
+    assert s2.R_total == pytest.approx(0.065933, rel=1e-4)
+    # 目标 0.062（比 5 口的 0.062083 还小）→ 全打完仍不够 → 5 口
+    s3 = design.deep_wells_until(g, 100.0, 30.0, 10.0, rm, 0.062, physical=True)
+    assert s3.count == 5
+    # 目标 0.088397（标准允许值）→ 物理降阻 1 口 0.081136 就够 → 停 1 口
+    s4 = design.deep_wells_until(g, 100.0, 30.0, 10.0, rm, 0.088397, physical=True)
+    assert s4.count == 1
+    # 非物理、目标 0.09：1..5 口全 > 0.09 → 全打完 5 口
+    s5 = design.deep_wells_until(g, 100.0, 30.0, 10.0, rm, 0.09)
+    assert s5.count == 5
+    with pytest.raises(ValueError):
+        design.deep_wells_until(g, 100.0, 30.0, 10.0, rm, 0.0)

@@ -578,7 +578,10 @@ class GroundingDesignPage(QWidget):
             deep_opts = gd.deep_well_options(
                 layout, rho, rho2_in, h2_in, r1,
                 gd.DEEP_WELL_DIAMETER_M, None, phys)
-            deep = min(deep_opts, key=lambda s: (s.R_total, s.count))
+            # 打够就停：从 1 口起逐口加，第一个 R ≤ 控制目标（含低压反击）就停
+            deep = gd.deep_wells_until(
+                layout, rho, rho2_in, h2_in, r1, target,
+                gd.DEEP_WELL_DIAMETER_M, None, phys)
             r2 = deep.R_total
 
         # ── 方法三：与就近光伏地网相连 ─────────────────────────────────
@@ -667,10 +670,12 @@ class GroundingDesignPage(QWidget):
             rows.append("垂直接地极 %d 根（85%%、3 m、φ17.3，η=%.2f）→ 方法一 <b>%.6f Ω</b>"
                         % (n_rods, gd.utilization_eta(n_rods), r1))
         if deep is not None:
-            rows.append("深井：最佳 %d 口 × %.0f m（%s，η=%.2f，单井 %.4f Ω）→ <b>%.6f Ω</b>"
+            rows.append("深井：打够就停 %d 口 × %.0f m（%s，η=%.2f，单井 %.4f Ω；"
+                        "R ≤ 目标 %.6f Ω 即停）→ <b>%.6f Ω</b>%s"
                         % (deep.count, deep.depth_m,
                            "物理降阻 ρ=10" if self.chk_physical.isChecked() else "双层土",
-                           deep.eta, deep.R_well, deep.R_total))
+                           deep.eta, deep.R_well, target, deep.R_total,
+                           "" if deep.R_total <= target else "（全打完仍不够）"))
         if near is not None:
             rows.append("就近光伏地网 %.2f Ω（%d 根）并联 → <b>%.6f Ω</b>"
                         % (near.R_near, near.conductors, near.R_total))
