@@ -136,18 +136,23 @@
 
 > ⚠️ 这些是接地网平面图的“特色”，别写回 `cad_standard/` 的模板、别改 `cad_export` 的标准常量；
 > 只在画接地网图的图层/对象上做。
-## 五、页面集成：接地设计页「导出接地图」（2026-12-17 晚）
+## 五、页面集成：接地设计页「导出接地图」（2026-12-17 晚，2026-12-18 凌晨改 DWG）
 
 - 按钮在接地设计页顶部那排（`导出计算书` 旁边、`退出` 前）：**「导出接地图」**
-  → 按当前算例 `_last` 快照导出到 **桌面**：`接地网平面图_YYYYmmdd_HHMMSS.dxf`。
-- 实现：`gh-repo/grounding_plan_cad.py` 的 `build_grounding_plan_dxf(last, out_path)`：
-  - 底 = `gh-repo/cad_standard/标注模板.dxf`（标准模板的 DXF 读出）
-  - layout / deep / ion_plan 来自页面快照；rod 位 = `vertical_electrode_positions(layout, DEFAULT_FILL, deep.positions)`；
-    离子按 `ion_plan.replaced` 均匀挑（`i*n//k`）；接地检查井 2 座 = 两侧最外竖线的端跨跨中（不在交点）
-  - 接地特色照第四节：字高×5、dim override（dimscale500 / dimlfac.001 / dimdec1 / dimzin0）、引线 1750（行距 .685714 → 2000）、
-    主图块×2、图例块×3；4 类引线说明按当前是否有垂直接地极 / 离子 / 深井 / 检查井自动取舍
-- 测试 `tests/test_grounding_plan_cad.py`（2 条：24离+72垂示意；无措施默认）
-- ⚠️ 依赖：`ezdxf`（开发环境 D:\Python312 有；打包的 spec 里 numpy 被 exclude → 要带这个功能得把 numpy+ezdxf 打进包，
-  这次没动 spec、没打包）。
-- ⚠️ 导出的 DXF 在 AutoCAD 里打开（accoreconsole DXFOUT 验证）行距比例会被打回 1.0 —— 要 DWG 正确行距仍需
-  按第一节第 1 条 COM 设 `TextLineSpacingDistance = 2000`（字高 1750）。
+  → 按当前算例 `_last` 快照直接导出到 **桌面**：`接地网平面图_YYYYmmdd_HHMMSS.dwg`（**AutoCAD 2004 DWG / AC1018**）。
+- `gh-repo/grounding_plan_cad.py`：
+  - `build_grounding_plan_dxf(last, out_path)` —— 画图为 DXF（底 = `cad_standard/标注模板.dxf`）：
+    - layout / deep / ion_plan 来自页面快照；rod 位 = `vertical_electrode_positions(layout, DEFAULT_FILL, deep.positions)`；
+      离子按 `ion_plan.replaced` 均匀挑（`i*n//k`）；接地检查井 2 座 = 两侧最外竖线的端跨跨中（不在交点）
+    - 接地特色照第四节：字高×5、dim override（dimscale500 / dimlfac.001 / dimdec1 / dimzin0）、引线 1750（行距 .685714 → 2000）、
+      主图块×2、图例块×3；4 类引线说明按当前是否有垂直接地极 / 离子 / 深井 / 检查井自动取舍
+  - `export_grounding_plan_dwg(last, dest_dir=None)` —— 页面按钮走这个：
+    1. 临时 DXF（`C:\Temp\FatFishWorkbench\grounding_plan_<ts>_<pid>.dxf`，ASCII 路径）
+    2. `accoreconsole /i dxf /s scr` → `_.SAVEAS` → **`2004`**（→ AC1018 DWG；之前 2018 是 AC1032，主人要 2004 版）
+    3. AutoCAD COM（PowerShell `New-Object -ComObject AutoCAD.Application.25`）逐条 MULTILEADER
+       `TextLineSpacingDistance = 2000`（字高 1750 → 比例 .685714…；DXF→DWG 会把行距打回 1.0，必须补）
+    4. 复制到 dest_dir；找不到 accoreconsole 会抛错（可用环境变量 `AUTOCAD_ACCORECONSOLE` 指定）。
+    实测 24离+72垂示意：约 12 秒，产物 AC1018，读回 lsf .685714/2000、块 105、DIM 22、ML 4、audit 0。
+- 测试 `tests/test_grounding_plan_cad.py`（2 条：24离+72垂示意；无措施默认；只测 DXF 构建）。
+- ⚠️ 依赖：`ezdxf`（开发环境 D:\Python312 有；打包 spec 里 numpy 被 exclude → 要带这个功能得把 numpy+ezdxf 打进包，
+  这次没动 spec、没打包）。DWG 还要本机有 AutoCAD 的 accoreconsole.exe。

@@ -16,6 +16,10 @@
 from __future__ import annotations
 
 import math
+import os
+import shutil
+import subprocess
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -236,4 +240,119 @@ def build_grounding_plan_dxf(last: dict, out_path) -> Path:
     return out
 
 
-__all__ = ["build_grounding_plan_dxf", "LEADER_LINE_SPACING_FACTOR"]
+# ---------------------------------------------------------------------------
+# DWG 导出：DXF → accoreconsole 存 2004 DWG（AC1018）→ COM 把 MLEADER 行距补回 2000
+# ---------------------------------------------------------------------------
+_WORK_DIR = Path(r"C:\Temp\FatFishWorkbench")
+
+
+def _find_accoreconsole():
+    """找 AutoCAD 的 accoreconsole.exe（可用环境变量 AUTOCAD_ACCORECONSOLE 指定）。"""
+    cand = []
+    env = os.environ.get("AUTOCAD_ACCORECONSOLE")
+    if env:
+        cand.append(env)
+    w = shutil.which("accoreconsole.exe")
+    if w:
+        cand.append(w)
+    for year in ("2026", "2025", "2024", "2023", "2022", "2021"):
+        cand.append(r"C:\Program Files\Autodesk\AutoCAD %s\accoreconsole.exe" % year)
+        cand.append(r"D:\AUTODESK\AutoCAD %s\accoreconsole.exe" % year)
+    for c in cand:
+        if c and Path(c).is_file():
+            return c
+    return None
+
+
+def _ps_single(s: str) -> str:
+    return "'" + str(s).replace("'", "''") + "'"
+
+
+def export_grounding_plan_dwg(last: dict, dest_dir=None) -> Path:
+    """接地设计页「导出接地图」：出 DWG 到 dest_dir（默认桌面），返回 Path。
+
+    步骤：
+      1) build_grounding_plan_dxf → 临时 DXF（C:\\Temp\\FatFishWorkbench，ASCII 路径）
+      2) accoreconsole ``_.SAVEAS`` → 2004 DWG（AC1018）
+      3) AutoCAD COM：对每条 MULTILEADER 设 ``TextLineSpacingDistance = 2000``
+         （字高 1750 → 行距比例 0.685714…；DXF→DWG 那一步会把行距打回 1.0，必须补）
+      4) 复制到 dest_dir，文件名 ``接地网平面图_YYYYmmdd_HHMMSS.dwg``
+    """
+    exe = _find_accoreconsole()
+    if not exe:
+        raise RuntimeError("没找到 AutoCAD 的 accoreconsole.exe（可用环境变量 AUTOCAD_ACCORECONSOLE 指定）")
+    work = _WORK_DIR
+    work.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%d_%H%M%S")
+    base = "grounding_plan_%s_%d" % (stamp, os.getpid())
+    dxf = work / (base + ".dxf")
+    dwg = work / (base + "_acc.dwg")
+    final = work / (base + "_final.dwg")
+    for old in (dwg, final):
+        if old.exists():
+            old.unlink()
+
+    build_grounding_plan_dxf(last, dxf)
+    doc = ezdxf.readfile(str(dxf))
+    handles = [e.dxf.handle for e in doc.modelspace().query("MULTILEADER")]
+    doc = None
+
+    # ---- accoreconsole: DXF → DWG 2004 (AC1018) ---------------------------
+    scr = work / (base + ".scr")
+    scr.write_text('(setvar "FILEDIA" 0)\n_.SAVEAS\n2004\n' + dwg.as_posix() + "\n",
+                   encoding="ascii")
+    try:
+        r = subprocess.run([exe, "/i", str(dxf), "/s", str(scr)],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError("accoreconsole 调用失败：%s" % exc)
+    if not dwg.is_file():
+        raise RuntimeError("accoreconsole 没有生成 DWG：%s" % (r.stderr or b"").decode("mbcs", "ignore")[-300:])
+
+    # ---- AutoCAD COM：把多行引线行距设回 2000 ------------------------------
+    hs = ",".join(_ps_single(h) for h in handles)
+    lines = [
+        '$ErrorActionPreference = "Stop"',
+        'try {',
+        '  $acad = $null',
+        '  foreach ($id in @("AutoCAD.Application.25", "AutoCAD.Application")) {',
+        '    try { $acad = New-Object -ComObject $id; break } catch { }',
+        '  }',
+        '  if ($null -eq $acad) { throw "no AutoCAD COM" }',
+        '  $acad.Visible = $false',
+        '  $doc = $acad.Documents.Open(%s)' % _ps_single(dwg.as_posix()),
+        '  foreach ($h in @(%s)) {' % hs,
+        '    $o = $doc.HandleToObject($h)',
+        '    $o.TextLineSpacingDistance = 2000.0',
+        '  }',
+        '  $doc.SaveAs(%s)' % _ps_single(final.as_posix()),
+        '  $doc.Close($false)',
+        '  $acad.Quit()',
+        '  Write-Output "OK"',
+        '} catch { Write-Output ("ERR: " + $_.Exception.Message); exit 1 }',
+    ]
+    ps1 = work / (base + ".ps1")
+    ps1.write_text("\n".join(lines) + "\n", encoding="utf-8-sig")
+    try:
+        r2 = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps1)],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=240)
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError("AutoCAD COM 调用失败：%s" % exc)
+    if not final.is_file():
+        out = (r2.stdout or b"") + (r2.stderr or b"")
+        raise RuntimeError("COM 没有保存 DWG：%s" % out.decode("mbcs", "ignore")[-300:])
+
+    if not dest_dir:
+        dest_dir = Path.home() / "Desktop"
+    dest_dir = Path(dest_dir)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest = dest_dir / ("接地网平面图_%s.dwg" % stamp)
+    i = 2
+    while dest.exists():
+        dest = dest_dir / ("接地网平面图_%s_%d.dwg" % (stamp, i))
+        i += 1
+    shutil.copyfile(str(final), str(dest))
+    return dest
+
+
+__all__ = ["build_grounding_plan_dxf", "export_grounding_plan_dwg", "LEADER_LINE_SPACING_FACTOR"]

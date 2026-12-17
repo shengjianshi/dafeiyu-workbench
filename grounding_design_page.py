@@ -867,22 +867,20 @@ class GroundingDesignPage(QWidget):
         QMessageBox.information(self, "导出计算书", "已保存到：\n%s" % path)
 
     def _export_cad(self) -> None:
-        """按当前算例导出接地网平面图（DXF，放桌面）。"""
+        """按当前算例导出接地网平面图 DWG（放桌面）：accoreconsole 转 DWG + COM 补行距。"""
         d = getattr(self, "_last", None)
         if not d:
             QMessageBox.information(self, "导出接地图", "先算出结果再导出。")
             return
         try:
-            from grounding_plan_cad import build_grounding_plan_dxf
+            from grounding_plan_cad import export_grounding_plan_dwg
         except Exception as exc:  # noqa: BLE001
             QMessageBox.warning(self, "导出接地图", "导出模块未加载：%s" % exc)
             return
         desk = Path.home() / "Desktop"
         target = desk if desk.is_dir() else Path.cwd()
-        name = "接地网平面图_%s.dxf" % time.strftime("%Y%m%d_%H%M%S")
-        path = target / name
         try:
-            build_grounding_plan_dxf(d, str(path))
+            path = export_grounding_plan_dwg(d, target)
         except Exception as exc:  # noqa: BLE001
             QMessageBox.warning(self, "导出失败", "%s" % exc)
             return
