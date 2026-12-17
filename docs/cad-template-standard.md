@@ -136,3 +136,18 @@
 
 > ⚠️ 这些是接地网平面图的“特色”，别写回 `cad_standard/` 的模板、别改 `cad_export` 的标准常量；
 > 只在画接地网图的图层/对象上做。
+## 五、页面集成：接地设计页「导出接地图」（2026-12-17 晚）
+
+- 按钮在接地设计页顶部那排（`导出计算书` 旁边、`退出` 前）：**「导出接地图」**
+  → 按当前算例 `_last` 快照导出到 **桌面**：`接地网平面图_YYYYmmdd_HHMMSS.dxf`。
+- 实现：`gh-repo/grounding_plan_cad.py` 的 `build_grounding_plan_dxf(last, out_path)`：
+  - 底 = `gh-repo/cad_standard/标注模板.dxf`（标准模板的 DXF 读出）
+  - layout / deep / ion_plan 来自页面快照；rod 位 = `vertical_electrode_positions(layout, DEFAULT_FILL, deep.positions)`；
+    离子按 `ion_plan.replaced` 均匀挑（`i*n//k`）；接地检查井 2 座 = 两侧最外竖线的端跨跨中（不在交点）
+  - 接地特色照第四节：字高×5、dim override（dimscale500 / dimlfac.001 / dimdec1 / dimzin0）、引线 1750（行距 .685714 → 2000）、
+    主图块×2、图例块×3；4 类引线说明按当前是否有垂直接地极 / 离子 / 深井 / 检查井自动取舍
+- 测试 `tests/test_grounding_plan_cad.py`（2 条：24离+72垂示意；无措施默认）
+- ⚠️ 依赖：`ezdxf`（开发环境 D:\Python312 有；打包的 spec 里 numpy 被 exclude → 要带这个功能得把 numpy+ezdxf 打进包，
+  这次没动 spec、没打包）。
+- ⚠️ 导出的 DXF 在 AutoCAD 里打开（accoreconsole DXFOUT 验证）行距比例会被打回 1.0 —— 要 DWG 正确行距仍需
+  按第一节第 1 条 COM 设 `TextLineSpacingDistance = 2000`（字高 1750）。

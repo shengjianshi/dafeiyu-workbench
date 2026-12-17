@@ -245,6 +245,11 @@ class GroundingDesignPage(QWidget):
         self.export_btn.setObjectName("gTool")
         self.export_btn.setCursor(Qt.PointingHandCursor)
         self.export_btn.clicked.connect(self._export_book)
+        self.cad_btn = QPushButton("导出接地图")
+        self.cad_btn.setObjectName("gTool")
+        self.cad_btn.setCursor(Qt.PointingHandCursor)
+        self.cad_btn.setToolTip("按当前算例出接地网平面图（DXF，存桌面）")
+        self.cad_btn.clicked.connect(self._export_cad)
         back = QPushButton("退出")
         back.setObjectName("backBtn")
         back.setFixedSize(86, 32)
@@ -258,6 +263,7 @@ class GroundingDesignPage(QWidget):
         head.addWidget(self.uw_spin)
         head.addWidget(self.read_ig_btn)
         head.addWidget(self.export_btn)
+        head.addWidget(self.cad_btn)
         head.addWidget(back)
         root.addLayout(head)
 
@@ -859,3 +865,28 @@ class GroundingDesignPage(QWidget):
         self._repolish(self.hint)
         self.hint.setText("计算书已导出：%s" % path)
         QMessageBox.information(self, "导出计算书", "已保存到：\n%s" % path)
+
+    def _export_cad(self) -> None:
+        """按当前算例导出接地网平面图（DXF，放桌面）。"""
+        d = getattr(self, "_last", None)
+        if not d:
+            QMessageBox.information(self, "导出接地图", "先算出结果再导出。")
+            return
+        try:
+            from grounding_plan_cad import build_grounding_plan_dxf
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "导出接地图", "导出模块未加载：%s" % exc)
+            return
+        desk = Path.home() / "Desktop"
+        target = desk if desk.is_dir() else Path.cwd()
+        name = "接地网平面图_%s.dxf" % time.strftime("%Y%m%d_%H%M%S")
+        path = target / name
+        try:
+            build_grounding_plan_dxf(d, str(path))
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.warning(self, "导出失败", "%s" % exc)
+            return
+        self.hint.setObjectName("gBannerOk")
+        self._repolish(self.hint)
+        self.hint.setText("接地图已导出：%s" % path)
+        QMessageBox.information(self, "导出接地图", "已保存到：\n%s" % path)
