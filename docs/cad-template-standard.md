@@ -154,5 +154,13 @@
     4. 复制到 dest_dir；找不到 accoreconsole 会抛错（可用环境变量 `AUTOCAD_ACCORECONSOLE` 指定）。
     实测 24离+72垂示意：约 12 秒，产物 AC1018，读回 lsf .685714/2000、块 105、DIM 22、ML 4、audit 0。
 - 测试 `tests/test_grounding_plan_cad.py`（2 条：24离+72垂示意；无措施默认；只测 DXF 构建）。
-- ⚠️ 依赖：`ezdxf`（开发环境 D:\Python312 有；打包 spec 里 numpy 被 exclude → 要带这个功能得把 numpy+ezdxf 打进包，
-  这次没动 spec、没打包）。DWG 还要本机有 AutoCAD 的 accoreconsole.exe。
+- 依赖 & Win7 兼容（2026-12-17 深夜做）：
+  - Win7 = py3.8 → **ezdxf 1.1.4 + numpy 1.24.4**（开发机的 ezdxf 1.4.5 要 Python ≥3.10，不能用）。
+    已装进 `C:\Temp\py38venv` 并验证：py38 下全量 **205 passed**。
+  - 三份 spec（dir / onefile / mac）都：datas 加 `cad_standard`、hiddenimports 加 `grounding_plan_cad`、
+    **numpy 从 excludes 去掉**（让 ezdxf 能打进包）。
+  - 用 py3.8 + PyInstaller 6.22.3 实打 `artifacts/dist/FatFishWorkbench`（约 142 MB，240 文件），exe 冒烟启动 OK；
+    archive 里确认有 ezdxf / numpy / grounding_plan_cad，`_internal/cad_standard/` 有模板。
+  - DWG 还需本机有完整版 AutoCAD 的 accoreconsole + COM：`_find_accoreconsole` 现在搜 2004–2026 年份目录，
+    COM ProgID 依次试 AutoCAD.Application.25 → .24 → … → .16 → AutoCAD.Application；可用环境变量
+    `AUTOCAD_ACCORECONSOLE` 指定。**Win7 真机 + 老 CAD 尚未实测**（主人 12-18 去找带 CAD 的 Win7）。

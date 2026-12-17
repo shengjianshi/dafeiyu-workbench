@@ -5,7 +5,7 @@
 包体从 380MB 级降到 30MB 级。
 """
 datas = [('assets', 'assets'), ('clearance_calc', 'clearance_calc'),
-         ('insulation_calc', 'insulation_calc')]
+         ('insulation_calc', 'insulation_calc'), ('cad_standard', 'cad_standard')]
 
 a = Analysis(
     ['fatfish_app.py'],
@@ -17,11 +17,11 @@ a = Analysis(
                    "grounding.inflow", "grounding.three_winding",
                    "grounding.pns_network", "grounding.zero_network",
                    "grounding_link", "grounding_seq", "grounding_mathdraw",
-                   "grounding_preview", "grounding_design_page", "grounding.design", "grounding.touch_step", "grounding_design_docx"],
+                   "grounding_preview", "grounding_design_page", "grounding.design", "grounding.touch_step", "grounding_design_docx", "grounding_plan_cad"],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['tkinter', 'matplotlib', 'numpy', 'pandas'],
+    excludes=['tkinter', 'matplotlib', 'pandas'],
     noarchive=False,
     optimize=0,
 )

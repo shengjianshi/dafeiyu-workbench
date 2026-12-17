@@ -255,9 +255,10 @@ def _find_accoreconsole():
     w = shutil.which("accoreconsole.exe")
     if w:
         cand.append(w)
-    for year in ("2026", "2025", "2024", "2023", "2022", "2021"):
-        cand.append(r"C:\Program Files\Autodesk\AutoCAD %s\accoreconsole.exe" % year)
-        cand.append(r"D:\AUTODESK\AutoCAD %s\accoreconsole.exe" % year)
+    # Win7 上多是老版本 AutoCAD（2014/2017…）→ 年份放宽到 2004~2026，两个常见安装根都找
+    for year in range(2026, 2003, -1):
+        cand.append(r"C:\Program Files\Autodesk\AutoCAD %d\accoreconsole.exe" % year)
+        cand.append(r"D:\AUTODESK\AutoCAD %d\accoreconsole.exe" % year)
     for c in cand:
         if c and Path(c).is_file():
             return c
@@ -315,7 +316,7 @@ def export_grounding_plan_dwg(last: dict, dest_dir=None) -> Path:
         '$ErrorActionPreference = "Stop"',
         'try {',
         '  $acad = $null',
-        '  foreach ($id in @("AutoCAD.Application.25", "AutoCAD.Application")) {',
+        '  foreach ($id in @("AutoCAD.Application.25", "AutoCAD.Application.24", "AutoCAD.Application.23", "AutoCAD.Application.22", "AutoCAD.Application.21", "AutoCAD.Application.20", "AutoCAD.Application.19", "AutoCAD.Application.18", "AutoCAD.Application.17", "AutoCAD.Application.16", "AutoCAD.Application")) {',
         '    try { $acad = New-Object -ComObject $id; break } catch { }',
         '  }',
         '  if ($null -eq $acad) { throw "no AutoCAD COM" }',
