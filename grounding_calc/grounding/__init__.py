@@ -82,6 +82,7 @@ from .design import (  # noqa: F401
     physical_well_resistance, FLAT_BARS,
     LowVoltageCheck, low_voltage_backflash, GPR_LIMIT_DEFAULT_V,
     GPR_LIMIT_RAISED_V, LV_WITHSTAND_DEFAULT_V, effective_gpr_cap,
+    station_layout, wall_margin, integer_spans,
 )
 __all__ += [
     'allowed_resistance', 'min_sections', 'corrosion_loss', 'select_flat_bar',
@@ -96,6 +97,7 @@ __all__ += [
     'FLAT_BARS',
     'LowVoltageCheck', 'low_voltage_backflash', 'GPR_LIMIT_DEFAULT_V',
     'GPR_LIMIT_RAISED_V', 'LV_WITHSTAND_DEFAULT_V', 'effective_gpr_cap',
+    'station_layout', 'wall_margin', 'integer_spans',
 ]
 
 

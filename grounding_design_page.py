@@ -44,6 +44,15 @@ class _NoWheelDoubleSpin(SelectAllDoubleSpin):
         event.ignore()
 
 
+def _span_summary(spans) -> str:
+    """跨长序列 → '6 m×6 + 8 m×2' 摘要。"""
+    cnt = {}
+    for s in spans:
+        k = round(float(s), 3)
+        cnt[k] = cnt.get(k, 0) + 1
+    return " + ".join("%g m×%d" % (k, cnt[k]) for k in sorted(cnt))
+
+
 class GridPreview(QWidget):
     """接地网平面示意：水平接地网 + 垂直接地极 + 深井位置。"""
 
@@ -84,32 +93,47 @@ class GridPreview(QWidget):
         f = p.font(); f.setFamily("Microsoft YaHei UI")
         f.setPointSizeF(10.0); f.setBold(True); p.setFont(f)
         p.drawText(QRectF(8, 4, w - 16, 20), int(Qt.AlignLeft | Qt.AlignVCenter),
-                   "接地网平面示意 · %g×%g m · %d×%d 跨 · 间距 %g / %g m"
-                   % (L, W, g.nx, g.ny, g.sx_m, g.sy_m))
+                   "接地网平面示意 · 内净 %g×%g m · %d×%d 跨 · 长 %s ｜ 宽 %s ｜ 留边 %g/%g m"
+                   % (L, W, g.nx, g.ny, _span_summary(g.spans_x or (g.sx_m,) * g.nx),
+                      _span_summary(g.spans_y or (g.sy_m,) * g.ny),
+                      g.margin_x_m, g.margin_y_m))
         f.setBold(False); f.setPointSizeF(8.5); p.setFont(f)
 
-        # 外框
+        # 逐跨坐标（左→右、下→上）
+        xs = [0.0]
+        for s in (g.spans_x or (L / g.nx,) * g.nx):
+            xs.append(xs[-1] + s)
+        ys = [0.0]
+        for s in (g.spans_y or (W / g.ny,) * g.ny):
+            ys.append(ys[-1] + s)
+
+        # 外框 + 围墙（虚线，四周留边）
         rect = QRectF(ox, oy, L * sc, W * sc)
         p.setPen(QPen(QColor("#1B3A38"), 1.2))
         p.drawRect(rect)
+        if g.margin_x_m > 0 or g.margin_y_m > 0:
+            p.setPen(QPen(QColor("#C7A76B"), 1.0, Qt.DashLine))
+            p.drawRect(QRectF(ox - g.margin_x_m * sc, oy - g.margin_y_m * sc,
+                              (L + 2.0 * g.margin_x_m) * sc,
+                              (W + 2.0 * g.margin_y_m) * sc))
 
-        # 水平接地网线
+        # 水平接地网线（按逐跨坐标）
         p.setPen(QPen(QColor("#2E8B57"), 1.0))
-        for i in range(g.nx):
-            x = ox + (L * i / g.nx) * sc
+        for xv in xs:
+            x = ox + xv * sc
             p.drawLine(QPointF(x, oy), QPointF(x, oy + W * sc))
-        for j in range(g.ny):
-            y = oy + (W * j / g.ny) * sc
+        for yv in ys:
+            y = oy + (W - yv) * sc
             p.drawLine(QPointF(ox, y), QPointF(ox + L * sc, y))
 
         # 垂直接地极（交点小点）
         if self._has_rods and g.nx * g.ny <= 2000:
             p.setPen(Qt.NoPen)
             p.setBrush(QColor("#C0504D"))
-            for i in range(g.nx + 1):
-                x = ox + (L * i / g.nx) * sc
-                for j in range(g.ny + 1):
-                    y = oy + (W * j / g.ny) * sc
+            for xv in xs:
+                x = ox + xv * sc
+                for yv in ys:
+                    y = oy + (W - yv) * sc
                     p.drawEllipse(QPointF(x, y), 1.6, 1.6)
             p.setBrush(Qt.NoBrush)
 
@@ -558,7 +582,7 @@ class GroundingDesignPage(QWidget):
             target = allowed
         secs = gd.min_sections(ig, te)
         bar = gd.select_flat_bar(secs.grid_mm2, years)
-        layout = gd.grid_layout(L, W)
+        layout = gd.station_layout(L, W)
         grid = gd.resistance_a03(layout, rho, h, bar.width_mm, season)
 
         # ── 方法一：水平网 + 垂直接地极（或离子接地极替换它） ──────────────
@@ -694,8 +718,11 @@ class GroundingDesignPage(QWidget):
                     "（毛 %.0f，扣腐 %.2f mm 后 %.1f）"
                     % (secs.lead_mm2, secs.grid_mm2, bar.label,
                        bar.area_mm2, bar.loss_mm, bar.net_area_mm2))
-        rows.append("地网：%g×%g m ｜ %d×%d 跨 ｜ 间距 %g / %g m ｜ 水平导体 %.0f m"
-                    % (L, W, layout.nx, layout.ny, layout.sx_m, layout.sy_m,
+        rows.append("地网布置：站 %g×%g m，四周留边 %g / %g m（对称）→ 内净 %g×%g m ｜ "
+                    "%d×%d 跨（%s ｜ %s）｜ 水平导体 %.0f m"
+                    % (L, W, layout.margin_x_m, layout.margin_y_m,
+                       layout.length_m, layout.width_m, layout.nx, layout.ny,
+                       _span_summary(layout.spans_x), _span_summary(layout.spans_y),
                        layout.total_length_m))
         rows.append("水平网 R_n = ρ·…（A.0.3）= <b>%.6f Ω</b>" % grid.R_n)
         if ion_txt:

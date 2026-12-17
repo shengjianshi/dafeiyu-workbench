@@ -285,6 +285,13 @@ class GridLayout:
     total_length_m: float
     conductor_long: int   # 沿长边方向的导体根数（每条长 L）
     conductor_short: int  # 沿短边方向的导体根数（每条长 W）
+    # —— 站房留边布置（station_layout 填；旧 grid_layout 保持 ()/0）——
+    spans_x: Tuple[float, ...] = ()   # 长边方向逐跨长（左→右，m）
+    spans_y: Tuple[float, ...] = ()   # 短边方向逐跨长（下→上，m）
+    margin_x_m: float = 0.0           # 长边方向每侧留边（对称，m）
+    margin_y_m: float = 0.0           # 短边方向每侧留边（对称，m）
+    station_length_m: float = 0.0     # 站房外廓长
+    station_width_m: float = 0.0      # 站房外廓宽
 
 
 def _spans(length_m: float, s_min: float = SPACING_MIN,
@@ -318,6 +325,96 @@ def grid_layout(length_m: float, width_m: float,
         perimeter_m=2.0 * (length_m + width_m),
         total_length_m=total,
         conductor_long=n_long, conductor_short=n_short,
+    )
+
+
+# --------------------------------------------------------------------------- #
+# 站房留边布置（主人 2026-12-17 晚定）
+#   ① 四周各留 0.5~1.0 m（同一方向两侧对称）→ 留成整米；
+#      在可选的留边里取最大的（74 → 1.0，内净 72；53.8 → 0.9，内净 52）
+#   ② 6 m 起铺：n = ⌊内净 / 6⌋，余数 r（0~5 m）按 2 m 一档加，跨只取整米
+#      （6 / 7 / 8 / 9 m）——加出来的大跨**往右/往上（列表尾）放**
+#   ③ 网格外缘 = 内净尺寸；面积、周长、导体总长都按内净算
+# --------------------------------------------------------------------------- #
+WALL_CLEARANCE_MIN = 0.5
+WALL_CLEARANCE_MAX = 1.0
+
+
+def wall_margin(dim_m: float, lo: float = WALL_CLEARANCE_MIN,
+                hi: float = WALL_CLEARANCE_MAX) -> Tuple[float, float]:
+    """选每侧留边 m（对称）：dim − 2m 留成整米；[lo, hi] 里取最大的 m。
+
+    返回 (m, 内净整米)。例：74 → (1.0, 72)；53.8 → (0.9, 52)。
+    """
+    if dim_m <= 0:
+        raise ValueError("站房尺寸必须大于 0")
+    if lo < 0 or hi < lo:
+        raise ValueError("留边范围不对")
+    cands = []
+    k_lo = int(math.ceil(dim_m - 2.0 * hi - 1e-9))
+    k_hi = int(math.floor(dim_m - 2.0 * lo + 1e-9))
+    for k in range(k_lo, k_hi + 1):
+        m = (dim_m - k) / 2.0
+        if lo - 1e-9 <= m <= hi + 1e-9:
+            cands.append((m, k))
+    if not cands:
+        raise ValueError("%.3f m 在留边 %g~%g m 内凑不出整米" % (dim_m, lo, hi))
+    m, inner = max(cands)
+    return round(m, 3), float(inner)
+
+
+def integer_spans(inner_m: float) -> Tuple[float, ...]:
+    """内净（整米）→ 各跨长（m，整数）：6 m 起铺，余数按 2 m 一档往列表尾加。
+
+    r=0 → 全 6；r=1 → 尾 7；r=2 → 尾 8；r=3 → 尾 9；r=4 → 尾 8,8；r=5 → 尾 8,9。
+    内净 < 12 m 的袖珍尺寸：只 1 跨、照实取。
+    """
+    inner = int(round(inner_m))
+    if inner <= 0:
+        raise ValueError("内净尺寸必须大于 0")
+    if inner < 12:
+        return (float(inner),)
+    n = inner // 6
+    r = inner - 6 * n
+    spans = [6.0] * n
+    if r == 0:
+        return tuple(spans)
+    if r % 2 == 0:
+        k = r // 2
+        spans[n - k:] = [8.0] * k
+    elif r == 1:
+        spans[n - 1] = 7.0
+    else:
+        k = (r - 3) // 2
+        spans[n - 1 - k:] = [8.0] * k + [9.0]
+    return tuple(spans)
+
+
+def station_layout(length_m: float, width_m: float) -> GridLayout:
+    """站房外廓 L×W（含围墙）→ 地网布置（留边 + 6 m 起铺 + 整米 7/8/9 跨）。
+
+    网格外缘 = 内净（L−2m_x）×（W−2m_y）；留边对称、取 0.5~1.0 m 内能留成整米的最大值；
+    大跨往右（长边）、往上（短边）放，即 spans_x/spans_y 的列表尾。
+    """
+    mx, L1 = wall_margin(float(length_m))
+    my, W1 = wall_margin(float(width_m))
+    sx_list = integer_spans(L1)
+    sy_list = integer_spans(W1)
+    nx, ny = len(sx_list), len(sy_list)
+    n_long = ny + 1
+    n_short = nx + 1
+    total = n_long * L1 + n_short * W1
+    return GridLayout(
+        length_m=float(L1), width_m=float(W1),
+        nx=nx, ny=ny,
+        sx_m=float(L1) / nx, sy_m=float(W1) / ny,
+        area_m2=float(L1 * W1),
+        perimeter_m=2.0 * (L1 + W1),
+        total_length_m=total,
+        conductor_long=n_long, conductor_short=n_short,
+        spans_x=sx_list, spans_y=sy_list,
+        margin_x_m=mx, margin_y_m=my,
+        station_length_m=float(length_m), station_width_m=float(width_m),
     )
 
 

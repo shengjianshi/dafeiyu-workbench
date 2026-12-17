@@ -447,3 +447,52 @@ def test_deep_wells_until_stops_when_enough():
     assert s5.count == 5
     with pytest.raises(ValueError):
         design.deep_wells_until(g, 100.0, 30.0, 10.0, rm, 0.0)
+
+# ------------------------- 站房留边布置（2026-12-17 晚） -------------------------
+def test_station_layout_74x538_as_owner_example():
+    g = design.station_layout(74.0, 53.8)
+    assert g.margin_x_m == pytest.approx(1.0)
+    assert g.margin_y_m == pytest.approx(0.9)
+    assert (g.length_m, g.width_m) == (72.0, 52.0)
+    assert g.nx == 12 and g.spans_x == (6.0,) * 12
+    assert g.ny == 8
+    # 52 = 6×6 + 8×2：8 m 跨往边上（列表尾 = 右/上）放
+    assert g.spans_y == (6.0,) * 6 + (8.0, 8.0)
+    assert sum(g.spans_y) == 52.0
+    assert g.area_m2 == 3744.0
+    assert g.perimeter_m == 248.0
+    assert g.total_length_m == 1324.0
+    assert g.conductor_long == 9 and g.conductor_short == 13
+    assert g.sx_m == 6.0 and g.sy_m == 6.5
+    assert g.station_length_m == 74.0 and g.station_width_m == 53.8
+
+
+def test_wall_margin_integer_inner_and_take_largest():
+    assert design.wall_margin(74.0) == (1.0, 72.0)      # 72/73 都行 → 取大留边
+    assert design.wall_margin(53.8) == (0.9, 52.0)
+    assert design.wall_margin(150.0) == (1.0, 148.0)
+    assert design.wall_margin(100.0) == (1.0, 98.0)
+    assert design.wall_margin(74.2) == (pytest.approx(0.6), 73.0)   # 74.2−2×0.6=73
+    with pytest.raises(ValueError):
+        design.wall_margin(53.8, 0.0, -1.0)
+
+
+def test_integer_spans_6_to_9_and_extra_at_the_end():
+    assert design.integer_spans(72.0) == (6.0,) * 12
+    assert design.integer_spans(73.0) == (6.0,) * 11 + (7.0,)
+    assert design.integer_spans(52.0) == (6.0,) * 6 + (8.0, 8.0)
+    assert design.integer_spans(75.0) == (6.0,) * 11 + (9.0,)
+    assert design.integer_spans(77.0) == (6.0,) * 10 + (8.0, 9.0)
+    for inner in (60, 61, 62, 63, 64, 65, 66, 71, 74, 78, 79, 80, 148, 98):
+        sp = design.integer_spans(float(inner))
+        assert sum(sp) == inner
+        assert all(float(s).is_integer() and 6 <= s <= 9 for s in sp), (inner, sp)
+
+
+def test_station_layout_150x100_new_spans():
+    g = design.station_layout(150.0, 100.0)
+    assert (g.length_m, g.width_m) == (148.0, 98.0)
+    assert g.nx == 24 and g.ny == 16
+    assert g.spans_x == (6.0,) * 22 + (8.0, 8.0)
+    assert g.spans_y == (6.0,) * 15 + (8.0,)
+    assert g.total_length_m == 17 * 148.0 + 25 * 98.0

@@ -15,6 +15,14 @@ from grounding_docx import (heading, para, plain_line, run, table, math_line,
                             write_docx, mr, msub, msup, mfrac)
 
 
+def _span_summary(spans) -> str:
+    cnt = {}
+    for s in spans:
+        k = round(float(s), 3)
+        cnt[k] = cnt.get(k, 0) + 1
+    return " + ".join("%g×%d" % (k, cnt[k]) for k in sorted(cnt))
+
+
 def build_design_book(d: dict, path: str) -> str:
     ig = d["ig"]
     gt = d["gt"]
@@ -93,11 +101,16 @@ def build_design_book(d: dict, path: str) -> str:
     # ------------------------------------------------------------------ 四
     parts.append(heading("四、水平地网接地电阻（附录 A.0.3）", 2))
     parts.append(table([
+        ("站房外廓（长 × 宽）", "%g × %g m" % (lay.station_length_m or lay.length_m,
+                                             lay.station_width_m or lay.width_m)),
+        ("每侧留边（长向 / 宽向）", "%g m / %g m（对称）" % (lay.margin_x_m, lay.margin_y_m)),
+        ("接地网外缘（内净）", "%g × %g m" % (lay.length_m, lay.width_m)),
         ("接地网面积 S", "%.0f m²" % lay.area_m2),
         ("外缘边线总长 L₀", "%.0f m" % lay.perimeter_m),
         ("水平接地极总长 L", "%.0f m" % lay.total_length_m),
         ("跨数（长边 × 短边）", "%d × %d" % (lay.nx, lay.ny)),
-        ("间距（长边方向 / 短边方向）", "%g m / %g m" % (lay.sx_m, lay.sy_m)),
+        ("跨长（长边方向）", "%s m" % _span_summary(lay.spans_x or (lay.sx_m,) * lay.nx)),
+        ("跨长（短边方向）", "%s m" % _span_summary(lay.spans_y or (lay.sy_m,) * lay.ny)),
         ("导体等效直径 d = b/2", "%.4f m（扁钢宽 %g mm）" % (grid.d_m, bar.width_mm)),
     ], (3600, 6000)))
     parts.append(plain_line("B = 1/(1 + 4.6·h/√S) = %.6f" % grid.B))
