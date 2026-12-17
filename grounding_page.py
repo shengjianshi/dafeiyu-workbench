@@ -1204,19 +1204,19 @@ class GroundingPage(QWidget):
                 extra = {"model": "两级", "mode": getattr(g, "mode", ""),
                          "voltage_set": kw.get("voltage_set")}
         if ig is None:
-            QMessageBox.information(self, "导出到接地设计", "先算出结果再导出。")
+            self.msg.setText("未导出：先算出结果再点「导出到接地设计」。")
             return
         try:
             import grounding_link
-            extra["grounding_type"] = grounding_link.grounding_type_from_levels(
+            gtype = grounding_link.grounding_type_from_levels(
                 str(kw.get("voltage_set", "")).split("-"))
+            extra["grounding_type"] = gtype
             path = grounding_link.export_ig(ig, **extra)
         except Exception as exc:  # noqa: BLE001
-            QMessageBox.warning(self, "导出到接地设计", "保存失败：%s" % exc)
+            self.msg.setText("导出到接地设计失败：%s" % exc)
             return
-        self.msg.setText("已导出到接地设计：I_G = %.3f kA → %s" % (ig, path))
-        QMessageBox.information(self, "导出到接地设计",
-                                "已保存 I_G = %.3f kA，接地设计模块可导入：\n%s" % (ig, path))
+        self.msg.setText("已导出到接地设计：I_G = %.3f kA（%s）" % (ig, gtype))
+        self.msg.setToolTip(str(path))
 
     def _export_book(self) -> None:
         """导出当前算例的 Word 计算书到桌面。"""
