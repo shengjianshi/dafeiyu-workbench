@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 from pathlib import Path
 from typing import Optional
@@ -30,7 +31,7 @@ from PyQt5.QtWidgets import (
 from grounding import design as gd
 from grounding.touch_step import (
     DEFAULT_SURFACE_RHO, INSULATION_HINT, SURFACE_RHO_INSULATED,
-    touch_step_calc,
+    local_dense_touch_estimate, touch_step_calc,
 )
 from grounding_page import _STYLE
 from ui_widgets import SelectAllDoubleSpin
@@ -309,6 +310,12 @@ class GroundingDesignPage(QWidget):
         self.thick_combo.setToolTip("高阻表层厚度 h_s：0.1 / 0.2 / 0.3 m，影响 C_s")
         lay.addLayout(self._row("表层厚度 h_s", self.thick_combo))
 
+        self.chk_local = QCheckBox("局部加密：0.8 m 高、1 m 方格（粗估）")
+        self.chk_local.setToolTip("局部加一层 0.8 m 深、1 m×1 m 的加密网（扁钢和原来一样），\n"
+                                  "四周和底下与原网接起来 → 局部上下两层网。\n"
+                                  "粗估：只把 K_m 换成 D=1 m、h=0.8 m 重算，K_i、L_M 仍用全局")
+        lay.addWidget(self.chk_local)
+
         note = QLabel("固定：垂直接地极 85% 填充、长 3 m、φ17.3；"
                       "间距 6~10 m（按 6 m 分跨、零头摊开）")
         note.setObjectName("gNote")
@@ -327,6 +334,7 @@ class GroundingDesignPage(QWidget):
         self.chk_ion.stateChanged.connect(self._on_toggle)
         self.chk_surface.stateChanged.connect(self._on_toggle)
         self.thick_combo.currentIndexChanged.connect(self._on_toggle)
+        self.chk_local.stateChanged.connect(self._on_toggle)
         self.gt_combo.currentIndexChanged.connect(self._on_toggle)
 
         scroll = QScrollArea()
@@ -371,6 +379,8 @@ class GroundingDesignPage(QWidget):
         sg.addWidget(box, 1, 2)
         box, self.v_gpr = self._stat("地电位升高")
         sg.addWidget(box, 1, 3)
+        box, self.v_ut_local = self._stat("接触电势·局部加密粗估")
+        sg.addWidget(box, 2, 0)
         lay.addLayout(sg)
 
         self.sub_allow = QLabel("")
@@ -505,7 +515,8 @@ class GroundingDesignPage(QWidget):
             self._repolish(self.verdict)
             self.verdict.setText("算不了：%s" % exc)
             for lab in (self.v_mat, self.v_allow, self.v_actual, self.v_ut_allow,
-                        self.v_ut, self.v_us_allow, self.v_us, self.v_gpr):
+                        self.v_ut, self.v_us_allow, self.v_us, self.v_gpr,
+                        self.v_ut_local):
                 lab.setText("—")
             self.detail.setText("")
             self.touch_lbl.setText("")
@@ -622,6 +633,16 @@ class GroundingDesignPage(QWidget):
             rho_s=rho_s, cs=None, grounding_type=gt, k_ii=1.0, h_s=h_s,
             L_R_deep=L_R_deep, deep_length_m=deep_len)
 
+        # ── 局部加密粗估（0.8 m 高、1 m 方格、上下两层连一起）─────────────
+        #   粗估口径：只把 K_m 换成 D=1 m、h=0.8 m（扁钢同原来）；
+        #   n / K_i / L_M 仍用全局（上下两层接成等电位，不另加 L_M）。
+        local = self.chk_local.isChecked()
+        local_km = None
+        local_um = None
+        if local:
+            local_km, local_um = local_dense_touch_estimate(
+                ts, bar.width_mm / 2000.0, 1.0, 0.8, 1.0)
+
         # 给「导出计算书」留一份快照
         self._last = dict(
             ig=ig, gt=gt, L=L, W=W, rho=rho, season=season, h=h, te=te,
@@ -636,6 +657,7 @@ class GroundingDesignPage(QWidget):
             final=final, ok=ok, gpr_limit=gpr_limit, target=target,
             gpr_v=gpr_v, withstand_v=withstand_v, lv=lv,
             lv_needed=lv_needed, lv_ok=lv_ok, r_ok=r_ok,
+            local=local, local_km=local_km, local_um=local_um,
         )
 
         # ── 界面 ────────────────────────────────────────────────────────
@@ -647,6 +669,7 @@ class GroundingDesignPage(QWidget):
         self.v_us_allow.setText("%.2f V" % ts.U_s_allow)
         self.v_us.setText("%.2f V" % ts.U_s)
         self.v_gpr.setText("%.0f V" % gpr_v)
+        self.v_ut_local.setText("%.1f V" % local_um if local_um is not None else "—")
         extra = (" ｜ 计入低压反击还要继续往下降：目标 %.6f Ω" % target
                  if target < allowed - 1e-12 else "")
         self.sub_allow.setText(
@@ -710,6 +733,13 @@ class GroundingDesignPage(QWidget):
             rows.append("地电位升高 ≤ 2000 V，不需按 4.3.3 校核")
         else:
             rows.append("非有效接地：不适用 4.3.3 的低压反击校核")
+        if local:
+            rows.append("局部加密粗估（0.8 m 高、1 m 方格、四周和底下与原网连通）："
+                        "D=1 m、h=0.8 m、同扁钢 d=%.4f m → K_m=%.4f（K_i=%.4f、L_M=%.1f m "
+                        "仍用全局）→ <b>U_m≈%.1f V</b>（允许 %.2f V，%.2f×）%s"
+                        % (bar.width_mm / 2000.0, local_km, ts.K_i, ts.L_M,
+                           local_um, ts.U_t_allow, local_um / ts.U_t_allow,
+                           " ✓" if local_um <= ts.U_t_allow else " ✗"))
         self.detail.setText("<br>".join(rows))
 
         # 接触 / 跨步
@@ -739,6 +769,9 @@ class GroundingDesignPage(QWidget):
             notes.append(INSULATION_HINT)
         elif not ins:
             notes.append("接触/跨步已合格（未加绝缘表层）。")
+        if local:
+            notes.append("局部加密为粗估：只把 K_m 换成 D=1 m、h=0.8 m（同扁钢），"
+                         "K_i、L_M 仍按全局；非规范算法，仅供参考。")
         bad = (not r_ok) or (not lv_ok) or (not t_ok)
         self.hint.setObjectName("gBanner" if bad else "gBannerOk")
         self._repolish(self.hint)

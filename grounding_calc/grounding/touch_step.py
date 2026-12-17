@@ -265,3 +265,27 @@ def touch_step_calc(
         U_t_allow=allow.U_t, U_s_allow=allow.U_s,
         cs=cs_eff, rho_s=rho_s, h_s=h_s,
     )
+
+
+def local_dense_touch_estimate(
+    result: TouchStepResult,
+    d_m: float,
+    D_loc: float = 1.0,
+    h_loc: float = 0.8,
+    k_ii: float = 1.0,
+):
+    """局部加密（粗估）：只把 K_m 里的 D、h 换成局部网孔间距 D_loc、局部埋深 h_loc。
+
+    K_i、L_M 仍用整个地网 result 里的值（上层加密网与下层网四周/底部连通，同一电位）。
+    只是量级估算，**不是规范算法**。
+    返回 (K_m_loc, U_m_loc)。
+    """
+    if d_m <= 0 or D_loc <= 0 or h_loc <= 0:
+        raise ValueError("局部加密粗估：d、D、h 必须大于 0")
+    K_h_loc = math.sqrt(1.0 + h_loc)
+    km = (1.0 / (2.0 * math.pi)) * (
+        math.log(D_loc * D_loc / (16.0 * h_loc * d_m)
+                 + (D_loc + 2.0 * h_loc) ** 2 / (8.0 * D_loc * d_m)
+                 - h_loc / (4.0 * d_m))
+        + (k_ii / K_h_loc) * math.log(8.0 / (math.pi * (2.0 * result.n - 1.0))))
+    return km, result.U_m * km / result.K_m

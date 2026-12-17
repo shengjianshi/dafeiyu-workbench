@@ -163,3 +163,13 @@ def test_deep_well_length_is_also_a_vertical_electrode():
 def test_surface_thickness_choices_02_03():
     assert ts.surface_attenuation(675.0, 5000.0, 0.2) == pytest.approx(0.8581, rel=1e-3)
     assert ts.surface_attenuation(675.0, 5000.0, 0.3) == pytest.approx(0.9045, rel=1e-3)
+
+def test_local_dense_touch_estimate_swaps_only_km():
+    r = _res()
+    km, um = ts.local_dense_touch_estimate(r, 0.03)
+    assert km == pytest.approx(0.17794, rel=1e-3)
+    assert um == pytest.approx(r.U_m * km / r.K_m)
+    assert um == pytest.approx(216.62, rel=1e-3)
+    assert um > r.U_t_allow          # 150×100 基准算例：粗估后仍 208 V 不够
+    with pytest.raises(ValueError):
+        ts.local_dense_touch_estimate(r, 0.0)

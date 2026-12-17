@@ -207,6 +207,15 @@ def build_design_book(d: dict, path: str) -> str:
     parts.append(plain_line("跨步：U_s = %.2f V ＞/≤ 允许 %.2f V → %.3f×（%s）"
                             % (ts.U_s, ts.U_s_allow, ts.step_ratio,
                                "合格" if ts.step_passed else "不合格")))
+    if d.get("local"):
+        parts.append(plain_line("局部加密粗估（0.8 m 高、1 m 方格、四周和底部与原网连通）："
+                                "只把 K_m 换成 D=1 m、h=0.8 m（同扁钢 d=%.4f m）→ K_m=%.4f，"
+                                "K_i、L_M 仍用全局 → U_m≈%.1f V（允许 %.2f V，%.2f×）"
+                                % (d["bar"].width_mm / 2000.0, d["local_km"], ts.K_i,
+                                   d["local_um"], ts.U_t_allow,
+                                   d["local_um"] / ts.U_t_allow)))
+        parts.append(plain_line("注：局部加密是粗估（非规范算法）——只把 K_m 换成局部 D、h，"
+                                "K_i 和 L_M 未动。"))
 
     # ------------------------------------------------------------------ 九
     parts.append(heading("九、地电位升高与低压反击（4.3.3）", 2))
