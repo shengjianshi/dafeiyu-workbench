@@ -333,8 +333,8 @@ def grid_layout(length_m: float, width_m: float,
 # 站房留边布置（主人 2026-12-17 晚定）
 #   ① 四周各留 0.5~1.0 m（同一方向两侧对称）→ 留成整米；
 #      在可选的留边里取最大的（74 → 1.0，内净 72；53.8 → 0.9，内净 52）
-#   ② 6 m 起铺：n = ⌊内净 / 6⌋，余数 r（0~5 m）按 2 m 一档加，跨只取整米
-#      （6 / 7 / 8 / 9 m）——加出来的大跨**往右/往上（列表尾）放**
+#   ② 6 m 起铺：n = ⌊内净 / 6⌋，余数 r（0~5 m）按整米加（6 / 7 / 8 / 9 m）
+#      ——大跨**对称着往两头放**（r=1/2 正中一跨；r=3/4/5 头尾各加），别堆一边
 #   ③ 网格外缘 = 内净尺寸；面积、周长、导体总长都按内净算
 # --------------------------------------------------------------------------- #
 WALL_CLEARANCE_MIN = 0.5
@@ -365,10 +365,12 @@ def wall_margin(dim_m: float, lo: float = WALL_CLEARANCE_MIN,
 
 
 def integer_spans(inner_m: float) -> Tuple[float, ...]:
-    """内净（整米）→ 各跨长（m，整数）：6 m 起铺，余数按 2 m 一档往列表尾加。
+    """内净（整米）→ 各跨长（m，整数）：6 m 起铺，余数**对称着往两头加**（别堆一边）。
 
-    r=0 → 全 6；r=1 → 尾 7；r=2 → 尾 8；r=3 → 尾 9；r=4 → 尾 8,8；r=5 → 尾 8,9。
-    内净 < 12 m 的袖珍尺寸：只 1 跨、照实取。
+    r=0 → 全 6；
+    r=1 → 正中一跨 7；r=2 → 正中一跨 8；
+    r=3 → 头 7 + 尾 8；r=4 → 头尾各 8；r=5 → 头 8 + 尾 9。
+    「头/尾」= 右端/上端（spans 列表的两头）。内净 < 12 m 的袖珍尺寸：只 1 跨、照实取。
     """
     inner = int(round(inner_m))
     if inner <= 0:
@@ -380,14 +382,14 @@ def integer_spans(inner_m: float) -> Tuple[float, ...]:
     spans = [6.0] * n
     if r == 0:
         return tuple(spans)
-    if r % 2 == 0:
-        k = r // 2
-        spans[n - k:] = [8.0] * k
-    elif r == 1:
-        spans[n - 1] = 7.0
+    if r <= 2:
+        # 单个加长：尽量放正中
+        spans[n // 2] = 6.0 + r
     else:
-        k = (r - 3) // 2
-        spans[n - 1 - k:] = [8.0] * k + [9.0]
+        a = r // 2
+        b = r - a
+        spans[0] = 6.0 + a
+        spans[-1] = 6.0 + b
     return tuple(spans)
 
 
@@ -395,7 +397,7 @@ def station_layout(length_m: float, width_m: float) -> GridLayout:
     """站房外廓 L×W（含围墙）→ 地网布置（留边 + 6 m 起铺 + 整米 7/8/9 跨）。
 
     网格外缘 = 内净（L−2m_x）×（W−2m_y）；留边对称、取 0.5~1.0 m 内能留成整米的最大值；
-    大跨往右（长边）、往上（短边）放，即 spans_x/spans_y 的列表尾。
+    大跨对称着放两头（r=3/4/5 头尾各加；r=1/2 正中一跨）—— 上面/下面、左/右各一个。
     """
     mx, L1 = wall_margin(float(length_m))
     my, W1 = wall_margin(float(width_m))
