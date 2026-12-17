@@ -509,13 +509,13 @@ def test_station_layout_rounded_corners_nodes_and_rod_priority():
     assert (0.0, 0.0) not in nodes and (72.0, 0.0) not in nodes
     rods = design.vertical_electrode_positions(g)
     assert len(rods) == 96                    # round(113 × 0.85)
-    # 中间优先：离网中心 (36, 26) 近的先挑（不再边上优先）
-    d2 = lambda p: (p[0] - 36.0) ** 2 + (p[1] - 26.0) ** 2
-    assert (36.0, 26.0) in rods
-    assert max(d2(p) for p in rods) <= min(d2(p) for p in nodes if p not in rods)
+    edge = lambda p: min(p[0], 72 - p[0], p[1], 52 - p[1])
+    boundary = [p for p in nodes if edge(p) == 0]
+    assert boundary and all(p in rods for p in boundary)   # 边上优先，边上一个不落
+    assert max(edge(p) for p in rods) <= min(edge(p) for p in nodes if p not in rods)
     # 打井的位置不放垂直接地极（仍然 96 根，挑后面的补）
-    rods2 = design.vertical_electrode_positions(g, 0.85, avoid=[(36.0, 26.0)])
-    assert (36.0, 26.0) not in rods2 and len(rods2) == 96
+    rods2 = design.vertical_electrode_positions(g, 0.85, avoid=[(6.0, 0.0)])
+    assert (6.0, 0.0) not in rods2 and len(rods2) == 96
     # vertical_electrodes 的根数也按倒角后的交点数算
     gd = design.resistance_a03(g, 100.0, 0.8, 50.0, 1.0)
     v = design.vertical_electrodes(g, gd.rho_design, gd.R_n)

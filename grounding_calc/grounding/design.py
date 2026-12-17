@@ -533,11 +533,12 @@ def vertical_electrode_positions(
     fill: float = DEFAULT_FILL,
     avoid: Tuple[Tuple[float, float], ...] = (),
 ) -> Tuple[Tuple[float, float], ...]:
-    """选垂直接地极的落点（交点）：**中间优先**（主人 2026-12-17 晚改：挤到中间）。
+    """选垂直接地极的落点（交点）：**优先边上**，一圈圈往内，中间可以空。
 
-    原来是边上优先（一圈圈往内），现在反过来：按「离网中心的距离」升序
-    （中间 → 外圈），同距离按 (y, x) 排；跳过 avoid 里的打井位置（容差 1e-6 m）。
-    count = round(交点总数 × fill)；避坑后不满 count 就挑到没有为止。
+    count = round(交点总数 × fill)。按「离最近边的距离」升序（边上 → 内圈），
+    同距离按 (y, x) 排；跳过 avoid 里的打井位置（井位 = 交点时才跳，容差 1e-6 m）。
+    避坑后不满 count 就挑到没有为止。
+    （主人 2026-12-17 澄清：不是从中间开始放；放检查井时把那 2 根让位的棒挤到中间即可）
     """
     if not (0 < fill <= 1):
         raise ValueError("填充率必须在 (0, 1] 之间")
@@ -553,12 +554,9 @@ def vertical_electrode_positions(
     def _is_avoid(p):
         return any(abs(p[0] - a[0]) <= 1e-6 and abs(p[1] - a[1]) <= 1e-6 for a in av)
 
-    cx, cy = L / 2.0, W / 2.0
-
     def _key(p):
-        # 中间优先：离网中心近的先挑（原来按离边距离升序 = 边上优先）
-        d2 = (p[0] - cx) ** 2 + (p[1] - cy) ** 2
-        return (round(d2, 6), p[1], p[0])
+        edge = min(p[0], L - p[0], p[1], W - p[1])
+        return (round(edge, 6), p[1], p[0])
 
     out = []
     for p in sorted(nodes, key=_key):
