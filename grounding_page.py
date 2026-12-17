@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """入地电流计算页面：站内单相接地 I_G（I_n → I_g → I_G）。
 
 界面分三块：
@@ -159,6 +159,10 @@ QWidget#groundingPage QLabel#gCalcHint {
     color: #2F6E52; background: #E6F4EC; border: 1px solid #BEDDCB;
     border-radius: 8px; padding: 6px 14px;
     font-family: "Microsoft YaHei UI"; font-size: 12pt; font-weight: 600; }
+QWidget#groundingPage QLabel#gExportHint {
+    color: #2F6E52; background: #F1F8F4; border: 1px solid #D3E7E5;
+    border-radius: 6px; padding: 3px 10px;
+    font-family: "Microsoft YaHei UI"; font-size: 9.5pt; }
 QWidget#groundingPage QLabel#gChip {
     color: #2F6E52; background: #E6F4EC; border: 1px solid #BEDDCB;
     border-radius: 7px; padding: 3px 10px;
@@ -567,7 +571,15 @@ class GroundingPage(QWidget):
         self.calc_hint.setObjectName("gCalcHint")
         self.calc_hint.setAlignment(Qt.AlignRight | Qt.AlignBottom)
         self.calc_hint.setContentsMargins(0, 0, 0, 6)
-        big_row.addWidget(self.calc_hint, 0)
+        self.export_hint = QLabel("")
+        self.export_hint.setObjectName("gExportHint")
+        self.export_hint.setAlignment(Qt.AlignRight)
+        self.export_hint.setWordWrap(True)
+        right_col = QVBoxLayout()
+        right_col.setSpacing(4)
+        right_col.addWidget(self.calc_hint, 0, Qt.AlignRight)
+        right_col.addWidget(self.export_hint, 0, Qt.AlignRight)
+        big_row.addLayout(right_col)
         lay.addLayout(big_row)
 
         # 中压侧有无源、非常规口径时的醒目提示条
@@ -717,6 +729,8 @@ class GroundingPage(QWidget):
         if on:
             if hasattr(self, "calc_hint"):
                 self.calc_hint.setText("计算中…")
+            if hasattr(self, "export_hint"):
+                self.export_hint.setText("")
             self.msg.setText("计算中…")
             QApplication.processEvents()
         elif hasattr(self, "calc_hint"):
@@ -1204,7 +1218,7 @@ class GroundingPage(QWidget):
                 extra = {"model": "两级", "mode": getattr(g, "mode", ""),
                          "voltage_set": kw.get("voltage_set")}
         if ig is None:
-            self.msg.setText("未导出：先算出结果再点「导出到接地设计」。")
+            self.export_hint.setText("未导出：先算出结果")
             return
         try:
             import grounding_link
@@ -1213,10 +1227,10 @@ class GroundingPage(QWidget):
             extra["grounding_type"] = gtype
             path = grounding_link.export_ig(ig, **extra)
         except Exception as exc:  # noqa: BLE001
-            self.msg.setText("导出到接地设计失败：%s" % exc)
+            self.export_hint.setText("导出失败：%s" % exc)
             return
-        self.msg.setText("已导出到接地设计：I_G = %.3f kA（%s）" % (ig, gtype))
-        self.msg.setToolTip(str(path))
+        self.export_hint.setText("已导出接地：I_G = %.3f kA（%s）" % (ig, gtype))
+        self.export_hint.setToolTip(str(path))
 
     def _export_book(self) -> None:
         """导出当前算例的 Word 计算书到桌面。"""
@@ -1521,6 +1535,7 @@ class GroundingPage(QWidget):
         self.next_step.setText(_NEXT_STEP_HTML)
         self.next_step.setTextFormat(Qt.RichText)
         self.msg.setText("已算：I_G = %.3f kA" % shown)
+
 
 
 
