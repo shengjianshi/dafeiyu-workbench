@@ -111,6 +111,8 @@ class TestBaseDwgStyles(unittest.TestCase):
         self.assertEqual(ms["text_style"], "JJB_TXT")
         self.assertEqual(ms["char_height"], 350.0)
         self.assertEqual(ms["leader_type"], 1)
+        self.assertEqual(ms["text_alignment_type"], 2)   # 文字居中（按主人粘进的 mleader）
+        self.assertEqual(ms["text_color"], -1073741824)  # ByBlock
 
     def test_ground_linetype_definition_text_style_is_standard(self):
         lt = cad_export.GROUND_LINETYPE

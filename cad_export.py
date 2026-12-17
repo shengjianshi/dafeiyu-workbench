@@ -107,8 +107,9 @@ SEIKENTSUKAI_MLEADERSTYLE = {
     "arrow_head": "_None", "arrow_head_size": 0.0, "default_text_content": "9",
     "text_style": STYLE_NAME,
     "text_left_attachment_type": 6, "text_right_attachment_type": 6,
-    "text_angle_type": 1, "text_alignment_type": 1,
-    "text_color": -1056964608, "char_height": 350.0, "has_text_frame": 0,
+    # 2026-12-17 主人按粘进来的多行引线调：文字居中（2）、文字颜色 ByBlock
+    "text_angle_type": 1, "text_alignment_type": 2,
+    "text_color": -1073741824, "char_height": 350.0, "has_text_frame": 0,
     "text_align_always_left": 0, "align_space": 4.0,
     "block_color": -1056964608, "block_scale_x": 1.0, "block_scale_y": 1.0,
     "block_scale_z": 1.0, "has_block_scaling": 1, "block_rotation": 0.0,
