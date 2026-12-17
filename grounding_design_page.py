@@ -53,6 +53,16 @@ def _span_summary(spans) -> str:
     return " + ".join("%g m×%d" % (k, cnt[k]) for k in sorted(cnt))
 
 
+def _draw_rod_symbol(p, x: float, y: float, r: float = 5.5) -> None:
+    """垂直接地极符号（主人给的图）：一个圆，里面两条 45° 对角线（X）。"""
+    p.setPen(QPen(QColor("#C0504D"), 1.1))
+    p.setBrush(Qt.NoBrush)
+    p.drawEllipse(QPointF(x, y), r, r)
+    d = r / math.sqrt(2.0)
+    p.drawLine(QPointF(x - d, y - d), QPointF(x + d, y + d))
+    p.drawLine(QPointF(x - d, y + d), QPointF(x + d, y - d))
+
+
 class GridPreview(QWidget):
     """接地网平面示意：水平接地网 + 垂直接地极 + 深井位置。"""
 
@@ -136,21 +146,12 @@ class GridPreview(QWidget):
             y = oy + (W - yv) * sc
             p.drawLine(QPointF(ox, y), QPointF(ox + L * sc, y))
 
-        # 垂直接地极（只画选中的交点：边上优先，避开井位）
+        # 垂直接地极：圆 + X 符号（只画选中的交点：边上优先，避开井位）
         if self._has_rods and g.nx * g.ny <= 2000:
-            p.setPen(Qt.NoPen)
-            p.setBrush(QColor("#C0504D"))
-            if self._rods is not None:
-                for xw, yw in self._rods:
-                    p.drawEllipse(QPointF(ox + xw * sc, oy + (W - yw) * sc),
-                                  1.6, 1.6)
-            else:
-                for xv in xs:
-                    x = ox + xv * sc
-                    for yv in ys:
-                        y = oy + (W - yv) * sc
-                        p.drawEllipse(QPointF(x, y), 1.6, 1.6)
-            p.setBrush(Qt.NoBrush)
+            pts = self._rods if self._rods is not None else [
+                (xv, yv) for xv in xs for yv in ys]
+            for xw, yw in pts:
+                _draw_rod_symbol(p, ox + xw * sc, oy + (W - yw) * sc, 5.5)
 
         # 深井（红圈 + 编号）
         if self._deep:
@@ -174,10 +175,9 @@ class GridPreview(QWidget):
         p.setPen(QColor("#477C79"))
         p.drawText(QPointF(w - 294, ly + 4), "水平接地网")
         if self._has_rods:
-            p.setPen(Qt.NoPen); p.setBrush(QColor("#C0504D"))
-            p.drawEllipse(QPointF(w - 205, ly), 2.0, 2.0)
-            p.setBrush(Qt.NoBrush); p.setPen(QColor("#477C79"))
-            p.drawText(QPointF(w - 196, ly + 4), "垂直接地极(85%)")
+            _draw_rod_symbol(p, w - 203, ly, 5.0)
+            p.setPen(QColor("#477C79"))
+            p.drawText(QPointF(w - 193, ly + 4), "垂直接地极(85%)")
         if self._deep:
             p.setPen(QPen(QColor("#D62728"), 2.0))
             p.drawEllipse(QPointF(w - 70, ly), 5.0, 5.0)
