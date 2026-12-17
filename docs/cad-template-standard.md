@@ -1,0 +1,107 @@
+# CAD 出图标准模板（2026-12-17 主人定）
+
+> **以后不管出什么图（接地网、净距、……），一律用这一套标准模板。**
+> 标准库和样板就放在 `gh-repo/cad_standard/`：
+> - `标注模板.dwg` —— 标准样式库（文字 / 标注 / 多行引线 / 线型 / 块），带主人调的样本
+> - `标注模板_复核.dwg` —— 按标准库重新画的一份干净样本（一文字、一标注、一引线、5 线型、5 块）
+>
+> 出图时：**直接拿这套当底**（或按其表里的值写 DXF），不要自创样式/字号/颜色/线型。
+
+## 一、标准库内容（最终版）
+
+### 文字样式
+| 名字 | 字体 | 说明 |
+|---|---|---|
+| `JJB_TXT` | gbenor.shx + `!gbcbig.shx` | **唯一标准字**，width 1.0 |
+| `Standard` | txt + gbcbig.shx | CAD 强制保留（删不掉） |
+
+- 所有文字（TEXT/MTEXT/标注文字/引线文字/接地线线型里的字）都用 **JJB_TXT**。
+- 不要再用 HZ1、工程字、EESLTYPE、Annotative。
+- 标注样式的 `dimtxsty`、接地线线型的 340 文字样式、已生成的标注块里的 MTEXT style
+  都已改成 JJB_TXT（删旧字样式前务必先改引用，否则 DXFOUT 会断）。
+
+### 标注样式（DimStyle）
+- **`seikentsukaiNB`**：dimscale 100、dimasz 1.5、dimtxt 3.0、dimexe 1.0、dimgap 0.3、
+  dimtad 1、dimtix 1、dimatfit 0、dimclrd/dimclre/dimclrt 3、dimlwd 18、dimlwe 15、
+  dimtxsty **JJB_TXT**、dimdec 0、dimexo 0、dimdli 0。
+- `Standard`（CAD 自带）。
+- 不要加每尺寸的替代 override（曾按主人 21:00 版做过 dimscale 500/dimlfac 0.001/dimdec 1
+  → 主人说格式错了，已全部倒回原样）。尺寸还是按样式默认显示 mm 整数（6000…）。
+
+### 多行引线样式（MLeaderStyle）
+- **`seikentsukaiNB`**：char_height **350**、text_style **JJB_TXT**、
+  text_left/right_attachment 6、text_bottom/top_attachment 9、text_angle_type 1、
+  **text_alignment_type 2（居中）**、**text_color −1073741824（ByBlock）**、
+  leader_type 1、leader_linetype ByBlock、leader_lineweight −2、
+  has_landing 1、landing_gap_size 2.0、has_dogleg 1、dogleg_length 0.0、
+  arrow 无（size 0）、scale 1.0、is_annotative 0、break_gap 0.125。
+- `Standard`（CAD 自带）。
+- **行间距 400**（主人 2026-12-17 定）是 **MLEADER 对象**上的，不在 MLEADERSTYLE：
+  - 行距样式 = **至少**（line_spacing_style 1）
+  - 行距比例 TextLineSpacingFactor = **0.6857142857142858**（= 400 ÷ (350 × 5/3)）
+  - 行间距 TextLineSpacingDistance = **400.0**（字高 350 时）
+  - DXF 里 = MLEADER context MTEXT 的 `line_spacing_factor`（tag 45）= 0.685714…；
+    `line_spacing_style`（tag 170）= 1。
+- 现在模板里的样本（两条：主人粘的 / 我画的）都是这些值。
+
+### 线型
+| 线型 | 图案（mm 图、LTSCALE=1、对象线型比例=1） |
+|---|---|
+| `HIDDEN` | 250 / −125（总 375） |
+| `CENTER2` | 952.5 / −158.75 / 158.75 / −158.75（总 1428.75） |
+| `接地线` | 复杂线型：文字 "/"（scale 200，y −100，文字 JJB_TXT） + 500 线 − 200 空 − 60 线 − 200 空，总 1460 |
+| 另 | ByBlock / ByLayer / Continuous / Standard 等系统线型 |
+
+- HIDDEN/CENTER2 原来是英制图案（0.25/−0.125、19.05/…），在 mm 图上 LTSCALE=1 看不见，
+  主人之前得给对象单独改线型比例（HIDDEN 1000 / CENTER2 50）。
+  **现在把倍数烘进线型定义**，对象线型比例一律 **1**、全局 **$LTSCALE=1** ✓。
+
+### 块（符号）
+- `垂直接地极`：CIRCLE r300 + 两条 45° X 线（±212.13）
+- `离子接地极`：同心圆 r300 + r500 + 同样的 X
+- `接地检查井`：闭合矩形 1000×700 + 5 条折线
+- `接地深井`：CIRCLE r500 + 竖线 (0,−500)–(0,500) + 两条箭头线 (±173.21,−200)→(0,−500)
+- `------xian------`（旧符号）
+- `_CLOSEDFILLED`：**不要删**——标注箭头块，留下的 seikentsukaiNB 样本箭头引用它
+- `_None` 已删（箭头改为无）；`Standard` 文字/标注/引线样式、`Continuous` 线型：CAD 强制，删了会补回
+
+## 二、⚠️ 坑（改模板/出图前务必看）
+
+1. **DXF→DWG 的 accoreconsole SAVEAS 会把 MLEADER 的行距比例打回 1.0！**
+   用 ezdxf 写好 DXF 再 SAVEAS 成 DWG，读回一定是 lsf=1.0。
+   必须在 DWG 上用 **AutoCAD COM**（PowerShell `New-Object -ComObject AutoCAD.Application.25`）：
+   ```powershell
+   $o = $doc.HandleToObject("1469B5")   # 要改的 MULTILEADER handle
+   $o.TextLineSpacingDistance = 400.0  # 自动算 TextLineSpacingFactor=.685714…
+   $doc.SaveAs("C:\Temp\cadread\xxx.dwg")
+   ```
+   改完用 accoreconsole `_.DXFOUT` 读回验证（lsf=0.685714…，char_height 350 → 400mm）。
+   - accoreconsole 里没有 ActiveX（`vlax-ename->vla-object` 返回 nil）；
+     AutoLISP `entmod` 改 `(45 . 0.6857)` 内存里能改但马上被 AutoCAD 摦回 1.0 —— 只能走 COM。
+   - **每次再经 DXF→DWG 存盘都会丢，必须重新 COM 设一遍。**
+2. **WBLOCK `*` 会丢掉没用到的样式**（只剩用到的几个、块全没）。
+   做模板/存 DWG 用 SAVEAS：`_.SAVEAS` → 先答文件格式 `2018` → 再答文件名（ASCII 路径）。
+   WBLOCK 的输出路径也必须是 ASCII。
+3. **删文字样式前先把引用改到 JJB_TXT**：dimstyle 的 dimtxsty（工程字）、
+   线型 接地线 的 340（EESLTYPE）、以及匿名标注块 *D8 里 MTEXT 的 style（工程字）。
+   漏一个 → 文件能写但 AutoCAD 读后 DXFOUT 残缺（只有 3 万字节、没 EOF、可能像卡住）。
+   检查方法：读回 DXFOUT 看结尾是不是 `EOF`、EZdxF 能不能读。
+4. 删 `_None` 块前把 MLEADER 的 arrow_head_handle 清掉（`"0"`）并确认 style 的 arrow 已 None。
+5. 别删 `_CLOSEDFILLED`（dim 箭头用）、`Standard` 文字/标注/多行引线样式、`Continuous` 线型——CAD 会补回或坏。
+6. `mleader.copy()` 后不要 `translate()`（dogleg_vector 归一化 0 除崩）——
+   手动平移 context.base_point / plane_origin / mtext.insert / leaders[*].last_leader_point /
+   lines[*].vertices 的 Vec3 坐标。
+7. **用 ezdxf 的 MLeader builder 画会让 `property_override_flags=2147483647`（全位）**，
+   会把 attachment=1 / arrow size=4 等 ezdxf 默认值顶上去 —— 不再像样式。
+   要让引线真正跟样式走：从模板里好的那条 mleader `copy()` 用，或只改必要字段。
+   样式里两条关键值 text_alignment_type=2、text_color=−1073741824 已写入
+   `cad_export.SEIKENTSUKAI_MLEADERSTYLE`。
+8. 主 `标注模板.dwg` 的说明文字还是旧计数（"（6 个）"），以 `标注模板_复核.dwg` 为准看样本。
+9. 自动保存截图/临时文件 `.tmp/`、HANDOFF.md 不入库；模板二进制放 `gh-repo/cad_standard/` 已入库。
+
+## 三、常用入口
+- 样式定义常量：`gh-repo/cad_export.py`
+  （`STYLE_NAME="JJB_TXT"`、`SEIKENTSUKAI_DIMSTYLE`、`SEIKENTSUKAI_MLEADERSTYLE`、`GROUND_LINETYPE`）
+- 复核/重建样本的脚本：`.tmp/build_verify_template.py`、`.tmp/adjust_mleader_style.py`、
+  `.tmp/set_template_line_spacing.py`、`.tmp/fix_linetype_scale.py`、`.tmp/final_prune_template.py`
+- 关键历史：HANDOFF.md 的 2026-12-17 21:xx 各段（base.dwg 样式 → 块 → 模板 → 引线/行距/线型）
