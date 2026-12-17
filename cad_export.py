@@ -75,6 +75,66 @@ ACAD_CLIP_FORMAT = "AutoCAD.r22"
 
 
 # ---------------------------------------------------------------------------
+# 从主人 base.dwg 搬来的样式（2026-12-17）——画接地网图时用
+#   · 标注样式   seikentsukaiNB   （SEIKENTSUKAI_DIMSTYLE）
+#   · 多行引线   seikentsukaiNB   （SEIKENTSUKAI_MLEADERSTYLE）
+#   · 线型       接地线           （GROUND_LINETYPE，复杂线型：文字 "/" + 短线）
+# 所有文字样式统一换成我们库里的标准字 JJB_TXT（STYLE_NAME）：
+#   原 dimtxsty=“工程字”、line 文字样式=EESLTYPE → 全改 JJB_TXT；
+#   多行引线原来指的就是 JJB_TXT。
+# ---------------------------------------------------------------------------
+SEIKENTSUKAI_NAME = "seikentsukaiNB"
+
+#: 标注样式 seikentsukaiNB 的全部非默认值（dimtxsty 已换成 JJB_TXT）
+SEIKENTSUKAI_DIMSTYLE = {
+    "dimscale": 100.0, "dimasz": 1.5, "dimexo": 0.0, "dimdli": 0.0,
+    "dimexe": 1.0, "dimfxl": 2.0, "dimtih": 0, "dimtoh": 0, "dimtad": 1,
+    "dimtxt": 3.0, "dimcen": 0.0, "dimgap": 0.3, "dimtofl": 1, "dimtix": 1,
+    "dimclrd": 3, "dimclre": 3, "dimclrt": 3, "dimdec": 0, "dimtdec": 0,
+    "dimtmove": 1, "dimatfit": 0, "dimfxlon": 1, "dimlwd": 18, "dimlwe": 15,
+    "dimblk": "", "dimblk1": "", "dimblk2": "", "dimldrblk": "",
+    "dimtxsty": STYLE_NAME,
+}
+
+#: 多行引线样式 seikentsukaiNB（文字样式 JJB_TXT；箭头块 _None、大小 0 = 不画箭头）
+SEIKENTSUKAI_MLEADERSTYLE = {
+    "content_type": 2, "draw_mleader_order_type": 1, "draw_leader_order_type": 0,
+    "max_leader_segments_points": 2,
+    "first_segment_angle_constraint": 0.0, "second_segment_angle_constraint": 0.0,
+    "leader_type": 1, "leader_line_color": -1056964608,
+    "leader_linetype": "ByBlock", "leader_lineweight": -2,
+    "has_landing": 1, "landing_gap_size": 2.0, "has_dogleg": 1, "dogleg_length": 0.0,
+    "arrow_head": "_None", "arrow_head_size": 0.0, "default_text_content": "9",
+    "text_style": STYLE_NAME,
+    "text_left_attachment_type": 6, "text_right_attachment_type": 6,
+    "text_angle_type": 1, "text_alignment_type": 1,
+    "text_color": -1056964608, "char_height": 350.0, "has_text_frame": 0,
+    "text_align_always_left": 0, "align_space": 4.0,
+    "block_color": -1056964608, "block_scale_x": 1.0, "block_scale_y": 1.0,
+    "block_scale_z": 1.0, "has_block_scaling": 1, "block_rotation": 0.0,
+    "has_block_rotation": 1, "block_connection_type": 0, "scale": 1.0,
+    "overwrite_property_value": 0, "is_annotative": 0, "break_gap_size": 0.125,
+    "text_attachment_direction": 0, "text_bottom_attachment_type": 9,
+    "text_top_attachment_type": 9,
+}
+
+#: 复杂线型“接地线”：文字 "/"（样式 JJB_TXT）+ 500 线 + 200 空 + 60 线 + 200 空；总长 1460
+GROUND_LINETYPE = {
+    "name": "接地线",
+    "description": " 接地线",
+    "length": 1460.0,
+    "elements": [
+        {"length": 500.0, "text": "/", "text_style": STYLE_NAME,
+         "scale": 200.0, "rotation": 0.0, "x_offset": 0.0, "y_offset": -100.0},
+        {"length": 500.0},
+        {"length": -200.0},
+        {"length": 60.0},
+        {"length": -200.0},
+    ],
+}
+
+
+# ---------------------------------------------------------------------------
 # 通用表模型
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True)
@@ -421,6 +481,8 @@ __all__ = [
     "CadTable",
     "STYLE_NAME", "STYLE_FONT", "STYLE_BIGFONT", "TEXT_W_FACTOR",
     "COLOR_BYLAYER", "ACAD_CLIP_FORMAT",
+    "SEIKENTSUKAI_NAME", "SEIKENTSUKAI_DIMSTYLE", "SEIKENTSUKAI_MLEADERSTYLE",
+    "GROUND_LINETYPE",
     "TEXT_H", "TITLE_H", "SMALL_H", "DIAG_H", "HEADER_H", "ROW_H",
     "text_width", "layout_tables",
     "build_dxf_from_primitives", "build_dxf",

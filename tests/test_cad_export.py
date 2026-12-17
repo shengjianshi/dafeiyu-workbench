@@ -92,3 +92,34 @@ class TestCadExportCommon(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class TestBaseDwgStyles(unittest.TestCase):
+    """从 base.dwg 搬来的三样样式：文字一律换成 JJB_TXT。"""
+
+    def test_seikentsukai_dimstyle_text_style_is_standard(self):
+        ds = cad_export.SEIKENTSUKAI_DIMSTYLE
+        self.assertEqual(cad_export.SEIKENTSUKAI_NAME, "seikentsukaiNB")
+        self.assertEqual(ds["dimtxsty"], "JJB_TXT")
+        self.assertEqual(ds["dimscale"], 100.0)
+        self.assertEqual(ds["dimasz"], 1.5)
+        self.assertEqual(ds["dimtxt"], 3.0)
+        self.assertEqual(ds["dimclrd"], 3)
+
+    def test_seikentsukai_mleaderstyle_text_style_is_standard(self):
+        ms = cad_export.SEIKENTSUKAI_MLEADERSTYLE
+        self.assertEqual(ms["text_style"], "JJB_TXT")
+        self.assertEqual(ms["char_height"], 350.0)
+        self.assertEqual(ms["leader_type"], 1)
+
+    def test_ground_linetype_definition_text_style_is_standard(self):
+        lt = cad_export.GROUND_LINETYPE
+        self.assertEqual(lt["name"], "接地线")
+        total = sum(abs(e["length"]) for e in lt["elements"])
+        self.assertEqual(total, 1460.0)
+        self.assertEqual(lt["length"], 1460.0)
+        for e in lt["elements"]:
+            if "text" in e:
+                self.assertEqual(e["text"], "/")
+                self.assertEqual(e["text_style"], "JJB_TXT")
+                self.assertEqual(e["scale"], 200.0)
