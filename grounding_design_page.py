@@ -302,6 +302,7 @@ class GroundingDesignPage(QWidget):
         lay.addLayout(self._row("I_G", self.ig_spin))
         self.gt_combo = QComboBox()
         self.gt_combo.addItems(["有效接地", "非有效接地"])
+        self._style_combo_popup(self.gt_combo)
         self.gt_combo.setToolTip("有效接地：R ≤ 2000/I_G（符合 4.3.3 可放宽到 5000 V）\n"
                                  "非有效接地（不接地 / 谐振 / 高电阻）：先按 R ≤ 4 Ω")
         lay.addLayout(self._row("接地方式", self.gt_combo))
@@ -355,6 +356,7 @@ class GroundingDesignPage(QWidget):
         self.thick_combo = QComboBox()
         for _hs in (0.1, 0.2, 0.3):
             self.thick_combo.addItem("%.1f m" % _hs, _hs)
+        self._style_combo_popup(self.thick_combo)
         self.thick_combo.setToolTip("高阻表层厚度 h_s：0.1 / 0.2 / 0.3 m，影响 C_s")
         lay.addLayout(self._row("表层厚度 h_s", self.thick_combo))
 
@@ -505,6 +507,15 @@ class GroundingDesignPage(QWidget):
         s.setSuffix(suffix)
         s.setValue(val)
         return s
+
+    # ------------------------------------------------------------------
+    def _style_combo_popup(self, combo: QComboBox) -> None:
+        """下拉弹出列表是独立顶层窗口，页面样式表管不到它，必须单独给 view 设样式。"""
+        combo.view().setStyleSheet(
+            "QAbstractItemView { background: #FFFFFF; color: #1B3A38;"
+            " border: 1px solid #D3E7E5;"
+            " selection-background-color: #E5F4F2; selection-color: #1B3A38;"
+            " outline: none; }")
 
     # ------------------------------------------------------------------
     def _on_toggle(self, *_args) -> None:
