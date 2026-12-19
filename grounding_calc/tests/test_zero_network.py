@@ -56,3 +56,15 @@ def test_x5_step_multiple_and_max_ig():
     ok_rows = [r for r in res["x5_rows"] if r["ok"]]
     assert ok_rows
     assert res["best"]["ig"] == max(r["ig"] for r in ok_rows)
+
+
+def test_zero_admittance_with_zero_xm_branch():
+    from grounding import TripleTransformer
+    from grounding.pns_network import trafo_branches
+    t = TripleTransformer(capacity_mva=240, uk_hm=14.0, uk_hl=35.0, uk_ml=21.0, count=4)
+    br = trafo_branches(t, 220.0)
+    y = zero_admittance(0.005, 0.01, 0.02, br)
+    assert len(y) == 2                       # X_M=0 → N 与 M 合并
+    res = solve_zero_network(50.0, 50.0, 24.32, 27.02, 43.5, 220.0, 110.0, 10.0,
+                             0.00496, 0.02, 0.01, br, x5_values=[0.01, 0.1])
+    assert len(res['x5_rows']) == 2          # 不崩

@@ -95,3 +95,19 @@ def test_positive_rejects_bad_data():
     t = _trafo()
     with pytest.raises(PositiveSolveError):
         solve_positive(-1.0, 10.0, 10.0, 330.0, 110.0, 35.0, t)
+
+
+def test_zero_xm_branch_merges_nodes_without_crashing():
+    """星形 X_M=0（Uk 14/35/21 这类）按节点合并，不再 1/0。"""
+    t = TripleTransformer(capacity_mva=240, uk_hm=14.0, uk_hl=35.0, uk_ml=21.0, count=4)
+    br = trafo_branches(t, 220.0)
+    assert br[0][1] == pytest.approx(0.0, abs=1e-15)
+    y = admittance_matrix(0.00496, 0.02, 0.01, br)
+    assert len(y) == 6                       # H、M（4 台 N 并入）、4 个 L
+    for i in range(len(y)):
+        for j in range(len(y)):
+            assert y[i][j] == pytest.approx(y[j][i], rel=1e-12)
+    cur = theoretical_currents(0.00496, 0.02, 0.01, br)
+    assert cur[0] == pytest.approx(255.861269, rel=1e-6)
+    assert cur[1] == pytest.approx(174.661773, rel=1e-6)
+    assert cur[2] == pytest.approx(10.726696, rel=1e-6)

@@ -13,6 +13,8 @@
                    X_L,i  （d 接，零序经 X_L 入地）
                      │
                     地
+
+零阻抗支路（如三绕组星形等值 X_M=0）按节点合并处理，不会除零。
 """
 from __future__ import annotations
 
@@ -23,6 +25,7 @@ from .pns_network import PositiveSolveError, _solve_linear
 
 SF1_DEFAULT = 0.5
 SF2_DEFAULT = 0.9
+ZERO_EPS = 1e-12
 
 
 class ZeroSolveError(ValueError):
@@ -47,49 +50,126 @@ def _inverse(y: Sequence[Sequence[float]]) -> List[List[float]]:
     return [row[n:] for row in aug]
 
 
-def _branch(y: List[List[float]], i: int, j: int, x: float) -> None:
-    g = 1.0 / x
-    y[i][i] += g
-    y[j][j] += g
-    y[i][j] -= g
-    y[j][i] -= g
+def _merge_map(size: int, edges) -> Tuple[List[int], int]:
+    """零阻抗支路（|X| ≤ ZERO_EPS）合并节点；返回 (cmap, 合并后节点数)。"""
+    parent = list(range(size))
+
+    def find(a: int) -> int:
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+
+    def union(a: int, b: int) -> None:
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[rb] = ra
+
+    for i, j, x in edges:
+        if abs(x) <= ZERO_EPS:
+            union(i, j)
+    roots = {}
+    cmap = []
+    for i in range(size):
+        r = find(i)
+        if r not in roots:
+            roots[r] = len(roots)
+        cmap.append(roots[r])
+    return cmap, len(roots)
+
+
+def _guard(x: float) -> float:
+    return x if abs(x) > ZERO_EPS else ZERO_EPS
+
+
+def _pos_system(x1, x2, x3, branches):
+    """正序去源网络（节点 [H, M, N_i]；X_L 端 L 浮空不参与）。返回 (y, cmap)。"""
+    n = len(branches)
+    size = 2 + n
+    edges = [(0, 1, x2)]
+    for i, (x_h, x_m, _x_l) in enumerate(branches):
+        edges.append((0, 2 + i, x_h))
+        edges.append((1, 2 + i, x_m))
+    cmap, m = _merge_map(size, edges)
+    y = [[0.0] * m for _ in range(m)]
+
+    def add(i, j, x):
+        a, b = cmap[i], cmap[j]
+        if a == b:
+            return
+        g = 1.0 / x
+        y[a][a] += g
+        y[b][b] += g
+        y[a][b] -= g
+        y[b][a] -= g
+
+    y[cmap[0]][cmap[0]] += 1.0 / x1
+    y[cmap[1]][cmap[1]] += 1.0 / x3
+    for i, j, x in edges:
+        if abs(x) > ZERO_EPS:
+            add(i, j, x)
+    return y, cmap
 
 
 def positive_admittance(x1: float, x2: float, x3: float,
                         branches: Sequence[Tuple[float, float, float]]) -> List[List[float]]:
     """正序去源网络（节点 [H, M, N_i]；X_L 端 L 浮空不参与）。"""
+    return _pos_system(x1, x2, x3, branches)[0]
+
+
+def _z1_hm(x1, x2, x3, branches):
+    y, cmap = _pos_system(x1, x2, x3, branches)
+    inv = _inverse(y)
+    return inv[cmap[0]][cmap[0]], inv[cmap[1]][cmap[1]]
+
+
+def _zero_system(x4, x5, x6, branches):
+    """零序网络（节点 [H, M, N_i]；星点经 X_L 入地）。返回 (y, cmap)。"""
     n = len(branches)
     size = 2 + n
-    y = [[0.0] * size for _ in range(size)]
-    y[0][0] += 1.0 / x1
-    y[1][1] += 1.0 / x3
-    _branch(y, 0, 1, x2)
+    edges = [(0, 1, x5)]
     for i, (x_h, x_m, _x_l) in enumerate(branches):
-        _branch(y, 0, 2 + i, x_h)
-        _branch(y, 1, 2 + i, x_m)
-    return y
+        edges.append((0, 2 + i, x_h))
+        edges.append((1, 2 + i, x_m))
+    cmap, m = _merge_map(size, edges)
+    y = [[0.0] * m for _ in range(m)]
+
+    def add(i, j, x):
+        a, b = cmap[i], cmap[j]
+        if a == b:
+            return
+        g = 1.0 / x
+        y[a][a] += g
+        y[b][b] += g
+        y[a][b] -= g
+        y[b][a] -= g
+
+    y[cmap[0]][cmap[0]] += 1.0 / x4
+    y[cmap[1]][cmap[1]] += 1.0 / x6
+    for i, (x_h, x_m, x_l) in enumerate(branches):
+        y[cmap[2 + i]][cmap[2 + i]] += 1.0 / _guard(x_l)
+    for i, j, x in edges:
+        if abs(x) > ZERO_EPS:
+            add(i, j, x)
+    return y, cmap
 
 
 def zero_admittance(x4: float, x5: float, x6: float,
                     branches: Sequence[Tuple[float, float, float]]) -> List[List[float]]:
     """零序网络（节点 [H, M, N_i]；星点经 X_L 入地）。"""
-    n = len(branches)
-    size = 2 + n
-    y = [[0.0] * size for _ in range(size)]
-    y[0][0] += 1.0 / x4
-    y[1][1] += 1.0 / x6
-    _branch(y, 0, 1, x5)
-    for i, (x_h, x_m, x_l) in enumerate(branches):
-        _branch(y, 0, 2 + i, x_h)
-        _branch(y, 1, 2 + i, x_m)
-        y[2 + i][2 + i] += 1.0 / x_l
-    return y
+    return _zero_system(x4, x5, x6, branches)[0]
 
 
 def driving_point(y: Sequence[Sequence[float]], node: int) -> float:
     """从 node 看进去的等值阻抗（节点阻抗矩阵对角元）。"""
     inv = _inverse(y)
     return inv[node][node]
+
+
+def _z0_hm(x4, x5, x6, branches):
+    y, cmap = _zero_system(x4, x5, x6, branches)
+    inv = _inverse(y)
+    return inv[cmap[0]][cmap[0]], inv[cmap[1]][cmap[1]]
 
 
 def _fit_x4_x6(x5, branches, z1_h, z1_m, target_h, target_m):
@@ -99,11 +179,11 @@ def _fit_x4_x6(x5, branches, z1_h, z1_m, target_h, target_m):
         if x4 <= 0 or x6 <= 0:
             return None
         try:
-            inv0 = _inverse(zero_admittance(x4, x5, x6, branches))
-        except ZeroSolveError:
+            z0_h, z0_m = _z0_hm(x4, x5, x6, branches)
+        except (ZeroSolveError, PositiveSolveError):
             return None
-        return [3.0 / (2.0 * z1_h + inv0[0][0]) - target_h,
-                3.0 / (2.0 * z1_m + inv0[1][1]) - target_m]
+        return [3.0 / (2.0 * z1_h + z0_h) - target_h,
+                3.0 / (2.0 * z1_m + z0_m) - target_m]
 
     z_est = max(3.0 / target_h - 2.0 * z1_h, 3.0 / target_m - 2.0 * z1_m, 1e-6)
     seeds = []
@@ -117,11 +197,11 @@ def _fit_x4_x6(x5, branches, z1_h, z1_m, target_h, target_m):
         for e6 in range(-40, -3, 3):
             x6g = 10.0 ** (e6 / 10.0)
             try:
-                inv0 = _inverse(zero_admittance(x4g, x5, x6g, branches))
-            except ZeroSolveError:
+                z0_h, z0_m = _z0_hm(x4g, x5, x6g, branches)
+            except (ZeroSolveError, PositiveSolveError):
                 continue
-            ih = 3.0 / (2.0 * z1_h + inv0[0][0])
-            im = 3.0 / (2.0 * z1_m + inv0[1][1])
+            ih = 3.0 / (2.0 * z1_h + z0_h)
+            im = 3.0 / (2.0 * z1_m + z0_m)
             relg = abs(ih - target_h) / target_h + abs(im - target_m) / target_m
             if relg < grid_best[0]:
                 grid_best = (relg, [x4g, x6g])
@@ -192,10 +272,7 @@ def solve_zero_network(i3_h_ka: float, i1_h_ka: float, i3_m_ka: float, i1_m_ka: 
     target_h = i1_h_ka / ib_h
     target_m = i1_m_ka / ib_m
 
-    y1 = positive_admittance(x1, x2, x3, branches)
-    inv1 = _inverse(y1)
-    z1_h = inv1[0][0]
-    z1_m = inv1[1][1]
+    z1_h, z1_m = _z1_hm(x1, x2, x3, branches)
 
     rows = []
     best = None
@@ -226,13 +303,15 @@ def solve_zero_network(i3_h_ka: float, i1_h_ka: float, i3_m_ka: float, i1_m_ka: 
 
 def _side_inflow(side, x4, x5, x6, branches, x1, x2, x3,
                  ib_h, ib_m, target_h, target_m, i1_h_ka, i1_m_ka, sf1, sf2):
-    y0 = zero_admittance(x4, x5, x6, branches)
+    y0, cmap0 = _zero_system(x4, x5, x6, branches)
     inv0 = _inverse(y0)
-    fault = 0 if side == "H" else 1
+    h0, m0 = cmap0[0], cmap0[1]
+    fault = h0 if side == "H" else m0
     z0 = inv0[fault][fault]
-    y1 = positive_admittance(x1, x2, x3, branches)
+    y1, cmap1 = _pos_system(x1, x2, x3, branches)
     inv1 = _inverse(y1)
-    z1 = inv1[fault][fault]
+    f1 = cmap1[0] if side == "H" else cmap1[1]
+    z1 = inv1[f1][f1]
     ik1_pu = 3.0 / (2.0 * z1 + z0)
     i0 = ik1_pu / 3.0
     n = len(y0)
@@ -244,8 +323,21 @@ def _side_inflow(side, x4, x5, x6, branches, x1, x2, x3,
     sum_m = 0.0
     for i, (x_h, x_m, x_l) in enumerate(branches):
         node = 2 + i
-        sum_h += (u[0] - u[node]) / x_h
-        sum_m += (u[1] - u[node]) / x_m
+        nh = cmap0[node]
+        if abs(x_h) > ZERO_EPS and abs(x_m) > ZERO_EPS:
+            ih = (u[h0] - u[nh]) / x_h
+            im = (u[m0] - u[nh]) / x_m
+        elif abs(x_h) > ZERO_EPS:          # X_M = 0（N 与 M 合并），用 N 节点 KCL
+            ih = (u[h0] - u[nh]) / x_h
+            im = u[nh] / _guard(x_l) - ih
+        elif abs(x_m) > ZERO_EPS:          # X_H = 0（N 与 H 合并），用 N 节点 KCL
+            im = (u[m0] - u[nh]) / x_m
+            ih = u[nh] / _guard(x_l) - im
+        else:
+            ih = 0.0
+            im = 0.0
+        sum_h += ih
+        sum_m += im
     i_n_hv = abs(3.0 * sum_h * ib_h)
     i_n_mv = abs(3.0 * sum_m * ib_m)
     i_z = abs(i_n_hv - i_n_mv)

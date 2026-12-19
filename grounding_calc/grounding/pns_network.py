@@ -69,53 +69,101 @@ def trafo_branches(trafo, u_h_kv=None) -> List[Tuple[float, float, float]]:
     return unit_branches(trafo, u_h_kv) * int(trafo.count)
 
 
-def _nodes(count: int) -> Tuple[int, int]:
-    """第 1 台的 (N, L) 节点号。"""
-    return 2, 3
+ZERO_EPS = 1e-12
+
+
+def _node_map(x2: float, branches: Sequence[Tuple[float, float, float]]) -> List[int]:
+    """零阻抗支路（|X| ≤ ZERO_EPS）按节点合并：返回 原始节点 → 合并后节点号。"""
+    n = len(branches)
+    size = 2 + 2 * n
+    parent = list(range(size))
+
+    def find(a: int) -> int:
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+
+    def union(a: int, b: int) -> None:
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[rb] = ra
+
+    if abs(x2) <= ZERO_EPS:
+        union(NODE_H, NODE_M)
+    for i, (x_h, x_m, x_l) in enumerate(branches):
+        n_node, l_node = 2 + 2 * i, 3 + 2 * i
+        if abs(x_h) <= ZERO_EPS:
+            union(NODE_H, n_node)
+        if abs(x_m) <= ZERO_EPS:
+            union(NODE_M, n_node)
+        if abs(x_l) <= ZERO_EPS:
+            union(n_node, l_node)
+    roots = {}
+    cmap: List[int] = []
+    for i in range(size):
+        r = find(i)
+        if r not in roots:
+            roots[r] = len(roots)
+        cmap.append(roots[r])
+    return cmap
 
 
 def admittance_matrix(x1: float, x2: float, x3: float,
                       branches: Sequence[Tuple[float, float, float]]
                       ) -> List[List[float]]:
-    """正序节点导纳矩阵；branches = [(X_H, X_M, X_L), ...] 每台一条。"""
-    n = len(branches)
-    size = 2 + 2 * n
-    y = [[0.0] * size for _ in range(size)]
+    """正序节点导纳矩阵；branches = [(X_H, X_M, X_L), ...] 每台一条。
+
+    X=0 的支路（如三绕组星形等值 X_M=0）按节点合并处理，不会除零。
+    """
+    cmap = _node_map(x2, branches)
+    m = max(cmap) + 1
+    y = [[0.0] * m for _ in range(m)]
 
     def branch(i: int, j: int, x: float) -> None:
+        a, b = cmap[i], cmap[j]
+        if a == b:
+            return
         g = 1.0 / x
-        y[i][i] += g
-        y[j][j] += g
-        y[i][j] -= g
-        y[j][i] -= g
+        y[a][a] += g
+        y[b][b] += g
+        y[a][b] -= g
+        y[b][a] -= g
 
-    y[NODE_H][NODE_H] += 1.0 / x1      # 高压系统到地
-    y[NODE_M][NODE_M] += 1.0 / x3      # 中压系统到地
-    branch(NODE_H, NODE_M, x2)         # 高中压联络
+    y[cmap[NODE_H]][cmap[NODE_H]] += 1.0 / x1
+    y[cmap[NODE_M]][cmap[NODE_M]] += 1.0 / x3
+    if abs(x2) > ZERO_EPS:
+        branch(NODE_H, NODE_M, x2)
     for i, (x_h, x_m, x_l) in enumerate(branches):
-        n_node = 2 + 2 * i
-        l_node = 3 + 2 * i
-        branch(NODE_H, n_node, x_h)
-        branch(NODE_M, n_node, x_m)
-        branch(n_node, l_node, x_l)
+        n_node, l_node = 2 + 2 * i, 3 + 2 * i
+        if abs(x_h) > ZERO_EPS:
+            branch(NODE_H, n_node, x_h)
+        if abs(x_m) > ZERO_EPS:
+            branch(NODE_M, n_node, x_m)
+        if abs(x_l) > ZERO_EPS:
+            branch(n_node, l_node, x_l)
     return y
 
 
 def short_current(fault: int, x1: float, x2: float, x3: float,
                   branches: Sequence[Tuple[float, float, float]]) -> float:
     """三相金属性短路在 fault 节点，返回故障点电流（标幺）。"""
+    cmap = _node_map(x2, branches)
     y = admittance_matrix(x1, x2, x3, branches)
     size = len(y)
-    j = [1.0 / x1, 1.0 / x3] + [0.0] * (size - 2)
-    nodes = [i for i in range(size) if i != fault]
+    j = [0.0] * size
+    j[cmap[NODE_H]] += 1.0 / x1
+    j[cmap[NODE_M]] += 1.0 / x3
+    f = cmap[fault]
+    nodes = [i for i in range(size) if i != f]
     a = [[y[i][k] for k in nodes] for i in nodes]
     b = [j[i] for i in nodes]
     u_red = _solve_linear(a, b)
     u = [0.0] * size
     for idx, node in enumerate(nodes):
         u[node] = u_red[idx]
-    return j[fault] - sum(y[fault][other] * u[other]
-                          for other in range(size) if other != fault)
+    return j[f] - sum(y[f][other] * u[other]
+                      for other in range(size) if other != f)
 
 
 def theoretical_currents(x1: float, x2: float, x3: float,
@@ -199,12 +247,16 @@ def solve_positive(i3_h_ka: float, i3_m_ka: float, i3_l_ka: float,
             nrm = sum(v * v for v in rr)
             if best2 is None or nrm < best2[0]:
                 best2 = (nrm, list(p), rr)
-        if best2 is None or best2[0] > 1e-8:
+        rel2 = 1e99
+        if best2 is not None:
+            rel2 = max(abs(best2[2][i]) / max(abs(target2[i]), 1e-30) for i in range(2))
+        if best2 is None or (best2[0] > 1e-8 and rel2 > 1e-4):
             raise PositiveSolveError(
-                "正序反推不收敛（中压无源）：三侧三相短路电流与变压器参数不自洽（残差 %.2e）"
-                % (best2[0] if best2 else 1e99))
+                "正序反推不收敛（中压无源）：三侧三相短路电流与变压器参数不自洽"
+                "（残差 %.2e，相对 %.2e）"
+                % (best2[0] if best2 else 1e99, rel2))
         return {"x1": best2[1][0], "x2": best2[1][1], "x3": x3_inf,
-                "residual": best2[2], "norm": best2[0], "converged": True,
+                "residual": best2[2], "norm": best2[0], "rel": rel2, "converged": True,
                 "branches": branches, "target": target2, "mid_source": False}
 
     seeds = []
@@ -258,12 +310,13 @@ def solve_positive(i3_h_ka: float, i3_m_ka: float, i3_l_ka: float,
             best = (norm, list(p), r, ok)
 
     norm, p, r, ok = best
-    if norm > 1e-8:
+    rel = max(abs(r[i]) / max(abs(target[i]), 1e-30) for i in range(3))
+    if norm > 1e-8 and rel > 1e-4:
         raise PositiveSolveError("正序反推不收敛：三侧三相短路电流与变压器参数不自洽"
-                                 "（残差 %.2e）" % norm)
+                                 "（残差 %.2e，相对 %.2e）" % (norm, rel))
     return {
         "x1": p[0], "x2": p[1], "x3": p[2],
-        "residual": r, "norm": norm, "converged": ok,
+        "residual": r, "norm": norm, "rel": rel, "converged": ok,
         "branches": branches, "target": target, "mid_source": True,
     }
 
